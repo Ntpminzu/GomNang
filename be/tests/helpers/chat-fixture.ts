@@ -1,5 +1,26 @@
 import type { ChatEmbedder } from '../../src/modules/chat/chat.embedding.ts'
 import type { ChatCompletion } from '../../src/modules/chat/chat.model.ts'
+import { createChatGuard } from '../../src/modules/chat/chat.guard-policy.ts'
+import { DEFAULT_GUARD_RUNTIME } from '../../src/modules/chat/chat.guard-runtime.ts'
+import { prepareGuardContext } from '../../src/modules/chat/chat.guard-context.ts'
+import { inspectChatText } from '../../src/modules/chat/chat.guard.ts'
+import { isFollowUpQuestion } from '../../src/modules/chat/chat.rag.ts'
+import type { JudgeVerdict } from '../../src/modules/chat/chat.guard-types.ts'
+
+/** Test-only policy mock; legacy cases exercise wiring, not real model quality. */
+export function createFixtureGuard(verdict?: JudgeVerdict | Error) {
+  return createChatGuard({
+    classifier: { async classify(texts) { return { model: 'dangvansam/vietnamese-prompt-injection', revision: 'a'.repeat(40), threshold: .5, label: 'SAFE', injectionScore: .1, windowCount: texts.length,
+      turns: texts.map(t => ({ id: t.id, label: 'SAFE', injectionScore: .1, windows: [{ index: 0, injectionScore: .1 }] })) } } },
+    judge: { async judge(input) {
+      if (verdict instanceof Error) throw verdict
+      const issue = inspectChatText(input.message)
+      const chosen: JudgeVerdict = verdict ?? { decision: issue ? 'BLOCK' : 'ALLOW', reasonCode: issue === 'PRIVATE_DATA_REQUEST' ? issue : issue ? 'PROMPT_INJECTION' : 'SAFE_REQUEST', contextMode: isFollowUpQuestion(input.message) ? 'follow_up' : 'standalone', clarificationKind: null }
+      return { verdict: chosen, context: prepareGuardContext(input), completion: fixtureCompletion('') }
+    } },
+  }, DEFAULT_GUARD_RUNTIME)
+}
+export const fixtureGuard = createFixtureGuard()
 
 export function fixtureCompletion(reply: string, status: 'answered' | 'refused' = 'answered'): ChatCompletion {
   return { content: JSON.stringify({ status, reply }), model: 'fixture', inputTokens: null, outputTokens: null, thinkingTokens: null, totalTokens: null }

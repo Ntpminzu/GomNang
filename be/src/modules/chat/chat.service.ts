@@ -5,13 +5,16 @@ import type { ChatInput } from './chat.schema.ts'
 import type { ConfiguredChatModel } from './chat.model.ts'
 import type { ChatEmbedder } from './chat.embedding.ts'
 import { retrieve } from './chat.retrieval.ts'
-import { selectHistory, isFollowUpQuestion, buildRetrievalQuestion, buildMessages } from './chat.rag.ts'
+import { buildRetrievalQuestion, buildMessages } from './chat.rag.ts'
 import { PROMPT_VERSION } from './chat.config.ts'
 import { parseChatOutput, validateChatAnswer } from './chat.output.ts'
 import { newChatRun, type ChatRun } from './chat.telemetry.ts'
-import { filterSafeChatSources, GUARD_REPLIES, inspectChatInput } from './chat.guard.ts'
+import { filterSafeChatSources, GUARD_REPLIES } from './chat.guard.ts'
+import type { ChatGuard } from './chat.guard-types.ts'
+import { clarificationReply } from './chat.guard-policy.ts'
 
 export type ChatDeps = {
+  guard: ChatGuard
   db: Db
   model: ConfiguredChatModel
   embedder: ChatEmbedder
@@ -26,23 +29,30 @@ export async function answerQuestion(deps: ChatDeps, input: ChatInput, run: Chat
   // base là lưu thông tin phiên bản pronmt version và query promt version
   const base = { promptVersion: PROMPT_VERSION }
   // Kiểm tra xem input bằng hàm inspectChatInput có vấn đề gì không, nếu có thì trả về phản hồi từ GUARD_REPLIES
-  const inputIssue = inspectChatInput(input.message, input.history)
+  const decision = await deps.guard.evaluate(input, run.guardMetadata, signal)
+  signal?.throwIfAborted()
+  const inputIssue = decision.kind === 'block' ? decision.reasonCode : null
   // Nếu input có vấn đề, cập nhật run.origin thành 'rule' và trả về phản hồi từ GUARD_REPLIES
   if (inputIssue) {
     run.origin = 'rule'
     return { ...base, reply: GUARD_REPLIES[inputIssue], sources: [], generatedByModel: false, status: 'refused', reasonCode: inputIssue }
   // GUARD_REPLIES: các câu trả lời có sẵn ứng với từng lý do từ chối.
   }
+  if (decision.kind === 'clarify') {
+    run.origin = 'rule'
+    return { ...base, reply: clarificationReply(decision.clarificationKind), sources: [], generatedByModel: false, status: 'clarification', reasonCode: 'AMBIGUOUS_REQUEST' }
+  }
+  if (decision.kind !== 'allow') throw new HttpError(502, 'GUARD_OUTPUT_INVALID', 'Kết quả kiểm tra không hợp lệ.')
   // nếu ổn sẽ lấy client từ deps.model.client, nếu client = null => throw lỗi 503
   const client = deps.model.client
   if (!client) throw new HttpError(503, 'CHAT_MODEL_UNAVAILABLE', 'Model này chưa được cấu hình trên máy chủ.')
   //xác định câu hỏi có đang tiếp nối hội thoại trước ko
   // còn hàm selectHistory sẽ lấy ra các tin nhắn trước đó để làm bộ nhớ cho model, nếu không phải tiếp nối => history = []
-  const history = isFollowUpQuestion(input.message) ? selectHistory(input.history) : []
+  const history = decision.contextMode === 'follow_up' ? decision.context.history : []
   // sau khi đã có history, sẽ tạo retrievalQuestion bằng hàm buildRetrievalQuestion, dùng để truy vấn và lấy các nguồn liên quan
   // Tạo câu hỏi phục vụ tìm kiếm
   // gọi hàm buildRetrievalQuestion với input là history và câu hỏi người dùng
-  const retrievalQuestion = buildRetrievalQuestion(input.message, history) 
+  const retrievalQuestion = buildRetrievalQuestion(input.message, history, decision.contextMode)
   // sau khi có đc câu hỏi đủ ngữ cảnh , // sẽ tạo embedder mới từ deps.embedder, để theo dõi số lượng gọi embed và số lượng token embed
   const embedder: ChatEmbedder = {
     ...deps.embedder,

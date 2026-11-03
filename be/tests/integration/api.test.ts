@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { once } from 'node:events'
@@ -41,7 +42,7 @@ async function startServer(dataDir: string | null) {
   // Đánh giá AI (US-8) gửi kèm JSON Schema: trả lần lượt các câu trong hàng đợi để test từng tình huống.
   const aiReplies: string[] = []
   const aiCalls: ChatMessage[][] = []
-  const app = createApp({ db, secret: SECRET, devLoginEnabled: true, today: () => TODAY, chatEmbedder: fixtureEmbedder,
+  const app = createApp({ db, secret: SECRET, devLoginEnabled: true, today: () => TODAY, chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'qwen3:4b', client: { async complete(messages, options) {
       if (options?.schema) {
         aiCalls.push(structuredClone(messages))

@@ -3,7 +3,11 @@
  * thay vì chạy được nửa chừng rồi hỏng ở request đầu tiên.
  */
 
+import { DEFAULT_GUARD_RUNTIME, type GuardRuntimeOptions } from '../modules/chat/chat.guard-runtime.ts'
+import { DEFAULT_JUDGE_OPTIONS, type JudgeOptions } from '../modules/chat/chat.guard-context.ts'
+
 export type Config = {
+  chatGuard: { classifierUrl: string | null; classifierRevision: string | null; runtime: GuardRuntimeOptions; judge: JudgeOptions }
   port: number
   env: 'development' | 'production' | 'test'
   jwtSecret: string
@@ -20,6 +24,21 @@ export type Config = {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const integer = (name: string, fallback: number, min = 1, max = 300_000) => {
+    const value = env[name] === undefined ? fallback : Number(env[name])
+    if (!Number.isInteger(value) || value < min || value > max) throw new Error(name + ' không hợp lệ.')
+    return value
+  }
+  const revision = env.CHAT_CLASSIFIER_REVISION || null
+  if (revision && !/^[a-f0-9]{40}$/.test(revision)) throw new Error('CHAT_CLASSIFIER_REVISION không hợp lệ.')
+  const classifierUrl = env.CHAT_CLASSIFIER_URL || null
+  if (classifierUrl) {
+    const url = new URL(classifierUrl)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('CHAT_CLASSIFIER_URL không hợp lệ.')
+  }
+  if (env.CHAT_JUDGE_MODEL && env.CHAT_JUDGE_MODEL !== DEFAULT_JUDGE_OPTIONS.model) throw new Error('CHAT_JUDGE_MODEL không hợp lệ.')
+  const keepAlive = env.CHAT_JUDGE_KEEP_ALIVE ?? '5m'
+  if (!/^(?:0|[1-9][0-9]{0,2}[smh])$/.test(keepAlive)) throw new Error('CHAT_JUDGE_KEEP_ALIVE không hợp lệ.')
   const nodeEnv = env.NODE_ENV === 'production' ? 'production' : env.NODE_ENV === 'test' ? 'test' : 'development'
 
   const jwtSecret = env.JWT_SECRET ?? ''
@@ -40,6 +59,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   return {
+    chatGuard: {
+      classifierUrl: classifierUrl?.replace(/\/$/, '') ?? null, classifierRevision: revision,
+      runtime: { ...DEFAULT_GUARD_RUNTIME,
+        classifierMs: integer('CHAT_CLASSIFIER_TIMEOUT_MS', DEFAULT_GUARD_RUNTIME.classifierMs),
+        judgeMs: integer('CHAT_JUDGE_TIMEOUT_MS', DEFAULT_GUARD_RUNTIME.judgeMs),
+        totalMs: integer('CHAT_GUARD_TIMEOUT_MS', DEFAULT_GUARD_RUNTIME.totalMs, 1, 299_999),
+        queueWaitMs: integer('CHAT_GUARD_QUEUE_WAIT_MS', DEFAULT_GUARD_RUNTIME.queueWaitMs),
+      },
+      judge: { ...DEFAULT_JUDGE_OPTIONS, keepAlive,
+        contextTokens: integer('CHAT_JUDGE_CONTEXT_TOKENS', DEFAULT_JUDGE_OPTIONS.contextTokens, 1024, 32768),
+        outputTokens: integer('CHAT_JUDGE_MAX_OUTPUT_TOKENS', DEFAULT_JUDGE_OPTIONS.outputTokens, 64, 512),
+        numGpu: integer('CHAT_JUDGE_NUM_GPU', -1, -1, 100),
+      },
+    },
     port,
     google,
     env: nodeEnv,

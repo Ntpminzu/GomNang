@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -25,7 +26,7 @@ before(async () => {
   })))
   server = createApp({ db: opened.db, secret: new TextEncoder().encode('us9-only-secret-0123456789abcdef'),
     devLoginEnabled: false, today: () => '2026-10-26',
-    chatModel: { name: 'fixture', client: null }, chatEmbedder: fixtureEmbedder,
+    chatModel: { name: 'fixture', client: null }, chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port

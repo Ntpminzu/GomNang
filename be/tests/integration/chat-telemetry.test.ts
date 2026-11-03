@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
@@ -14,7 +15,7 @@ function fixture(fail = false) {
     if (fail) throw new Error('fixture database failure with private content')
     rows.push(row)
   } } } } as unknown as ChatDeps['db']
-  const deps: ChatDeps = { db, model: { name: 'fixture-qwen', client: null }, embedder: fixtureEmbedder }
+  const deps: ChatDeps = { guard: fixtureGuard, db, model: { name: 'fixture-qwen', client: null }, embedder: fixtureEmbedder }
   const response = Object.assign(new EventEmitter(), {
     locals: {} as Record<string, unknown>, writableFinished: true, statusCode: 200,
     headers: {} as Record<string, unknown>,

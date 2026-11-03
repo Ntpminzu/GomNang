@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../../be/tests/helpers/chat-fixture.ts'
 /** Test-only server. Never imports a dotenv file or connects to DATABASE_URL. */
 import assert from 'node:assert/strict'
 import express from 'express'
@@ -50,7 +51,7 @@ app.use(createApp({
     if (current.includes('__e2e_chat_failure__')) throw new HttpError(503, 'OLLAMA_UNAVAILABLE', 'Model fixture tạm không khả dụng.')
     return fixtureCompletion('Bạn cần đăng nhập để tạo dự án [1].')
   } } },
-  chatEmbedder: fixtureEmbedder,
+  chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
   google: { origin: frontend, client: {
     authorizationUrl({ state, nonce, verifier }) { pending.set(state, { nonce, verifier }); return backend + '/__e2e/google?state=' + state },
     async exchange(code, verifier, nonce) {
