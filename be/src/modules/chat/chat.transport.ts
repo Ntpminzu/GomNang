@@ -2,7 +2,10 @@ import { HttpError } from '../../common/errors/http-error.ts'
 import { CHAT_TIMEOUT_MS, withAbort } from './chat.runtime.ts'
 
 /** schema: JSON Schema của output (structured output, US-8) — model chỉ được sinh đúng khuôn; kết quả vẫn kiểm lại bằng Zod. */
-export type ChatCallOptions = { signal?: AbortSignal; schema?: Record<string, unknown> }
+export type ChatCallOptions = {
+  signal?: AbortSignal; schema?: Record<string, unknown>; keepAlive?: string | number
+  ollama?: { num_ctx?: number; num_predict?: number; temperature?: number; num_gpu?: number }
+}
 
 export function providerSignal(signal?: AbortSignal) {
   return signal ?? AbortSignal.timeout(CHAT_TIMEOUT_MS)
