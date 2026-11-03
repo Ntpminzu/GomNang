@@ -24,7 +24,10 @@
     "eval:chat": "node --env-file-if-exists=.env scripts/eval-chat.ts",
     "db:seed-projects": "node --env-file-if-exists=.env scripts/seed-projects.ts",
     "db:generate": "drizzle-kit generate",
-    "db:reset": "node -e \"require('node:fs').rmSync('.data', { recursive: true, force: true })\""
+    "db:reset": "node -e \"require('node:fs').rmSync('.data', { recursive: true, force: true })\"",
+    "eval:guard": "node scripts/eval-guard.ts",
+    "benchmark:guard": "node scripts/benchmark-guard.ts",
+    "db:deploy:chat-guard": "node --env-file-if-exists=.env scripts/deploy-chat-guard-schema.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",

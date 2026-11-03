@@ -43,10 +43,14 @@ export const beginChatRequest = (deps: ChatDeps): RequestHandler => (_req, res, 
     // xác định kết quả cuối cùng
     timeout.dispose()
     const outcome = res.locals.chatOutcome as { status: ChatStatus; reasonCode: string } | undefined
-    void saveChatRequest(deps, run,
+    const save = () => saveChatRequest(deps, run,
       res.writableFinished && outcome ? outcome.status : 'failed',
       res.writableFinished && outcome ? outcome.reasonCode : 'CHAT_CANCELLED',
       res.writableFinished ? res.statusCode : 499)
+    // Abort settles pending stages before taking the allowlisted metadata snapshot.
+    const work = res.locals.chatWork as Promise<unknown> | undefined
+    if (work) void work.catch(() => {}).then(save)
+    else void save()
       // 3 biến qtrong 
       //status: 'failed'
       //reasonCode: 'CHAT_CANCELLED'

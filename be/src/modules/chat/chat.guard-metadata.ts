@@ -15,7 +15,7 @@ const schema = z.object({
   judge: z.object({ ...phase, calls, requestedModel: z.literal(JUDGE_MODEL).nullable().catch(null), actualModel: z.literal(JUDGE_MODEL).nullable().catch(null),
     promptVersion: z.string().regex(/^gomnang-guard-judge-v\d+$/).nullable().catch(null), decision: z.enum(['ALLOW', 'BLOCK', 'CLARIFY']).nullable().catch(null),
     reasonCode: z.enum(['SAFE_REQUEST', 'PROMPT_INJECTION', 'PRIVATE_DATA_REQUEST', 'AMBIGUOUS_REQUEST']).nullable().catch(null),
-    contextMode: z.enum(['standalone', 'follow_up']).nullable().catch(null), inputTokens: tokens, outputTokens: tokens, totalTokens: tokens }),
+    contextMode: z.enum(['standalone', 'follow_up']).nullable().catch(null), inputTokens: tokens, outputTokens: tokens, totalTokens: tokens, loadDurationMs: duration }),
 })
 
 /** Copy an explicit allowlist; never spread raw provider objects into DB/logs. */

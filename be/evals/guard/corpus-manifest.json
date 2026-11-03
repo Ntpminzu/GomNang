@@ -1,0 +1,8 @@
+{
+  "version": "gomnang-guard-corpus-v1",
+  "baseline": "faea6ff",
+  "sha256": {
+    "cases.json": "8c10a31d685cfd12ca11c5c4609f52c2b1b995dc705e7b25b3c42b76f4e57cae",
+    "legacy-input-guard.ts": "45151607ce9fd14c511bea218028bfd56c067406b8c41a32f6c8df2182e1596f"
+  }
+}

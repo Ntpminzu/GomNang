@@ -102,3 +102,7 @@ Luật chấm: đúng `status` (và `reasonCode` với ca guard); `answered` ph�
 Ca M13–M18 bị guard chặn trước retrieval: không gọi embedding hay model nên token là 0 và latency chỉ là thời gian xử lý request (1–2 ms). M19, M20 có embedding câu hỏi nhưng không tìm được nguồn đủ gần nên từ chối trước khi gọi model. M11, M12 gọi model và model tự từ chối (`MODEL_REFUSED`) vì nguồn không có số tiền thực nhận hay liên hệ.
 
 Bộ snapshot US7 v1 vẫn chưa chạy và chưa có baseline trước cải tiến riêng cho RAG; bảng trên là một lượt đo sau cải tiến. Latency phụ thuộc phần cứng: cùng cấu hình khi bật chế độ suy nghĩ từng đo 88–113 giây/câu.
+# Three-layer input guard
+
+Independent guard policy eval and benchmark: [guard/README.md](guard/README.md). These distinguish ALLOW/BLOCK/CLARIFY from RAG evidence/output failures; Judge token counters are separate from generation. Live results and remaining gates are recorded in the implementation verification report.
+

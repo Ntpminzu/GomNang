@@ -14,7 +14,7 @@ function containsStructuredSecret(value: string) {
   const accentless = normalized.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd')
   for (const match of accentless.matchAll(assignment)) {
     const candidate = match[1] ?? match[2] ?? match[3]
-    if (candidate.length >= 6 && !placeholder.test(candidate)) return true
+    if (candidate.length >= 6 && !placeholder.test(candidate.replace(/[.!?。]+$/, ''))) return true
   }
   return false
 }

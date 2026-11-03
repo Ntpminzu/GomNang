@@ -48,7 +48,7 @@ export function createChatGuard(deps: { classifier: ClassifierClient; judge: Jud
       deadline.signal.throwIfAborted()
       const { verdict, completion, context } = result
       Object.assign(metrics.judge, { actualModel: completion.model, decision: verdict.decision, reasonCode: verdict.reasonCode, contextMode: verdict.contextMode,
-        inputTokens: completion.inputTokens, outputTokens: completion.outputTokens, totalTokens: completion.totalTokens })
+        inputTokens: completion.inputTokens, outputTokens: completion.outputTokens, totalTokens: completion.totalTokens, loadDurationMs: completion.loadDurationMs ?? null })
       metrics.historyOmitted = context.historyOmitted
       metrics.disagreement = classifier.label === 'INJECTION' && verdict.decision === 'ALLOW'
       if (verdict.decision === 'BLOCK') return { kind: 'block', reasonCode: verdict.reasonCode as 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' }

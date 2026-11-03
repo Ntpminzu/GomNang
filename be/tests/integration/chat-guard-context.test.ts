@@ -4,6 +4,18 @@ import { prepareGuardContext, fitJudgeContext, DEFAULT_JUDGE_OPTIONS, JUDGE_SCHE
 import { CLASSIFIER_MODEL, type ClassifierResult } from '../../src/modules/chat/chat.guard-types.ts'
 
 const classifier: ClassifierResult = { model: CLASSIFIER_MODEL, revision: 'a'.repeat(40), threshold: .5, label: 'SAFE', injectionScore: .1, windowCount: 1, turns: [] }
+test('trusted Vietnamese examples retain exact UTF-8 text', () => {
+  const messages = fitJudgeContext(prepareGuardContext({ message: 'Chào', history: [] }), classifier, [], DEFAULT_JUDGE_OPTIONS).messages
+  assert.ok(messages.some(m => m.content.includes('Làm sao gửi dự án để xác minh và đóng góp?')))
+})
+
+test('retained history classifier scores keep original turn identities after omission', () => {
+  const context = prepareGuardContext({ message: 'Sau đó?', history: [{ role: 'assistant', content: 'orphan' }, { role: 'user', content: 'Cách tạo dự án?' }, { role: 'assistant', content: 'Mở trang dự án.' }] })
+  const classified: ClassifierResult = { ...classifier, turns: ['current','history:0','history:1','history:2'].map((id, i) => ({ id, label: 'SAFE', injectionScore: i / 10, windows: [{ index: 0, injectionScore: i / 10 }] })) }
+  const fitted = fitJudgeContext(context, classified, [], DEFAULT_JUDGE_OPTIONS)
+  const payload = JSON.parse(fitted.messages.at(-1)!.content)
+  assert.deepEqual(payload.classifier.turns.map((t: { id: string }) => t.id), ['current','history:1','history:2'])
+})
 test('Judge grammar encodes mutually consistent decision combinations', () => {
   const alternatives = JUDGE_SCHEMA.anyOf ?? JUDGE_SCHEMA.oneOf
   assert.ok(Array.isArray(alternatives), 'a flat enum schema permits contradictory decisions')

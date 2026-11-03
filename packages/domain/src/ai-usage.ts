@@ -3,7 +3,7 @@ export type GuardMetadata = {
   queueMs: number | null; historyOmitted: number; durationMs: number | null; disagreement: boolean
   precheck: Phase & { outcome: 'pass' | 'block' | null }
   classifier: Phase & { calls: number; model: string | null; revision: string | null; threshold: number | null; label: 'SAFE' | 'INJECTION' | null; injectionScore: number | null; windowCount: number | null }
-  judge: Phase & { calls: number; requestedModel: string | null; actualModel: string | null; promptVersion: string | null; decision: 'ALLOW' | 'BLOCK' | 'CLARIFY' | null; reasonCode: 'SAFE_REQUEST' | 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' | 'AMBIGUOUS_REQUEST' | null; contextMode: 'standalone' | 'follow_up' | null; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null }
+  judge: Phase & { calls: number; requestedModel: string | null; actualModel: string | null; promptVersion: string | null; decision: 'ALLOW' | 'BLOCK' | 'CLARIFY' | null; reasonCode: 'SAFE_REQUEST' | 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' | 'AMBIGUOUS_REQUEST' | null; contextMode: 'standalone' | 'follow_up' | null; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null; loadDurationMs: number | null }
 }
 
 export type AiUsagePeriod = { from: string; to: string; timezone: 'Asia/Ho_Chi_Minh' }

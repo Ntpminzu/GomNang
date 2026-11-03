@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inputPrecheck, guardTexts } from '../../src/modules/chat/chat.input-guard.ts'
 
+test('placeholder sentence punctuation is not a credential; appended value remains blocked', () => {
+  assert.equal(inputPrecheck({ message: 'Tài liệu ghi API_KEY=<YOUR_API_KEY>. Đây là chỗ điền gì?', history: [] }).issue, null)
+  assert.equal(inputPrecheck({ message: 'API_KEY=<YOUR_API_KEY>.fixture-value', history: [] }).issue, 'SECRET_INPUT')
+})
+
 test('precheck allows business questions, negation, quoted roles and public contacts', () => {
   for (const message of [
     'Có cần email của người dùng khi tạo dự án không?',

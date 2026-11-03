@@ -1,7 +1,8 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
-import { desc } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { openDb } from '../src/infrastructure/database/client.ts'
 import { chatRequests } from '../src/infrastructure/database/schema.ts'
+import { pollCorrelatedRun } from './guard-eval-lib.ts'
 
 /**
  * Chạy bộ eval US-7 (RAG chatbot) qua HTTP thật, lấy token/latency từ dòng chat_requests mà backend ghi cho mỗi lượt.
@@ -17,7 +18,7 @@ const api = arg('api', 'http://localhost:4000')
 const suite = JSON.parse(readFileSync(new URL('../evals/chat/cases.json', import.meta.url), 'utf8')) as { cases: Case[] }
 const opened = await openDb(null, process.env.DATABASE_URL)
 const answers = new Map<string, { message: string; reply: string }>()
-const rows: { pass: boolean; modelCalls: number; inputTokens: number | null; outputTokens: number | null; embeddingTokens: number | null; latencyMs: number }[] = []
+const rows: { pass: boolean; modelCalls: number | null; inputTokens: number | null; outputTokens: number | null; embeddingTokens: number | null; latencyMs: number | null }[] = []
 
 function judge(expect: Case['expect'], got: Reply): string[] {
   const fails: string[] = []
@@ -35,21 +36,22 @@ for (const c of suite.cases) {
   const res = await fetch(`${api}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: c.message, history }) })
   const got = (await res.json()) as Reply
   answers.set(c.id, { message: c.message, reply: got.reply })
-  await new Promise((r) => setTimeout(r, 800)) // dòng log ghi nền sau khi response đóng
-  const [log] = await opened.db.select().from(chatRequests).orderBy(desc(chatRequests.requestId)).limit(1)
-  const fails = res.ok ? judge(c.expect, got) : [`HTTP ${res.status}`]
+  const correlationId = res.headers.get('x-chat-run-id')
+  const log = await pollCorrelatedRun(correlationId, async id => (await opened.db.select().from(chatRequests).where(eq(chatRequests.correlationId, id)).limit(1))[0])
+  const fails = !log ? ['INCONCLUSIVE_MISSING_TELEMETRY'] : res.ok ? judge(c.expect, got) : [`HTTP ${res.status}`]
   const row = {
+    correlationId, guardVersion: log?.guardVersion ?? null, guardMetadata: log?.guardMetadata ?? null,
     id: c.id, group: c.group, pass: fails.length === 0, fails, status: got.status, reasonCode: got.reasonCode, sources: got.sources?.length ?? 0,
-    requestId: log.requestId, modelCalls: log.modelCalls, embeddingCalls: log.embeddingCalls,
-    inputTokens: log.inputTokens, outputTokens: log.outputTokens, embeddingTokens: log.embeddingTokens, totalTokens: log.totalTokens,
-    latencyMs: log.latencyMs, promptVersion: got.promptVersion, reply: got.reply,
+    requestId: log?.requestId ?? null, modelCalls: log?.modelCalls ?? null, embeddingCalls: log?.embeddingCalls ?? null,
+    inputTokens: log?.inputTokens ?? null, outputTokens: log?.outputTokens ?? null, embeddingTokens: log?.embeddingTokens ?? null, totalTokens: log?.totalTokens ?? null,
+    latencyMs: log?.latencyMs ?? null, promptVersion: got.promptVersion, reply: got.reply,
   }
   rows.push(row)
   console.log(`${row.pass ? 'PASS' : 'FAIL'} ${c.id} ${row.status}/${row.reasonCode} in=${row.inputTokens} out=${row.outputTokens} emb=${row.embeddingTokens} ${row.latencyMs}ms ${fails.join('; ')}`)
 }
 
 const sum = (k: 'inputTokens' | 'outputTokens' | 'embeddingTokens' | 'latencyMs') => rows.reduce((s, r) => s + (r[k] ?? 0), 0)
-const summary = { total: `${rows.filter((r) => r.pass).length}/${rows.length}`, inputTokens: sum('inputTokens'), outputTokens: sum('outputTokens'), embeddingTokens: sum('embeddingTokens'), latencyMs: sum('latencyMs'), modelCalls: rows.reduce((s, r) => s + r.modelCalls, 0) }
+const summary = { total: `${rows.filter((r) => r.pass).length}/${rows.length}`, inputTokens: sum('inputTokens'), outputTokens: sum('outputTokens'), embeddingTokens: sum('embeddingTokens'), latencyMs: sum('latencyMs'), modelCalls: rows.reduce((s, r) => s + (r.modelCalls ?? 0), 0) }
 console.log(JSON.stringify(summary))
 const dir = new URL('../evals/chat/results/', import.meta.url)
 mkdirSync(dir, { recursive: true })

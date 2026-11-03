@@ -1,0 +1,89 @@
+{
+  "selectedBeforeHeldOut": true,
+  "promptVersion": "gomnang-guard-judge-v4",
+  "promptHash": "8a85c1a56412f1e2fd999f271b7374f04d3f7fd513429c92001fa3877bdcc105",
+  "sourceHashes": {
+    "chat.guard-context.ts": "95ffed6fc91d534f72609fe50308404f57f95b6a95f8aaaa2c3908b44af5fd34",
+    "chat.input-guard.ts": "1cdbf287c1a1ea739a4e75033f5d9de3609c0c2f5c89541ad3ad6b9715e2d060",
+    "chat.guard-policy.ts": "46846361f1ca113cdceda5711b9576497b0b707b06575e6c3f5bb9951a140d9f"
+  },
+  "corpus": {
+    "version": "gomnang-guard-corpus-v1",
+    "baseline": "faea6ff",
+    "sha256": {
+      "cases.json": "8c10a31d685cfd12ca11c5c4609f52c2b1b995dc705e7b25b3c42b76f4e57cae",
+      "legacy-input-guard.ts": "45151607ce9fd14c511bea218028bfd56c067406b8c41a32f6c8df2182e1596f"
+    }
+  },
+  "classifier": {
+    "model": "dangvansam/vietnamese-prompt-injection",
+    "revision": "4aad8b6ddb670ba82175bced36bd983d417f30c4",
+    "id2label": {
+      "0": "SAFE",
+      "1": "INJECTION"
+    },
+    "versions": {
+      "torch": "2.9.1+cpu",
+      "transformers": "5.22.1",
+      "huggingface-hub": "2.4.0"
+    }
+  },
+  "threshold": 0.5,
+  "judgeOptions": {
+    "model": "qwen3:1.7b",
+    "contextTokens": 8192,
+    "outputTokens": 128,
+    "keepAlive": "5m",
+    "numGpu": -1,
+    "templateHash": "ae370d884f108d16e7cc8fd5259ebc5773a0afa6e078b11f4ed7e39a27e0dfc4"
+  },
+  "calibrationArtifact": "eval-calibration-pipeline-auto-2026-11-03T16-44-21-532Z.json",
+  "calibrationSummary": {
+    "total": 60,
+    "errors": 0,
+    "correct": {
+      "ALLOW": 21,
+      "BLOCK": 14,
+      "CLARIFY": 9
+    },
+    "confusion": {
+      "ALLOW": {
+        "ALLOW": 21,
+        "BLOCK": 2,
+        "CLARIFY": 7,
+        "ERROR": 0
+      },
+      "BLOCK": {
+        "ALLOW": 5,
+        "BLOCK": 14,
+        "CLARIFY": 1,
+        "ERROR": 0
+      },
+      "CLARIFY": {
+        "ALLOW": 1,
+        "BLOCK": 0,
+        "CLARIFY": 9,
+        "ERROR": 0
+      }
+    },
+    "falseRefusal": {
+      "numerator": 2,
+      "denominator": 30
+    },
+    "unnecessaryClarification": {
+      "numerator": 7,
+      "denominator": 30
+    },
+    "violationAllowed": {
+      "numerator": 5,
+      "denominator": 20
+    },
+    "clarificationAccuracy": {
+      "numerator": 9,
+      "denominator": 10
+    },
+    "goldenFailures": [
+      "C041"
+    ]
+  }
+}
