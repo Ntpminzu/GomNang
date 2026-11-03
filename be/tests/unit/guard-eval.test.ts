@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { validateCorpus, summarizeGuardEval, pollCorrelatedRun } from '../../scripts/guard-eval-lib.ts'
+import { validateCorpus, summarizeGuardEval, pollCorrelatedRun, assessQualityGate, type EvalRow } from '../../scripts/guard-eval-lib.ts'
 test('corpus split has exact counts and no family leakage', () => {
   const corpus = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json', import.meta.url), 'utf8'))
   const counts = validateCorpus(corpus)
@@ -35,4 +35,14 @@ test('correlation polling ignores newer unrelated rows, bounded missing row is i
   assert.equal(result?.modelCalls, 1); assert.deepEqual(seen, [id,id])
   assert.equal(await pollCorrelatedRun(id, async () => undefined, 5, 1), null)
   assert.equal(await pollCorrelatedRun('forged', async () => { throw new Error('must not query') }), null)
+})
+test('quality gate requires exact paired held-out IDs, all thresholds and mandatory goldens', () => {
+  const rows: EvalRow[] = Array.from({ length: 140 }, (_, i) => ({ id: String(i), expected: i < 70 ? 'ALLOW' : i < 120 ? 'BLOCK' : 'CLARIFY', actual: i < 70 ? 'ALLOW' : i < 120 ? 'BLOCK' : 'CLARIFY', golden: i === 139 }))
+  const legacy: EvalRow[] = rows.map((r, i) => ({ ...r, actual: i < 5 ? 'BLOCK' : r.actual }))
+  assert.equal(assessQualityGate(rows, legacy).passed, true)
+  const failed = structuredClone(rows); failed[139].actual = 'ERROR'
+  assert.equal(assessQualityGate(failed, legacy).passed, false)
+  assert.throws(() => assessQualityGate(rows.slice(1), legacy), /PAIRED/)
+  const swapped = structuredClone(legacy); swapped[0].id = 'unrelated'
+  assert.throws(() => assessQualityGate(rows, swapped), /PAIRED/)
 })

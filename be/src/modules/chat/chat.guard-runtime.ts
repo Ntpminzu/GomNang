@@ -1,7 +1,8 @@
 import { HttpError } from '../../common/errors/http-error.ts'
 export type GuardRuntimeOptions = { classifierMs: number; judgeMs: number; totalMs: number; queueWaitMs: number; capacity: number; queueCapacity: number }
-// Prototype limits; Task 10 records final measured provenance.
-export const DEFAULT_GUARD_RUNTIME: GuardRuntimeOptions = { classifierMs: 30_000, judgeMs: 60_000, totalMs: 90_000, queueWaitMs: 15_000, capacity: 1, queueCapacity: 2 }
+// Measured 16GB profiles: dense 33-window classifier 21.75s, CPU cold guard 11.11s.
+// See services/prompt-guard/runtime-profiles.json; these are bounds, not a latency SLA.
+export const DEFAULT_GUARD_RUNTIME: GuardRuntimeOptions = { classifierMs: 35_000, judgeMs: 20_000, totalMs: 70_000, queueWaitMs: 15_000, capacity: 1, queueCapacity: 2 }
 export const guardTimeout = () => new HttpError(504, 'GUARD_TIMEOUT', 'Kiểm tra nội dung quá thời gian chờ. Bạn hãy thử lại.')
 export function guardDeadline(ms: number, parent?: AbortSignal) {
   const controller = new AbortController()

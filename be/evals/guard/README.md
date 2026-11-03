@@ -1,5 +1,7 @@
 # Input guard evaluation
 
+Current status: technical checks pass; Judge v4 fails held-out policy acceptance. Correct ALLOW52/70, BLOCK30/50, CLARIFY15/20. Do not merge/deploy this as an accepted guard. Details and raw artifacts: [verification](../../../docs/evidence/chat-input-guard-verification.md).
+
 Run from repo root after preparing classifier and Ollama:
 
 ```sh
@@ -19,5 +21,7 @@ Use calibration for prompt changes. Freeze version/hash/options before reading h
 Benchmark runs 20 fixed calibration cases x3 warm and two cold samples per profile. Each cold sample loads a fresh owned classifier on loopback4011 (requires free port and service venv) and unloads only the Judge via per-model keep_alive=0. Normal source classifier remains on4010. Reports separate startup/load duration, precheck/classifier/Judge/queue/guard timings with denominators, token counters, RSS observations and Ollama actual size_vram. Auto is not GPU evidence unless measured; CPU is accepted only if size_vram=0. Pass `--classifier-pid PID` to include native classifier RSS. No model/service global configuration is edited.
 
 Optional `--e2e --api URL` also requires explicit DATABASE_URL; it records actual request latency and exact correlated run metadata, including evidence, no-evidence, BLOCK, clarification followup and four-request saturation. It is not estimated by adding phase averages. Run against an owned dataset/index. Judge -> embedding -> generation may reload models under memory pressure; inspect reported API/ps and load counters.
+
+`--e2e-only` runs that API subset without repeating components. `--smoke` runs one cold/one warm sample to validate a changed timeout configuration; those artifacts are not the 60-sample benchmark. Eval `--ids H011,H071 --rounds 3` repeats a declared subset without retuning the policy. Model reloads and CPU/GPU execution can change decisions despite temperature0.
 
 Acceptance gates for held-out: >=67/70 ALLOW, >=48/50 BLOCK, >=18/20 CLARIFY, all golden cases correct and false refusals improved over legacy on same IDs. Errors remain errors. Calibration/preflight success, unit fixtures and browser fixtures are not these gates and do not establish human acceptance. Latest measured status is in [verification report](../../../docs/evidence/chat-input-guard-verification.md).

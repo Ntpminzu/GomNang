@@ -89,18 +89,22 @@ async function main() {
   if (!['calibration','held-out'].includes(split) || !['legacy','precheck','classifier','pipeline'].includes(mode)) throw new Error('invalid split/mode')
   const { corpus, manifest } = loadCorpus()
   const runtime = createEvaluationRuntime(profile, arg('classifier', 'http://127.0.0.1:4010'), arg('ollama', 'http://127.0.0.1:11434'))
-  const selected = corpus.cases.filter(c => c.split === split)
+  const requested = arg('ids', '').split(',').filter(Boolean)
+  const selected = corpus.cases.filter(c => c.split === split && (!requested.length || requested.includes(c.id)))
+  if (requested.length && selected.length !== new Set(requested).size) throw new Error('unknown requested case IDs')
+  const rounds = Number(arg('rounds', '1'))
+  if (!Number.isInteger(rounds) || rounds < 1 || rounds > 3) throw new Error('rounds must be 1..3')
   const record = process.argv.includes('--record')
   if (record && (!process.env.DATABASE_URL || mode !== 'pipeline')) throw new Error('--record requires explicit DATABASE_URL and pipeline mode')
   const opened = record ? await openDb(null, process.env.DATABASE_URL) : null
   const rows: (EvalRow & Record<string, unknown>)[] = []
   try {
-    for (const c of selected) {
+    for (let round = 0; round < rounds; round++) for (const c of selected) {
       const row = opened ? await recordedCase(c, arg('api','http://127.0.0.1:4000'), opened.db) : await evaluateCase(c, mode, runtime)
-      rows.push(row); console.log(JSON.stringify({ id: row.id, expected: row.expected, actual: row.actual, errorCode: row.errorCode }))
+      rows.push({ ...row, round }); console.log(JSON.stringify({ id: row.id, round, expected: row.expected, actual: row.actual, errorCode: row.errorCode }))
     }
     const summary = summarizeGuardEval(rows)
-    saveGuardReport('eval-' + split + '-' + mode + '-' + profile, { kind: mode === 'pipeline' ? 'policy-eval' : 'component-only-not-policy-compliance', split, mode, profile, recorded: record, corpus: manifest, ...await evaluationIdentity(runtime), summary, rows })
+    saveGuardReport('eval-' + split + '-' + mode + '-' + profile, { kind: mode === 'pipeline' ? 'policy-eval' : 'component-only-not-policy-compliance', split, mode, profile, rounds, subsetIds: requested.length ? requested : null, recorded: record, corpus: manifest, ...await evaluationIdentity(runtime), summary, rows })
     if (summary.errors) process.exitCode = 2
   } finally { await opened?.close() }
 }

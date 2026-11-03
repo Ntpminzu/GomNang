@@ -4,6 +4,12 @@ import { loadConfig } from '../../src/config/env.ts'
 import { configuredChatGuard } from '../../src/modules/chat/chat.guard-policy.ts'
 import { newGuardMetrics } from '../../src/modules/chat/chat.guard-types.ts'
 const env = { JWT_SECRET: 'test-only-secret-01234567890123456789' }
+test('measured default budget contains queue and both stages inside chat request', () => {
+  const runtime = loadConfig(env).chatGuard.runtime
+  assert.deepEqual(runtime, { classifierMs: 35_000, judgeMs: 20_000, totalMs: 70_000, queueWaitMs: 15_000, capacity: 1, queueCapacity: 2 })
+  assert.equal(runtime.totalMs, runtime.classifierMs + runtime.judgeMs + runtime.queueWaitMs)
+  assert.ok(runtime.totalMs < 300_000)
+})
 test('guard config bounded numeric values; non-AI config survives missing guard service', async () => {
   const config = loadConfig(env)
   assert.equal(config.chatGuard.classifierRevision, null)

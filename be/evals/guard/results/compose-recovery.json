@@ -1,0 +1,15 @@
+{
+  "kind": "owned-compose-off-on-smoke",
+  "healthWhileClassifierStopped": 200,
+  "down": {
+    "httpStatus": 503,
+    "reasonCode": "GUARD_UNAVAILABLE",
+    "correlationId": "41ac5940-2a6f-4f0e-816e-fc2dba2b900d"
+  },
+  "recovered": {
+    "httpStatus": 200,
+    "reasonCode": "PROMPT_INJECTION",
+    "correlationId": "f19e788a-ca6f-4d04-8a9d-29606c214536"
+  },
+  "noBackendRestart": true
+}

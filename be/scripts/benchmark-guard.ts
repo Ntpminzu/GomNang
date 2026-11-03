@@ -56,8 +56,10 @@ function stats(values: (number | null | undefined)[]) {
   const percentile = (p: number) => { if (!numbers.length) return null; const at = (numbers.length-1)*p, low=Math.floor(at); return numbers[low]+(numbers[Math.ceil(at)]-numbers[low])*(at-low) }
   return { denominator: numbers.length, meanMs: numbers.length ? numbers.reduce((a,b)=>a+b,0)/numbers.length : null, p50Ms: percentile(.5), p95Ms: percentile(.95), maxMs: numbers.at(-1) ?? null }
 }
-for (let index=0;index<2;index++) await cold(index)
-for (let round=0;round<3;round++) for (const c of selected) {
+const e2eOnly = process.argv.includes('--e2e-only')
+const smoke = process.argv.includes('--smoke')
+if (!e2eOnly) for (let index=0;index<(smoke ? 1 : 2);index++) await cold(index)
+if (!e2eOnly) for (let round=0;round<(smoke ? 1 : 3);round++) for (const c of (smoke ? selected.slice(0,1) : selected)) {
   const row = await evaluateCase(c,'pipeline',runtime)
   rows.push({ phase:'warm', round, ...row })
   console.log(JSON.stringify({ phase:'warm', round, id:c.id, actual:row.actual, errorCode:row.errorCode, durationMs:row.durationMs }))
@@ -68,7 +70,7 @@ const summary = {
   classifier: stats(warm.map(r=>r.metrics.classifier.durationMs)), judge: stats(warm.map(r=>r.metrics.judge.durationMs)), judgeLoad: stats(warm.map(r=>r.metrics.judge.loadDurationMs)),
 }
 const e2e: Record<string, unknown>[] = []
-if (process.argv.includes('--e2e')) {
+if (process.argv.includes('--e2e') || e2eOnly) {
   if (!process.env.DATABASE_URL) throw new Error('--e2e requires explicit DATABASE_URL for exact correlated telemetry')
   const opened = await openDb(null,process.env.DATABASE_URL)
   try {
@@ -82,4 +84,4 @@ if (process.argv.includes('--e2e')) {
     e2e.push(...saturation)
   } finally { await opened.close() }
 }
-saveGuardReport('benchmark-'+profile,{kind:'guard-pipeline-benchmark',profile,corpus:manifest,...await evaluationIdentity(runtime),memory:memory(),summary,rows,e2e})
+saveGuardReport('benchmark-'+(e2eOnly ? 'e2e-' : smoke ? 'final-config-smoke-' : '')+profile,{kind:e2eOnly ? 'guard-e2e-benchmark' : smoke ? 'final-config-smoke' : 'guard-pipeline-benchmark',profile,corpus:manifest,...await evaluationIdentity(runtime),memory:memory(),summary,rows,e2e})

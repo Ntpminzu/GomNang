@@ -105,4 +105,3 @@ Bộ snapshot US7 v1 vẫn chưa chạy và chưa có baseline trước cải ti
 # Three-layer input guard
 
 Independent guard policy eval and benchmark: [guard/README.md](guard/README.md). These distinguish ALLOW/BLOCK/CLARIFY from RAG evidence/output failures; Judge token counters are separate from generation. Live results and remaining gates are recorded in the implementation verification report.
-
