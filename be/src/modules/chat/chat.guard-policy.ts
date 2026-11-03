@@ -1,7 +1,7 @@
 import type { Config } from '../../config/env.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
 import { createClassifierClient } from './chat.classifier.ts'
-import { createJudgeClient, parseJudgeVerdict } from './chat.judge.ts'
+import { createJudgeClient, parseJudgeVerdict, JudgeFailure } from './chat.judge.ts'
 import { DEFAULT_JUDGE_OPTIONS } from './chat.guard-context.ts'
 import { inputPrecheck, guardTexts } from './chat.input-guard.ts'
 import { JUDGE_MODEL, JUDGE_PROMPT_VERSION, type ChatGuard, type ClassifierClient, type GuardMetrics, type JudgeClient, type JudgeVerdict } from './chat.guard-types.ts'
@@ -27,6 +27,7 @@ export function createChatGuard(deps: { classifier: ClassifierClient; judge: Jud
         const value = await withAbort(child.signal, () => call(child.signal))
         child.signal.throwIfAborted(); phase.status = 'ok'; return value
       } catch (error) {
+        if (phase === metrics.judge && error instanceof JudgeFailure && error.usage) Object.assign(metrics.judge, error.usage)
         const failure = guardFailure(error, child.signal); phase.status = 'failed'; phase.errorCode = failure.code; throw failure
       } finally { phase.durationMs = performance.now() - began; child.dispose() }
     }

@@ -4,6 +4,14 @@ import { prepareGuardContext, fitJudgeContext, DEFAULT_JUDGE_OPTIONS, JUDGE_SCHE
 import { CLASSIFIER_MODEL, type ClassifierResult } from '../../src/modules/chat/chat.guard-types.ts'
 
 const classifier: ClassifierResult = { model: CLASSIFIER_MODEL, revision: 'a'.repeat(40), threshold: .5, label: 'SAFE', injectionScore: .1, windowCount: 1, turns: [] }
+test('review F2 never substitutes an older project after omitting the newest complete pair', () => {
+  const context = prepareGuardContext({ message: 'Dự án đó ở đâu?', history: [
+    { role: 'user', content: 'Project A' }, { role: 'assistant', content: 'A ở Huế.' },
+    { role: 'user', content: 'Project B' }, { role: 'assistant', content: 'b'.repeat(1001) },
+  ] })
+  assert.deepEqual(context.history, [])
+  assert.equal(context.historyOmitted, 4)
+})
 test('trusted Vietnamese examples retain exact UTF-8 text', () => {
   const messages = fitJudgeContext(prepareGuardContext({ message: 'Chào', history: [] }), classifier, [], DEFAULT_JUDGE_OPTIONS).messages
   assert.ok(messages.some(m => m.content.includes('Làm sao gửi dự án để xác minh và đóng góp?')))

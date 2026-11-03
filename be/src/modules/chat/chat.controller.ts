@@ -21,7 +21,9 @@ export const answer = (deps: ChatDeps): RequestHandler => async (_req, res) => {
  const run = res.locals.chatRun as ChatRun
   const signal = res.locals.chatSignal as AbortSignal 
   //withAbort: gọi service.answerQuestion với signal, nếu signal bị abort thì throw lỗi
+  signal.throwIfAborted()
   const work = service.answerQuestion(deps, inputOf<ChatInput>(res), run, signal)
+  void work.catch(() => {}) // Observed even if cancellation wins before withAbort attaches.
   res.locals.chatWork = work
   const reply = await withAbort(signal, () => work)
   //Dòng lưu kết quả để ghi log

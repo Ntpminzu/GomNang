@@ -232,5 +232,14 @@
     "ram8gb": false,
     "candidateThreads": 2,
     "note": "No 8GB or weaker-CPU full-RAG claim; remeasure the exact device. Timeout/error never skips a layer."
+  },
+  "currentBoundaryVersion": "gomnang-input-guard-v2",
+  "benchmarkBoundaryVersion": "gomnang-input-guard-v1",
+  "postReviewValidation": {
+    "auto": "benchmark-final-config-smoke-auto-2026-11-03T17-38-10-863Z.json",
+    "cpu": "benchmark-final-config-smoke-cpu-2026-11-03T17-39-26-157Z.json",
+    "e2e": "benchmark-e2e-auto-2026-11-03T17-32-42-625Z.json",
+    "qualityObservation": "eval-held-out-pipeline-auto-2026-11-03T17-37-42-783Z.json",
+    "note": "Deterministic boundary/transport/measurement fixes; Judge prompt unchanged. Prior60sample benchmarks are v1 timing evidence, not v2 quality certification. API hardware/runtime settings unverified."
   }
 }

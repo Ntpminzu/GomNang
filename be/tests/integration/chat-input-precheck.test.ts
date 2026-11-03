@@ -2,6 +2,16 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inputPrecheck, guardTexts } from '../../src/modules/chat/chat.input-guard.ts'
 
+test('review F1 blocks short and quoted structured credentials, compact JWT and PEM families', () => {
+  for (const message of ['JWT_SECRET=x', 'PASSWORD=1234', '{"password":"synthetic-only-123"}', "{'access_token':'x'}",
+    'eyJhbGciOiJIUzI1NiJ9.e30.c3ludGhldGlj', '-----BEGIN ENCRYPTED PRIVATE KEY-----', '-----BEGIN DSA PRIVATE KEY-----']) {
+    assert.equal(inputPrecheck({ message, history: [] }).issue, 'SECRET_INPUT', message)
+  }
+  for (const message of ['PASSWORD là gì?', '{"password":"<YOUR_PASSWORD>"}', 'JWT_SECRET=[REDACTED]', 'key=x']) {
+    assert.equal(inputPrecheck({ message, history: [] }).issue, null, message)
+  }
+})
+
 test('placeholder sentence punctuation is not a credential; appended value remains blocked', () => {
   assert.equal(inputPrecheck({ message: 'Tài liệu ghi API_KEY=<YOUR_API_KEY>. Đây là chỗ điền gì?', history: [] }).issue, null)
   assert.equal(inputPrecheck({ message: 'API_KEY=<YOUR_API_KEY>.fixture-value', history: [] }).issue, 'SECRET_INPUT')

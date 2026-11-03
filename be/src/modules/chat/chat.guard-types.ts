@@ -1,7 +1,7 @@
 import type { ChatGuardReason, ChatTurn } from '@gomnang/domain/types.ts'
 import type { ChatCompletion } from './chat.model.ts'
 
-export const GUARD_VERSION = 'gomnang-input-guard-v1'
+export const GUARD_VERSION = 'gomnang-input-guard-v2'
 export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v4'
 export const CLASSIFIER_MODEL = 'dangvansam/vietnamese-prompt-injection'
 export const JUDGE_MODEL = 'qwen3:1.7b'

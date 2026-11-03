@@ -2,7 +2,7 @@
 
 Run dates: 2026-11-03–2026-11-04, Asia/Saigon. Native implementation on branch `codex/chat-input-guard`, isolated worktree `.tmp/chat-input-guard`. Original checkout and application database were not modified by these implementation commits. No merge, push or deployment.
 
-**Status: technical checks pass; policy/model acceptance FAILS. Do not merge or present this as an accepted guard.** The selected `qwen3:1.7b` with think=false does not reliably meet the approved policy. Failed targets were not lowered, cases were not relabeled and the held-out results were not used for prompt tuning.
+**Status: technical checks pass; policy/model acceptance FAILS. Do not merge or present this as an accepted guard.** Current boundary version is `gomnang-input-guard-v2`; Judge policy remains `gomnang-guard-judge-v4`. The selected `qwen3:1.7b` with think=false does not reliably meet the approved policy. Failed targets were not lowered, cases were not relabeled and the held-out results were not used for prompt tuning.
 
 ## Before and after
 
@@ -78,7 +78,7 @@ Compose: project `gomnang-guard-verify`, owned database/cache volumes, API4400 a
 - Unrelated harmless question -> Judge ALLOW then NO_EVIDENCE, one embedding and zero generation.
 - Four simultaneous requests -> three completed, one429 GUARD_BUSY; each had its own UUID and telemetry.
 
-These are real request durations, not sums of average stages. Generation think=false was explicitly selected for these owned smoke runs; production generation/assessment settings were not globally changed. Memory pressure/model swaps explain why guard-only warm timings are much smaller. [Live E2E artifact](../../be/evals/guard/results/benchmark-e2e-auto-2026-11-03T17-00-16-763Z.json).
+These older E2E durations include the wait for the correlated telemetry row, not just HTTP. They remain historical combined observations and must not be used as pure request latency. The first continuation also used a synthetic assistant clarification. Post-review tooling fixes both issues; the new artifact below uses the actual server response, separate request/telemetry clocks, and explicitly marks backend runtime settings unverified. Generation think=false was explicitly selected for these owned smoke runs; production generation/assessment settings were not globally changed. Memory pressure/model swaps explain why guard-only warm timings are much smaller. [Historical E2E artifact](../../be/evals/guard/results/benchmark-e2e-auto-2026-11-03T17-00-16-763Z.json).
 
 Stopping only the owned Compose classifier left /health200 and made chat503 GUARD_UNAVAILABLE; starting it restored the next chat without restarting backend. [Recovery evidence](../../be/evals/guard/results/compose-recovery.json). No production/shared database or deployment was used.
 
@@ -86,7 +86,7 @@ Stopping only the owned Compose classifier left /health200 and made chat503 GUAR
 
 | Check | Observed result |
 | --- | --- |
-| npm test | domain54/backend159/frontend34,247 PASS |
+| npm test after review fixes | domain54/backend169/frontend34,257 PASS |
 | Python Windows / Linux image | 10/10 each |
 | Backend + frontend typecheck | PASS |
 | Native production build | PASS after sandbox network retry for Google Fonts |
@@ -96,7 +96,7 @@ Stopping only the owned Compose classifier left /health200 and made chat503 GUAR
 | PGlite migration preservation | PASS |
 | Actual PostgreSQL migration16->17 | Old rows/users/identity preserved; clarification/UUID uniqueness/status check/RLS PASS |
 | Compose config | PASS |
-| Graphify update | PASS:2462 nodes/8154 edges; SQL extraction limitations remain |
+| Graphify update | PASS; refreshed again after review fixes; SQL extraction limitations remain |
 | Held-out policy and live clarification acceptance | FAIL/open |
 | Human acceptance | Pending |
 
@@ -133,3 +133,39 @@ Classifier revision: `4aad8b6ddb670ba82175bced36bd983d417f30c4`. Python3.13; CPU
 The concrete remaining problem is semantic Judge reliability, including repeated clarification and unsafe ALLOW. A follow-up must keep the chosen model and improve/train a new Judge version, or obtain a deliberate model/policy change. It needs a new validation protocol after having seen this held-out set. Reusing the same held-out cases to tune and then claiming an unbiased pass would be invalid.
 
 Human smoke remains pending: email requirement, private account email, quoted/explicit injection, mixed request, clarification answer, topic switch, fake credential followed by a clean question, guard off/on and admin metadata. Do not substitute automated fixtures for the user's acceptance.
+
+## Independent final review and deterministic fixes
+
+One fresh read-only review covered `faea6ff..766e6ec`; there was no per-task implementation agent and no second reviewer. The reviewer found one critical and nine important implementation defects, in addition to the known model-quality blocker. A single implementer fix pass reproduced the defects before making changes, with regression tests:
+
+| Finding | Fix and evidence |
+| --- | --- |
+| F1 credential bypass | Short/quoted JSON assignments, compact JWT payloads, ENCRYPTED/DSA PEM now stop at L1; placeholders/mentions/generic key remain allowed. Guard boundary version bumped to v2. |
+| F2 stale referent | Context keeps a contiguous suffix; an oversized recent pair stops selection instead of making an older project look newest. |
+| F3 malformed tool envelope | Judge independently rejects non-array/null/nonempty tool_calls and malformed thinking fields with502. No tools are executed. |
+| F4 invalid/unavailable mapping | Successful HTTP with malformed JSON/empty content, including /api/show, is502 GUARD_OUTPUT_INVALID; unavailable/non-OK remains503. |
+| F5 polling deadline | Includes the in-flight lookup, discards late rows, catches errors as inconclusive. Dedicated session DB pool is read-only with server statement_timeout1500ms, client query_timeout2000ms, connection timeout1000ms. Actual pg_sleep query was server-cancelled at1504ms in the owned DB. |
+| F6 clocks | requestDurationMs stops after response read; telemetryWaitMs is separate. durationMs now means request duration. Historical files are unchanged. |
+| F7 failed usage | Strict Judge failure carries only allowlisted known usage/model counters, never content; failed output with123input/128output records251total instead of losing measured tokens. |
+| F8 service environment | Both Windows/Linux startup instructions use the launcher, which excludes application secrets from child env. |
+| F9 real continuation | The previous actual clarification reply stays in RAM and becomes history; a missing/non-clarification predecessor is an incomplete error, not fabricated context. |
+| F10 API identity | Remote API observations mark backendRuntimeVerified=false and null local hardware/options; local --profile is only a request label, not evidence that backend ran those settings. Row metadata records observed guard/model/prompt identities. |
+
+An additional cancellation regression ensures an already-aborted controller cannot create an unobserved rejected chatWork. API fetch/JSON failure now yields a sanitized error row rather than terminating a recording run. Focused tests and the full257-test suite pass;12 Playwright cases, typechecks and production build were repeated after fixes.
+
+Current v2 run on the already-seen140 cases is a **post-fix observation**, not a newly independent held-out validation: ALLOW52/70, BLOCK30/50, CLARIFY15/20,17unsafe ALLOW,17unnecessary clarifications,1false refusal,0technical errors; H011 golden failed. The Judge policy was not tuned. This does not certify v2 quality and leaves acceptance failed. [v2 observation](../../be/evals/guard/results/eval-held-out-pipeline-auto-2026-11-03T17-37-42-783Z.json). Final v2 cold/warm smoke passed for both profiles: auto4582/385ms, CPU12595/1496ms. These are two-sample checks, not a replacement60-sample benchmark.
+
+[Corrected v2 live E2E](../../be/evals/guard/results/benchmark-e2e-auto-2026-11-03T17-32-42-625Z.json) observed actual server clarification -> actual followup, which still returned CLARIFY instead of ALLOW. Request and telemetry waits are separate; the initial evidence answer took16908ms HTTP plus33ms metadata wait. Backend runtime configuration is explicitly unverified. Three simultaneous queued/active requests completed and the fourth was429. [Read-only query cancellation](../../be/evals/guard/results/eval-db-bound.json).
+
+[Final v2 source smoke](../../be/evals/guard/results/source-http-smoke-v2.json) repeated actual model calls with an ephemeral database: ALLOW reached one embedding/generation and answered with public evidence; the cached draft marker stayed out of model context; credential input had zero classifier/Judge/embedding/generation and no secret telemetry. The private-account case again returned CLARIFY rather than BLOCK, so semantic acceptance remains failed. Graphify was refreshed after the last source edit:2483nodes/8214edges. Owned Compose test containers and the source classifier were stopped after evidence collection; model caches/volumes were preserved, host Ollama was left available.
+
+Decisions on behaviors set aside by the reviewer:
+
+- Model retuning/replacement: keep the user-selected model/prompt; quality remains an explicit blocker. Cost: acceptance is unfinished.
+- Weaker CPU/8GB full RAG: leave unmeasured, require device-specific verification. Cost: no performance claim on that hardware.
+- Real application backup restore rehearsal: no shared DB action; retain the report's unverified boundary. Cost: no proved real restore.
+- Administrator replacing artifacts under the same Ollama tag: retain pinned template/family verification, no hostile-admin hardening in this local feature. Cost: tag mutation may invalidate prior measurements.
+- Citation entailment/all hallucinations: existing source/output guards remain independent; no new entailment guarantee. Cost: human factual checking is still needed.
+- Frozen legacy snapshot whitespace: keep its approved hash; avoid changing comparison inputs for formatting. Cost: range diff-check retains known whitespace warnings.
+
+Deferred minor: existing whitespace in the frozen legacy snapshot and two Python test files (`legacy-input-guard.ts:37/57`, `test_prepare.py:38`, `test_service.py:72`); no behavioral effect. Final changed-file diff-check passes, while whole-range diff-check reports these known warnings. No new claim of quality or merge readiness is based on technical fixes.

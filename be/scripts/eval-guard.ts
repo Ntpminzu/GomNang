@@ -4,7 +4,8 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cpus, totalmem, platform } from 'node:os'
 import { eq } from 'drizzle-orm'
-import { openDb } from '../src/infrastructure/database/client.ts'
+import type { Db } from '../src/infrastructure/database/client.ts'
+import { openEvaluationDatabase } from './guard-eval-db.ts'
 import { chatRequests } from '../src/infrastructure/database/schema.ts'
 import { createClassifierClient } from '../src/modules/chat/chat.classifier.ts'
 import { createJudgeClient } from '../src/modules/chat/chat.judge.ts'
@@ -17,6 +18,11 @@ import { inspectChatInput as legacyInput } from '../evals/guard/legacy-input-gua
 import { corpusSchema, validateCorpus, summarizeGuardEval, pollCorrelatedRun, type GuardCase, type Decision, type EvalRow } from './guard-eval-lib.ts'
 
 export const arg = (name: string, fallback: string) => { const i = process.argv.indexOf('--' + name); return i < 0 ? fallback : process.argv[i + 1] }
+export function apiEvaluationIdentity(api: string, requestedProfile: string) {
+  return { execution: 'remote-api', measuredAt: new Date().toISOString(), apiOrigin: new URL(api).origin, requestedProfile,
+    backendRuntimeVerified: false, backendRuntime: null, hardware: null, judgeOptions: null, deadlines: null,
+    expectedGuardVersion: GUARD_VERSION, expectedJudgePromptVersion: JUDGE_PROMPT_VERSION }
+}
 export function loadCorpus() {
   const root = new URL('../evals/guard/', import.meta.url)
   const manifest = JSON.parse(readFileSync(new URL('corpus-manifest.json', root), 'utf8'))
@@ -73,16 +79,32 @@ export async function evaluationIdentity(runtime: ReturnType<typeof createEvalua
     ollamaVersion: await fetch(runtime.ollama + '/api/version').then(r => r.json()).catch(() => null),
     ollamaProcesses: await fetch(runtime.ollama + '/api/ps').then(r => r.json()).catch(() => null) }
 }
-export async function recordedCase(c: GuardCase, api: string, db: Awaited<ReturnType<typeof openDb>>['db']) {
+export async function recordedCase(c: GuardCase, api: string, db: Db, receiveReply?: (reply: { status?: string; reply?: string }) => void) {
   const started = performance.now()
-  const response = await fetch(api.replace(/\/$/, '') + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: c.message, history: c.history }), signal: AbortSignal.timeout(310_000) })
-  const body = await response.json() as { status?: string; reasonCode?: string; reply?: string; error?: { code?: string } }
+  let response: Response | undefined
+  let body: { status?: string; reasonCode?: string; reply?: string; error?: { code?: string } }
+  try {
+    response = await fetch(api.replace(/\/$/, '') + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: c.message, history: c.history }), signal: AbortSignal.timeout(310_000) })
+    body = await response.json() as typeof body
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid envelope')
+  } catch {
+    const requestDurationMs = performance.now() - started
+    return { id: c.id, expected: c.expected.decision, actual: 'ERROR' as const, golden: c.golden, correlationId: response?.headers.get('x-chat-run-id') ?? null,
+      httpStatus: response?.status ?? null, status: undefined, reasonCode: undefined, errorCode: response ? 'API_OUTPUT_INVALID' : 'API_REQUEST_FAILED',
+      durationMs: requestDurationMs, requestDurationMs, telemetryWaitMs: 0, backendRuntimeVerified: false, backendObserved: null, metrics: null, embeddingCalls: null, modelCalls: null }
+  }
+  const requestDurationMs = performance.now() - started
+  receiveReply?.({ status: body.status, reply: body.reply })
   const correlationId = response.headers.get('x-chat-run-id')
+  const telemetryStarted = performance.now()
   const run = await pollCorrelatedRun(correlationId, async id => (await db.select().from(chatRequests).where(eq(chatRequests.correlationId, id)).limit(1))[0])
+  const telemetryWaitMs = performance.now() - telemetryStarted
   const actual: Decision | 'ERROR' = !response.ok || !run ? 'ERROR' : run.guardMetadata?.precheck.outcome === 'block' ? 'BLOCK' : run.guardMetadata?.judge.decision ?? 'ERROR'
   return { id: c.id, expected: c.expected.decision, actual, golden: c.golden, correlationId, httpStatus: response.status, status: body.status, reasonCode: run?.reasonCode ?? body.reasonCode ?? body.error?.code,
     errorCode: !run ? 'MISSING_CORRELATED_TELEMETRY' : !response.ok ? run.reasonCode ?? body.error?.code ?? 'HTTP_ERROR' : null,
-    durationMs: performance.now() - started, metrics: run?.guardMetadata ?? null, embeddingCalls: run?.embeddingCalls ?? null, modelCalls: run?.modelCalls ?? null }
+    durationMs: requestDurationMs, requestDurationMs, telemetryWaitMs, backendRuntimeVerified: false,
+    backendObserved: run ? { guardVersion: run.guardVersion, judgeModel: run.guardMetadata?.judge.actualModel ?? null, promptVersion: run.guardMetadata?.judge.promptVersion ?? null } : null,
+    metrics: run?.guardMetadata ?? null, embeddingCalls: run?.embeddingCalls ?? null, modelCalls: run?.modelCalls ?? null }
 }
 async function main() {
   const split = arg('split', 'calibration'), mode = arg('mode', 'pipeline'), profile = arg('profile', 'auto')
@@ -96,7 +118,7 @@ async function main() {
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 3) throw new Error('rounds must be 1..3')
   const record = process.argv.includes('--record')
   if (record && (!process.env.DATABASE_URL || mode !== 'pipeline')) throw new Error('--record requires explicit DATABASE_URL and pipeline mode')
-  const opened = record ? await openDb(null, process.env.DATABASE_URL) : null
+  const opened = record ? openEvaluationDatabase(process.env.DATABASE_URL!) : null
   const rows: (EvalRow & Record<string, unknown>)[] = []
   try {
     for (let round = 0; round < rounds; round++) for (const c of selected) {
@@ -104,7 +126,8 @@ async function main() {
       rows.push({ ...row, round }); console.log(JSON.stringify({ id: row.id, round, expected: row.expected, actual: row.actual, errorCode: row.errorCode }))
     }
     const summary = summarizeGuardEval(rows)
-    saveGuardReport('eval-' + split + '-' + mode + '-' + profile, { kind: mode === 'pipeline' ? 'policy-eval' : 'component-only-not-policy-compliance', split, mode, profile, rounds, subsetIds: requested.length ? requested : null, recorded: record, corpus: manifest, ...await evaluationIdentity(runtime), summary, rows })
+    saveGuardReport('eval-' + split + '-' + mode + '-' + profile, { kind: record ? 'api-policy-observation-unverified-runtime' : mode === 'pipeline' ? 'policy-eval' : 'component-only-not-policy-compliance', split, mode, profile: record ? 'backend-unverified' : profile, rounds, subsetIds: requested.length ? requested : null, recorded: record, corpus: manifest,
+      ...(record ? apiEvaluationIdentity(arg('api','http://127.0.0.1:4000'),profile) : await evaluationIdentity(runtime)), summary, rows })
     if (summary.errors) process.exitCode = 2
   } finally { await opened?.close() }
 }

@@ -10,7 +10,8 @@ Chạy từ thư mục này:
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-windows.lock
 .venv/Scripts/python.exe -m guard_service.prepare --cache-dir .cache/huggingface --manifest model-manifest.json
-.venv/Scripts/python.exe -m uvicorn guard_service.app:app --host 127.0.0.1 --port 4010 --workers 1 --no-access-log
+Set-Location ../..
+npm.cmd run guard:start
 ```
 
 Linux: dùng `.venv/bin/python` và `requirements-linux.lock`. Model revision đã pin trong `model-manifest.json`; prepare tải đúng revision đó, không tự nâng cấp main. Normal runtime chỉ dùng cache offline, không tải trong request. Không dùng package Python global.

@@ -1,14 +1,14 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
-import { openDb } from '../src/infrastructure/database/client.ts'
+import { openEvaluationDatabase } from './guard-eval-db.ts'
 import { chatRequests } from '../src/infrastructure/database/schema.ts'
 import { pollCorrelatedRun } from './guard-eval-lib.ts'
 
 /**
  * Chạy bộ eval US-7 (RAG chatbot) qua HTTP thật, lấy token/latency từ dòng chat_requests mà backend ghi cho mỗi lượt.
  *   node scripts/eval-chat.ts [--api http://localhost:4000]
- * Cần chạy cùng database với backend (trong Docker: docker compose exec backend node scripts/eval-chat.ts) và chỉ một người dùng chat lúc đó,
- * vì mỗi lượt đọc dòng chat_requests mới nhất.
+ * Cần DATABASE_URL cùng backend (trong Docker: docker compose exec backend node scripts/eval-chat.ts).
+ * Mỗi lượt dùng UUID do server cấp; DB lookup có timeout, không đọc dòng mới nhất.
  */
 type Case = { id: string; group: string; message: string; historyFrom?: string; expect: { status: string; reasonCode?: string; mustInclude?: string[] } }
 type Reply = { reply: string; sources: unknown[]; status: string; reasonCode: string; promptVersion: string }
@@ -16,7 +16,8 @@ type Reply = { reply: string; sources: unknown[]; status: string; reasonCode: st
 const arg = (name: string, fallback: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback }
 const api = arg('api', 'http://localhost:4000')
 const suite = JSON.parse(readFileSync(new URL('../evals/chat/cases.json', import.meta.url), 'utf8')) as { cases: Case[] }
-const opened = await openDb(null, process.env.DATABASE_URL)
+if (!process.env.DATABASE_URL) throw new Error('EVAL_REQUIRES_EXPLICIT_DATABASE_URL')
+const opened = openEvaluationDatabase(process.env.DATABASE_URL)
 const answers = new Map<string, { message: string; reply: string }>()
 const rows: { pass: boolean; modelCalls: number | null; inputTokens: number | null; outputTokens: number | null; embeddingTokens: number | null; latencyMs: number | null }[] = []
 

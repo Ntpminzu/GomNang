@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { validateCorpus, summarizeGuardEval, pollCorrelatedRun, assessQualityGate, type EvalRow } from '../../scripts/guard-eval-lib.ts'
+import { validateCorpus, summarizeGuardEval, pollCorrelatedRun, assessQualityGate, clarificationContinuation, type EvalRow } from '../../scripts/guard-eval-lib.ts'
+import { recordedCase, apiEvaluationIdentity } from '../../scripts/eval-guard.ts'
+import type { Db } from '../../src/infrastructure/database/client.ts'
 test('corpus split has exact counts and no family leakage', () => {
   const corpus = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json', import.meta.url), 'utf8'))
   const counts = validateCorpus(corpus)
@@ -45,4 +47,40 @@ test('quality gate requires exact paired held-out IDs, all thresholds and mandat
   assert.throws(() => assessQualityGate(rows.slice(1), legacy), /PAIRED/)
   const swapped = structuredClone(legacy); swapped[0].id = 'unrelated'
   assert.throws(() => assessQualityGate(rows, swapped), /PAIRED/)
+})
+test('review F5 deadline includes slow/rejected lookup and never accepts a late row', async () => {
+  const id = '00000000-0000-4000-8000-000000000001'
+  assert.equal(await pollCorrelatedRun(id, async () => { await new Promise(r=>setTimeout(r,50)); return { correlationId: id } }, 5, 1), null)
+  assert.equal(await pollCorrelatedRun(id, async () => { throw new Error('PRIVATE_MARKER') }, 20, 1), null)
+})
+test('review F6 request duration excludes delayed telemetry', async t => {
+  const id = '00000000-0000-4000-8000-000000000001'
+  t.mock.method(globalThis, 'fetch', async () => Response.json({status:'clarification',reply:'Actual server question.',reasonCode:'AMBIGUOUS_REQUEST'}, {headers:{'x-chat-run-id':id}}))
+  const db = { select() { return { from() { return { where() { return { async limit() {
+    await new Promise(r=>setTimeout(r,60))
+    return [{correlationId:id,guardVersion:'v',guardMetadata:{judge:{decision:'CLARIFY'},precheck:{outcome:'pass'}},embeddingCalls:0,modelCalls:0}]
+  } } } } } } } } as unknown as Db
+  const c = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json',import.meta.url),'utf8')).cases[50]
+  const row = await recordedCase(c,'http://fixture',db)
+  assert.ok(row.requestDurationMs < row.telemetryWaitMs)
+  assert.equal(row.durationMs,row.requestDurationMs)
+})
+test('review F9 continuation uses actual clarification and refuses fabricated predecessor', () => {
+  const c = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json',import.meta.url),'utf8')).cases[50]
+  assert.equal(clarificationContinuation(c,{status:'refused',reply:'No.'}),null)
+  const next = clarificationContinuation(c,{status:'clarification',reply:'Actual server question.'})!
+  assert.equal(next.history[1].content,'Actual server question.')
+})
+test('review F10 API mode never claims local CPU settings are backend settings', () => {
+  const identity=apiEvaluationIdentity('http://fixture','cpu')
+  assert.equal(identity.backendRuntimeVerified,false)
+  assert.equal(identity.judgeOptions,null);assert.equal(identity.hardware,null)
+  assert.equal(identity.requestedProfile,'cpu')
+})
+test('API transport failure produces an error row without leaking provider text', async t => {
+  t.mock.method(globalThis,'fetch',async()=>{throw new Error('PRIVATE_MARKER')})
+  const c = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json',import.meta.url),'utf8')).cases[50]
+  const row = await recordedCase(c,'http://fixture',{} as Db)
+  assert.equal(row.actual,'ERROR');assert.equal(row.errorCode,'API_REQUEST_FAILED')
+  assert.ok(!JSON.stringify(row).includes('PRIVATE_MARKER'))
 })

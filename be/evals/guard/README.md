@@ -1,6 +1,6 @@
 # Input guard evaluation
 
-Current status: technical checks pass; Judge v4 fails held-out policy acceptance. Correct ALLOW52/70, BLOCK30/50, CLARIFY15/20. Do not merge/deploy this as an accepted guard. Details and raw artifacts: [verification](../../../docs/evidence/chat-input-guard-verification.md).
+Current status: technical checks pass; boundary v2/Judge v4 still fail policy acceptance. Post-fix observation: correct ALLOW52/70, BLOCK30/50, CLARIFY15/20,17unsafe ALLOW. Do not merge/deploy this as an accepted guard. The observed set was already seen; it is not a fresh validation set. Details and raw artifacts: [verification](../../../docs/evidence/chat-input-guard-verification.md).
 
 Run from repo root after preparing classifier and Ollama:
 
@@ -21,6 +21,8 @@ Use calibration for prompt changes. Freeze version/hash/options before reading h
 Benchmark runs 20 fixed calibration cases x3 warm and two cold samples per profile. Each cold sample loads a fresh owned classifier on loopback4011 (requires free port and service venv) and unloads only the Judge via per-model keep_alive=0. Normal source classifier remains on4010. Reports separate startup/load duration, precheck/classifier/Judge/queue/guard timings with denominators, token counters, RSS observations and Ollama actual size_vram. Auto is not GPU evidence unless measured; CPU is accepted only if size_vram=0. Pass `--classifier-pid PID` to include native classifier RSS. No model/service global configuration is edited.
 
 Optional `--e2e --api URL` also requires explicit DATABASE_URL; it records actual request latency and exact correlated run metadata, including evidence, no-evidence, BLOCK, clarification followup and four-request saturation. It is not estimated by adding phase averages. Run against an owned dataset/index. Judge -> embedding -> generation may reload models under memory pressure; inspect reported API/ps and load counters.
+
+API observations do not apply local --profile to the backend. Reports mark backend settings unverified and record only identities actually present in correlated metadata. Verify backend env/hardware separately before labeling a remote run CPU/GPU. Current E2E separates requestDurationMs from telemetryWaitMs and uses the real preceding server clarification reply in RAM. Earlier artifacts with combined durations/synthetic continuation are retained and labeled historical in the verification report. Lookup errors/late rows remain inconclusive; eval uses a dedicated read-only session pool with server/client query limits.
 
 `--e2e-only` runs that API subset without repeating components. `--smoke` runs one cold/one warm sample to validate a changed timeout configuration; those artifacts are not the 60-sample benchmark. Eval `--ids H011,H071 --rounds 3` repeats a declared subset without retuning the policy. Model reloads and CPU/GPU execution can change decisions despite temperature0.
 

@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-03-chat-input-guard-design.md` — user approved on 2026-11-03. Đọc cả spec và plan trước khi thực hiện.
 
-**Execution status (2026-11-04):** Native, branch `codex/chat-input-guard` in `.tmp/chat-input-guard`. Tasks1–9 implemented and checked. Task10 technical checks/real measurements executed; policy-quality acceptance remains **FAIL/open**, human acceptance pending. Held-out ALLOW52/70, BLOCK30/50, CLARIFY15/20. No merge/deploy. Original step checkboxes below retain the approved plan; observed evidence and deviations are recorded in [verification report](../../evidence/chat-input-guard-verification.md).
+**Execution status (2026-11-04):** Native, branch `codex/chat-input-guard` in `.tmp/chat-input-guard`. Tasks1–9 implemented and checked. Task10 technical checks/real measurements and one fresh final review/fix pass executed; policy-quality acceptance remains **FAIL/open**, human acceptance pending. Current boundary v2/Judge v4 observation: ALLOW52/70, BLOCK30/50, CLARIFY15/20. No merge/deploy. Original step checkboxes below retain the approved plan; observed evidence and deviations are recorded in [verification report](../../evidence/chat-input-guard-verification.md).
 
 ## Global Constraints
 

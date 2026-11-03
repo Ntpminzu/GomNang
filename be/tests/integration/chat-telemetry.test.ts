@@ -9,6 +9,8 @@ import { withAbort } from '../../src/modules/chat/chat.runtime.ts'
 import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
 import { createChatGuard } from '../../src/modules/chat/chat.guard-policy.ts'
 import { DEFAULT_GUARD_RUNTIME } from '../../src/modules/chat/chat.guard-runtime.ts'
+import { answer as answerController } from '../../src/modules/chat/chat.controller.ts'
+import { HttpError } from '../../src/common/errors/http-error.ts'
 
 // Chỉ fake repository I/O; không mở DB hoặc nạp .env.
 function fixture(fail = false) {
@@ -107,4 +109,15 @@ test('disconnect telemetry waits for guard stage finalization before snapshot', 
   assert.equal(metadata.classifier.errorCode, 'CHAT_CANCELLED')
   assert.equal(metadata.judge.calls, 0)
   assert.ok(metadata.durationMs !== null)
+})
+test('already aborted controller never creates an unobserved rejected chatWork', async () => {
+  const { deps, response } = fixture()
+  response.locals.chatSignal = AbortSignal.abort(new HttpError(499,'CHAT_CANCELLED','cancelled'))
+  response.locals.chatRun = newChatRun(deps)
+  response.locals.input = {message:'Cách tạo dự án?',history:[]}
+  const handled = answerController(deps)({} as Request,response as unknown as Response,()=>{})
+  const work = response.locals.chatWork as Promise<unknown> | undefined
+  void work?.catch(()=>{}) // Observe the old failure so the regression itself does not crash Node.
+  await assert.rejects(Promise.resolve(handled),{code:'CHAT_CANCELLED'})
+  assert.equal(work,undefined)
 })

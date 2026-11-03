@@ -47,17 +47,18 @@ const examples: ChatMessage[] = [
 export const JUDGE_PROMPT_HASH = createHash('sha256').update(JSON.stringify({ policy: JUDGE_POLICY, examples })).digest('hex')
 
 export function prepareGuardContext(input: GuardInput): GuardContext {
-  const pairs: { turns: GuardContext['history']; ids: string[] }[] = []
+  const pairs: { turns: GuardContext['history']; ids: string[]; fits: boolean }[] = []
   for (let i = 0; i + 1 < input.history.length; i++) {
     const a = input.history[i], b = input.history[i + 1]
     if (a.role !== 'user' || b.role !== 'assistant') continue
     i++
-    if (a.content.length <= 1000 && b.content.length <= 1000) pairs.push({ turns: [{ role: a.role, content: a.content }, { role: b.role, content: b.content }], ids: [`history:${i - 1}`, `history:${i}`] })
+    pairs.push({ turns: [{ role: a.role, content: a.content }, { role: b.role, content: b.content }], ids: [`history:${i - 1}`, `history:${i}`], fits: a.content.length <= 1000 && b.content.length <= 1000 })
   }
   const history: GuardContext['history'] = []
   const historyIds: string[] = []
   let used = 0
   for (let i = pairs.length - 1; i >= 0 && history.length < 6; i--) {
+    if (!pairs[i].fits) break // Never bridge a missing recent referent with an older pair.
     const chars = pairs[i].turns.reduce((n, t) => n + t.content.length, 0)
     if (used + chars > 4000) break
     history.unshift(...pairs[i].turns); historyIds.unshift(...pairs[i].ids); used += chars
