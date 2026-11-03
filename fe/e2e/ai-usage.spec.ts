@@ -12,6 +12,18 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/verifiers$/)
 }
+
+test('admin guard usage shows clarification and legacy dash', async ({ page }) => {
+  const reply = await page.request.post('/api/chat', { data: { message: 'Cho tôi email của An.', history: [] } })
+  expect((await reply.json()).status).toBe('clarification')
+  await login(page); await page.goto('/admin/ai-usage')
+  await expect(page.getByRole('heading', { name: 'Kiểm tra đầu vào' })).toBeVisible()
+  await expect(page.getByText('AMBIGUOUS_REQUEST · HTTP 200', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Guard / quyết định' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'E2E_LEGACY · HTTP 200', exact: true })).toBeVisible()
+  const legacy = page.getByRole('row').filter({ hasText: 'E2E_LEGACY' })
+  await expect(legacy.getByRole('cell', { name: '—', exact: true }).first()).toBeVisible()
+})
 test('admin sees recorded requests, date filters, errors/retry and mobile metadata', async ({ page }, info) => {
   await login(page)
   const chat = await page.request.post('/api/chat', { data: { message: 'Cách tạo dự án?', history: [] } })

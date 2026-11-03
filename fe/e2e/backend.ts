@@ -34,6 +34,8 @@ const assessmentModel = {
   },
 }
 const app = express()
+await opened.db.insert(chatRequests).values({ embeddingModel: 'fixture', promptVersion: 'legacy', queryPromptVersion: 'legacy',
+  status: 'refused', reasonCode: 'E2E_LEGACY', httpStatus: 200, origin: 'rule', modelCalls: 0, embeddingCalls: 0, latencyMs: 1, startedAt: new Date(), finishedAt: new Date() })
 app.get('/__e2e/chat-runs/:id', async (req, res) => {
   const [row] = await opened.db.select().from(chatRequests).where(eq(chatRequests.correlationId, req.params.id)).limit(1)
   res.json(row ?? {})

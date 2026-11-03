@@ -25,17 +25,12 @@ export type GuardDecision =
 export type ClassifierClient = { classify(texts: GuardText[], signal?: AbortSignal): Promise<ClassifierResult> }
 export type JudgeResult = { verdict: JudgeVerdict; completion: ChatCompletion; context: GuardContext }
 export type JudgeClient = { judge(input: GuardInput, classifier: ClassifierResult, signals: string[], signal?: AbortSignal): Promise<JudgeResult> }
-type Phase = { status: 'not_run' | 'ok' | 'failed'; durationMs: number | null; errorCode: string | null }
-export type GuardMetrics = {
-  queueMs: number | null; historyOmitted: number; durationMs: number | null; disagreement: boolean
-  precheck: Phase & { outcome: 'pass' | 'block' | null }
-  classifier: Phase & { calls: number; model: string | null; revision: string | null; threshold: number | null; label: 'SAFE' | 'INJECTION' | null; injectionScore: number | null; windowCount: number | null }
-  judge: Phase & { calls: number; requestedModel: string | null; actualModel: string | null; promptVersion: string | null; decision: JudgeVerdict['decision'] | null; reasonCode: JudgeVerdict['reasonCode'] | null; contextMode: JudgeVerdict['contextMode'] | null; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null }
-}
+export type { GuardMetadata as GuardMetrics } from '@gomnang/domain/ai-usage.ts'
+import type { GuardMetadata as GuardMetrics } from '@gomnang/domain/ai-usage.ts'
 export type ChatGuard = { evaluate(input: GuardInput, metrics: GuardMetrics, signal?: AbortSignal): Promise<GuardDecision> }
 
 export function newGuardMetrics(): GuardMetrics {
-  const phase = (): Phase => ({ status: 'not_run', durationMs: null, errorCode: null })
+  const phase = (): Pick<GuardMetrics['precheck'], 'status' | 'durationMs' | 'errorCode'> => ({ status: 'not_run', durationMs: null, errorCode: null })
   return {
     queueMs: null, historyOmitted: 0, durationMs: null, disagreement: false,
     precheck: { ...phase(), outcome: null },
