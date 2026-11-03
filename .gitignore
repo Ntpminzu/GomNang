@@ -28,3 +28,9 @@ AGENTS.md
 # Tài liệu chuẩn bị thuyết trình và ôn tập của nhóm, không nộp
 docs/slides/
 docs/on-tap/
+
+# Local classifier dependencies and downloaded models.
+services/prompt-guard/.venv/
+services/prompt-guard/.cache/
+services/prompt-guard/**/__pycache__/
+services/prompt-guard/**/*.pyc
