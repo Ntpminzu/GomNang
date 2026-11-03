@@ -28,9 +28,11 @@ class PrepareTests(unittest.TestCase):
             (root / 'config.json').write_text(json.dumps({'id2label': {'0': 'SAFE', '1': 'INJECTION'}}))
             manifest = root / 'manifest.json'
             manifest.write_text(json.dumps({'model': 'dangvansam/vietnamese-prompt-injection', 'revision': 'a' * 40}))
+            before = manifest.read_bytes()
             with patch('huggingface_hub.HfApi', side_effect=AssertionError('must not resolve main')), \
                  patch('huggingface_hub.snapshot_download', return_value=directory) as fetch, \
                  patch('importlib.metadata.version', return_value='fixture'):
                 module.prepare(str(root / 'cache'), manifest)
                 self.assertEqual(fetch.call_args.kwargs['revision'], 'a' * 40)
+                self.assertEqual(manifest.read_bytes(), before, 'Pinned image manifest must not require write permission')
 

@@ -16,6 +16,7 @@
     "test": "npm test -w @gomnang/domain && npm test -w gomnang-api && npm test -w gomnang-web",
     "test:e2e": "npm run test:e2e -w gomnang-web",
     "typecheck": "npm run typecheck -w gomnang-api && npm run typecheck -w gomnang-web",
-    "build": "npm run build -w gomnang-web"
+    "build": "npm run build -w gomnang-web",
+    "guard:start": "node scripts/start-chat-guard.ts"
   }
 }

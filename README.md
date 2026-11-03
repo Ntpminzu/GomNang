@@ -32,6 +32,7 @@ Cần Docker Desktop và Ollama trên máy host đã có hai model:
 
 ```powershell
 ollama pull qwen3:4b
+ollama pull qwen3:1.7b
 ollama pull qwen3-embedding:0.6b
 ```
 

@@ -21,7 +21,8 @@ def prepare(cache_dir, manifest_path):
         raise ValueError("GUARD_LABELS_INVALID")
     manifest = {"model": MODEL_ID, "revision": revision, "id2label": labels,
                 "versions": {name: importlib.metadata.version(name) for name in ["torch", "transformers", "huggingface-hub"]}}
-    target.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    if not pinned:
+        target.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"status": "prepared", "model": MODEL_ID, "revision": revision}))
 
 
