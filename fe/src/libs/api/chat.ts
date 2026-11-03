@@ -16,7 +16,7 @@ export function askChat(message: string, history: NonNullable<ChatRequest['histo
   }
   return request<ChatReply>('/api/chat', {
     method: 'POST',
-    body: { message, history: history.slice(-8).map((turn) => ({ ...turn, content: turn.content.slice(0, 3000) })) } satisfies ChatRequest,
+    body: { message, history: history.slice(-8).map(({ role, content }) => ({ role, content })) } satisfies ChatRequest,
     anonymous: true,
     timeoutMs: 310_000,
   })

@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { askChat, getChatModel, type ChatTurn } from '../../../libs/api/chat.ts'
-import type { ChatModelInfo, ChatSource, ChatReply } from '@gomnang/domain/types.ts'
+import { askChat, getChatModel } from '../../../libs/api/chat.ts'
+import type { ChatModelInfo } from '@gomnang/domain/types.ts'
+import { buildChatHistory, type ChatUiTurn } from '../../../libs/chat-history.ts'
 import { toApiError, type ApiError } from '../../../libs/api/errors.ts'
 import { isMockMode } from '../../../libs/config/env.ts'
 import { MessageCircle, Send, X } from 'lucide-react'
@@ -13,7 +14,7 @@ import { cn } from '../../../libs/utils/cn.ts'
 export function ChatWidget() {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
-  const [messages, setMessages] = useState<(ChatTurn & { modelName?: string; sources?: ChatSource[]; status?: ChatReply['status'] })[]>([])
+  const [messages, setMessages] = useState<ChatUiTurn[]>([])
   const [model, setModel] = useState<ChatModelInfo | null>(null)
   const [modelError, setModelError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -39,18 +40,14 @@ export function ChatWidget() {
     event.preventDefault()
     const message = draft.trim()
     if (!message || busy || isMockMode || !canChat) return
-    const history = messages.flatMap<ChatTurn>((turn, index) => {
-      const previous = messages[index - 1]
-      return turn.role === 'assistant' && turn.status === 'answered' && previous?.role === 'user'
-        ? [{ role: previous.role, content: previous.content }, { role: turn.role, content: turn.content }] : []
-    }).slice(-8)
+    const history = buildChatHistory(messages)
     setDraft('')
     setError(null)
     setMessages((current) => [...current, { role: 'user', content: message }])
     setBusy(true)
     try {
       const answer = await askChat(message, history)
-      setMessages((current) => [...current, { role: 'assistant', content: answer.reply, modelName: answer.generatedByModel ? model?.name : undefined, sources: answer.sources, status: answer.status }])
+      setMessages((current) => [...current, { role: 'assistant', content: answer.reply, modelName: answer.generatedByModel ? model?.name : undefined, sources: answer.sources, status: answer.status, reasonCode: answer.reasonCode }])
     } catch (err) {
       setMessages((current) => current.slice(0, -1))
       setDraft(message)
@@ -71,7 +68,7 @@ export function ChatWidget() {
         {messages.map((item, index) => <div key={index} className={cn('max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm', item.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted')}>
           <span className="sr-only">{item.role === 'user' ? 'Bạn: ' : 'Trợ lý: '}</span>
           {item.modelName && <span className="mb-1 block text-[11px] text-muted-foreground">{item.modelName}</span>}
-          {item.status && <span className="mb-1 block text-[11px] font-medium text-muted-foreground">{item.status === 'answered' ? 'Trả lời có nguồn' : 'Chưa thể trả lời'}</span>}
+          {item.status && <span className="mb-1 block text-[11px] font-medium text-muted-foreground">{item.status === 'answered' ? 'Trả lời có nguồn' : item.status === 'clarification' ? 'Cần làm rõ' : 'Chưa thể trả lời'}</span>}
           <p className="whitespace-pre-wrap">{item.content}</p>
           {item.sources && item.sources.length > 0 && <div className="mt-2 border-t pt-2 text-xs">
             <strong>Nguồn kiểm tra</strong>
