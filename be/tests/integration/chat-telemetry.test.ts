@@ -17,6 +17,8 @@ function fixture(fail = false) {
   const deps: ChatDeps = { db, model: { name: 'fixture-qwen', client: null }, embedder: fixtureEmbedder }
   const response = Object.assign(new EventEmitter(), {
     locals: {} as Record<string, unknown>, writableFinished: true, statusCode: 200,
+    headers: {} as Record<string, unknown>,
+    setHeader(name: string, value: unknown) { this.headers[name] = value },
   })
   return { rows, deps, response }
 }
@@ -39,6 +41,18 @@ test('chat writes no pending row and saves one metadata summary after response c
   assert.equal(rows[0].embeddingTokens, null)
   assert.ok(rows[0].finishedAt instanceof Date)
   assert.equal('message' in rows[0] || 'history' in rows[0] || 'reply' in rows[0], false)
+})
+
+test('chat correlation is server-generated and matches logged summary even on failure', () => {
+  const { rows, deps, response } = fixture()
+  beginChatRequest(deps)({ get: () => 'client-forged-correlation' } as unknown as Request, response as unknown as Response, () => {})
+  const id = response.headers['X-Chat-Run-Id']
+  assert.match(String(id), /^[a-f0-9-]{36}$/)
+  assert.notEqual(id, 'client-forged-correlation')
+  response.locals.chatOutcome = { status: 'failed', reasonCode: 'GUARD_UNAVAILABLE' }
+  response.emit('close')
+  assert.equal(rows[0].correlationId, id)
+  assert.equal(rows[0].status, 'failed')
 })
 
 test('metadata saves measured embedding tokens including zero', async () => {

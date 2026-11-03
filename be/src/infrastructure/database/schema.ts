@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import type { GuardMetrics } from '../../modules/chat/chat.guard-types.ts'
 import { boolean, check, customType, date, doublePrecision, index, uniqueIndex, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core'
 import {
   CONTRIBUTION_STATUSES,
@@ -114,13 +115,16 @@ export const chatChunks = pgTable(
 /** Chỉ metadata vận hành AI; không lưu câu hỏi, history, output hoặc nội dung nguồn. */
 export const chatRequests = pgTable('chat_requests', {
   requestId: integer('request_id').primaryKey().generatedAlwaysAsIdentity(),
+  correlationId: uuid('correlation_id'),
+  guardVersion: text('guard_version'),
+  guardMetadata: jsonb('guard_metadata').$type<GuardMetrics>(),
   requestedProvider: text('requested_provider', { enum: ['ollama'] }),
   requestedModel: text('requested_model'),
   actualModel: text('actual_model'),
   embeddingModel: text('embedding_model').notNull(),
   promptVersion: text('prompt_version').notNull(),
   queryPromptVersion: text('query_prompt_version').notNull(),
-  status: text('status', { enum: ['answered', 'refused', 'failed'] }).notNull(),
+  status: text('status', { enum: ['answered', 'refused', 'clarification', 'failed'] }).notNull(),
   reasonCode: text('reason_code').notNull(),
   httpStatus: integer('http_status').notNull(),
   origin: text('origin', { enum: ['rule', 'model'] }),
@@ -136,7 +140,8 @@ export const chatRequests = pgTable('chat_requests', {
   latencyMs: integer('latency_ms').notNull(),
 }, (t) => [
   index('chat_requests_started_at_idx').on(t.startedAt),
-  check('chat_requests_status_valid', sql`${t.status} IN ('answered', 'refused', 'failed')`),
+  uniqueIndex('chat_requests_correlation_id_idx').on(t.correlationId),
+  check('chat_requests_status_valid', sql`${t.status} IN ('answered', 'refused', 'clarification', 'failed')`),
 ]).enableRLS()
 
 export const needItems = pgTable(
