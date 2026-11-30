@@ -122,6 +122,7 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
 }
 
 export type Profile = {
+  bio: string
   id: string
   name: string
   identityVerified: boolean
@@ -161,6 +162,7 @@ export function toProfile(user: UserRow, src: Omit<DashboardSource, 'expenses'>)
   return {
     id: user.id,
     name: user.displayName,
+    bio: user.bio ?? '',
     identityVerified: user.identityVerified,
     role: user.role,
     stats: {

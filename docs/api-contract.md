@@ -204,6 +204,58 @@ Giới hạn: một BE instance, bộ phát trong RAM; nhiều instance cần br
 
 ## API giai đoạn 2 theo Jira
 
+### Contract SCRUM-79 và FE-14, BE đã kiểm chứng local
+
+An chọn 1A–6A và duyệt [kế hoạch SCRUM-79](superpowers/plans/2026-11-30-scrum-79.md) ngày 30/11/2026.
+
+PATCH /api/me/profile dùng phiên hiện tại, nhận displayName và/hoặc bio. Field không gửi giữ nguyên, body rỗng hoặc field lạ trả 400 BAD_REQUEST. displayName dài 2–100 sau trim. bio tối đa 500, giữ xuống dòng, bỏ ký tự điều khiển khác, chuỗi rỗng xóa giới thiệu. Dữ liệu cũ đọc bio = "". Tên cập nhật dùng chung ở các nguồn đọc tên hiện tại.
+
+Response 200 tái sử dụng Profile gồm id/name/bio/identityVerified/role/stats/projects/helped. Request dùng displayName, response giữ name theo DTO đọc hiện tại. Lỗi 400 có error.details theo field, lỗi body dùng (body). Lỗi xác thực kế thừa auth. Điều kiện 403 ACCOUNT_LOCKED chờ tích hợp nền khóa tài khoản của 67. FE-14 bổ sung form theo contract, refreshSession sau lưu để cập nhật menu/phiên trên trình duyệt.
+
+Tên trim 2–100 ký tự, cấm ký tự điều khiển U+0000–001F và U+007F–009F. Bio chuẩn hóa CRLF/CR thành LF, loại ký tự điều khiển trừ LF và kiểm 500 sau chuẩn hóa. Giữ khoảng trắng của bio. Độ dài dùng UTF-16 như JavaScript/Zod, FE dùng cùng cách đếm. Null bị từ chối. Nội dung dấu HTML được lưu như chữ, FE hiển thị text đã escape và URL ở dạng chữ.
+
+Migration bio là 0018_slow_ultimates. Dùng npm run db:deploy:profile -w gomnang-api để preview, thêm -- --apply để ghi trên DB nền 0017. PostgreSQL cần migration trước khi khởi động source mới. Kiểm chức năng dùng DB cô lập, triển khai trên Supabase là bước riêng.
+
+BE đã kiểm HTTP thật trên PGlite cho PATCH từng field/cả hai, bio rỗng, quyền theo phiên, lỗi 400/401, cập nhật đồng thời và Google đăng nhập lại giữ tên tự sửa. npm test đạt 227/227, typecheck/build đạt ngày 30/11/2026. Request Postman Update My Profile — SCRUM-79 nằm trong thư mục Dashboard, dùng Bearer token kế thừa collection.
+
+FE14 cần thêm form và tích hợp PATCH/refreshSession theo contract. Tiêu chí ACCOUNT_LOCKED của 79 chờ nền khóa ở 67, chưa được kiểm đạt trong đợt này.
+
+Triển khai Supabase ngày 30/11/2026 đã áp dụng 0018, giữ 11 user và journal không còn pending. BE cổng 4000 trả health/db ok, API hồ sơ trả bio string. Smoke PATCH thiếu token trả 401. PATCH hợp lệ trên dữ liệu thật chờ test Postman của An.
+
+Ví dụ response với tài khoản chưa có dự án/đóng góp công khai.
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "name": "Phạm Văn Bảo An",
+  "bio": "",
+  "identityVerified": false,
+  "role": "user",
+  "stats": { "coordinated": 0, "completed": 0, "confirmedContributions": 0, "projectsHelped": 0 },
+  "projects": [],
+  "helped": []
+}
+```
+
+Ví dụ lỗi tên quá ngắn. Nội dung message/details có thể thay theo validator, FE rẽ nhánh bằng code.
+
+```json
+{
+  "error": {
+    "code": "BAD_REQUEST",
+    "message": "Request không đúng định dạng.",
+    "details": { "displayName": "Tên phải có ít nhất 2 ký tự." }
+  }
+}
+```
+
+```json
+{
+  "displayName": "Phạm Văn Bảo An",
+  "bio": "Sinh viên Công nghệ phần mềm.\nQuan tâm các dự án thiện nguyện."
+}
+```
+
 ### Contract 22/24 đã triển khai, kiểm chứng local
 
 An duyệt kế hoạch ngày 30/11/2026. GET /api/banks trả 200 với { items: [{ code, name }] }, công khai. Danh mục v1 gồm VCB, BIDV, VTB, AGR, TCB, MB, ACB, VPB. Đây là mã nội bộ, danh mục có phạm vi tám ngân hàng.

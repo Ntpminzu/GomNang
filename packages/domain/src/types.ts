@@ -38,11 +38,14 @@ export type AuditEntityType = 'project' | 'contribution' | 'expense'
 export const ROLES = ['user', 'admin', 'verifier'] as const
 export type Role = (typeof ROLES)[number]
 
+export type UpdateProfileInput = { displayName?: string; bio?: string }
+
 export type UserRow = {
   id: string
   email: string
   displayName: string
   phone?: string | null
+  bio?: string
   identityVerified: boolean
   role: Role
 }

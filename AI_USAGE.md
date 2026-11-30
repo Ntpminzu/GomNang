@@ -527,6 +527,36 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Modifications:** Ghi thao tác tự xóa hội thoại vào SCRUM-62 để khớp phạm vi API SCRUM-61. Ghi điều kiện quyền Agent khi luồng nhận hồ sơ có hiệu lực và giữ thứ tự phát hành ở mục cần chốt.
 - **Human review:** Người dùng đã xác nhận áp dụng đề xuất rà soát. Thứ tự phát hành Agent và luồng nhận hồ sơ cần BE/FE thống nhất trước khi tích hợp.
 
+### 50. Làm rõ yêu cầu và lập kế hoạch cập nhật hồ sơ — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Rà SCRUM-79/14, chốt hành vi PATCH và chuẩn bị kế hoạch BE để An duyệt.
+- **Prompt key:** An chọn 1A–6A sau vòng hỏi đáp về cập nhật từng field, bio rỗng, field lạ, xuống dòng, tên dùng chung và phạm vi BE.
+- **AI Output:** [Kế hoạch SCRUM-79](docs/superpowers/plans/2026-11-30-scrum-79.md) và contract yêu cầu, có migration bio, PATCH theo phiên và tái sử dụng DTO Profile.
+- **Verification:** Đối chiếu route/service/repository, DTO hồ sơ, middleware lỗi và luồng Google hiện tại. Đã kiểm diff tài liệu, chưa thực hiện kiểm thử chức năng mới.
+- **Modifications:** Ghi lựa chọn kỹ thuật về response Profile, chuẩn hóa CRLF, giới hạn chuỗi và refreshSession cho FE14. Điều kiện tài khoản khóa phụ thuộc SCRUM-67.
+- **Human review:** An đã chốt nghiệp vụ, kế hoạch kỹ thuật chờ duyệt trước khi triển khai BE.
+
+### 51. Triển khai API cập nhật hồ sơ SCRUM-79 — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Thực hiện kế hoạch 79 đã được An duyệt, bàn giao contract cho FE14.
+- **Prompt key:** Cập nhật từng trường tên/giới thiệu, cấm field ngoài phạm vi và bảo toàn dữ liệu không gửi.
+- **AI Output:** PATCH /api/me/profile theo tài khoản trong phiên, chuẩn hóa bio và trả DTO Profile, migration 0018 thêm users.bio, runner db:deploy:profile và request Postman. Tên mới có hiệu lực ở nguồn đọc hiện tại, Google đăng nhập lại giữ tên đã sửa.
+- **Verification:** Quan sát test schema/API thất bại trước triển khai rồi qua sau sửa. npm test đạt 227/227 (domain57, BE140, FE30), typecheck/build đạt. HTTP thật trên PGlite kiểm cập nhật từng field, hai request đồng thời, bảo mật dữ liệu và Google fixture. Kiểm nâng cấp DB có user cũ, bio mặc định rỗng và journal chạy lại.
+- **Modifications:** Cập nhật fixture auth-migration để kiểm runtime hiện tại sau phần assert migration lịch sử. Runner projects giới hạn áp dụng 0016/17 khi journal có thêm 0018. Review độc lập bị giới hạn sử dụng công cụ, đã tự rà diff và các đường gọi.
+- **Human review:** An đã duyệt 1A–6A và kế hoạch. Supabase thật cần áp dụng 0018 riêng. FE14 và kiểm tài khoản khóa theo 67 còn chờ tích hợp.
+
+### 52. Áp dụng migration hồ sơ lên Supabase — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Triển khai migration 0018 của SCRUM-79 sau khi An đồng ý.
+- **Prompt key:** Backup, áp dụng migration và kiểm tra lại database/API.
+- **AI Output:** Backup public/drizzle, áp dụng users.bio qua runner db:deploy:profile và khởi động BE.
+- **Verification:** Commit 0018, giữ 11 user, bio không null. Preview lại pending rỗng. GET /health trả 200/db ok, GET hồ sơ công khai trả bio string, PATCH thiếu token trả 401 AUTH_REQUIRED.
+- **Modifications:** Backup tại be/.data/project-migration-2026-11-30T07-34-09-255Z, 271242 byte, đã kiểm danh mục archive, chưa diễn tập restore.
+- **Human review:** An đã đồng ý migration. PATCH hợp lệ đã kiểm HTTP trên DB cô lập ở mục 51, thao tác sửa hồ sơ thật chờ An test Postman.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

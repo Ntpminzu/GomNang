@@ -1,0 +1,32 @@
+$kind: http-request
+name: 'Update My Profile — SCRUM-79'
+method: PATCH
+url: '{{base_url}}/api/me/profile'
+order: 3000
+description: |-
+  Cập nhật tài khoản của token hiện tại. Gửi một hoặc cả hai field.
+  bio="" xóa giới thiệu. Field không gửi giữ nguyên.
+  200 trả Profile, tên ở field name. 400 có error.details, 401 khi phiên không hợp lệ.
+  Dữ liệu được lưu vào database backend đang kết nối.
+body:
+  type: json
+  content: |-
+    {
+      "displayName": "Phạm Văn Bảo An",
+      "bio": "Sinh viên Công nghệ phần mềm.\nQuan tâm dự án thiện nguyện."
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Update profile succeeds', () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+        const profile = pm.response.json();
+        pm.test('Profile response', () => {
+          pm.expect(profile.id).to.be.a('string');
+          pm.expect(profile.name).to.be.a('string');
+          pm.expect(profile.bio).to.be.a('string');
+          pm.expect(profile).not.to.have.property('passwordHash');
+        });
+        pm.collectionVariables.set('user_id', profile.id);
+      }

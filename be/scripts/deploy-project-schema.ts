@@ -6,7 +6,7 @@ import { localMigrations, migrationCount } from '../src/infrastructure/database/
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL_REQUIRED')
 const migrations = localMigrations()
-assert.equal(migrations.length, 18, 'Expected reviewed migrations through 0017')
+assert.ok(migrations.length >= 18, 'Expected reviewed migrations through 0017')
 assert.equal(migrations[16].tag, '0016_handy_sphinx')
 assert.equal(migrations[17].tag, '0017_normalize_money_units')
 const apply = process.argv.includes('--apply')
@@ -29,8 +29,8 @@ try {
   await client.query('BEGIN')
   await client.query('select pg_advisory_xact_lock(221124)')
   const count = await migrationCount(client)
-  assert.ok(count === 16 || count === 18, 'Expected baseline 0015 or already applied 0017')
-  const pending = migrations.slice(count)
+  assert.ok(count === 16 || count >= 18, 'Expected baseline 0015 or already applied 0017')
+  const pending = migrations.slice(count, 18)
   const before = await rowCounts()
   if (!apply) {
     console.log(JSON.stringify({ status: 'preview', pending: pending.map((m) => m.tag), rows: before }))

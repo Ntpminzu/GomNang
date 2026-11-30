@@ -39,7 +39,7 @@ export function createApp(deps: AppDeps) {
   app.use(healthRoutes(deps))
   app.use(authRoutes(authDeps))
   app.use(adminRoutes({ ...authDeps, admin }, auth))
-  app.use(usersRoutes({ ...deps, users }, auth))
+  app.use(usersRoutes({ ...deps, users, dashboard }, auth))
   app.use(projectsRoutes({ ...deps, users, projects, audit, events }, auth, guest))
   app.use(verificationRoutes({ ...deps, users, projects, verification, audit }, auth, guest))
   app.use(contributionsRoutes({ ...deps, projects, contributions, audit, events }, auth, guest, authDeps))

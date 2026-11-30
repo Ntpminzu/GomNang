@@ -127,6 +127,13 @@
       "when": 1796012183009,
       "tag": "0017_normalize_money_units",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796023470047,
+      "tag": "0018_slow_ultimates",
+      "breakpoints": true
     }
   ]
 }
