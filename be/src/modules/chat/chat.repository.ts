@@ -46,9 +46,18 @@ export async function selectSources(
     .from(chatChunks).leftJoin(projects, eq(chatChunks.projectId, projects.id))
     .where(and(
       eq(chatChunks.embeddingModel, embeddingModel),
-      or(isNull(chatChunks.projectId), inArray(projects.status, [...PUBLIC_PROJECT_STATUSES])),
+      or(isNull(chatChunks.projectId), and(inArray(projects.status, [...PUBLIC_PROJECT_STATUSES]), isNull(projects.hiddenAt), isNull(projects.deletedAt))),
       lt(distance, 1 - minSimilarity),
     ))
     .orderBy(asc(distance)).limit(limit)
   return rows.map((row, index) => ({ ...row, citation: `[${index + 1}]` }))
+}
+
+/** Kiểm lại sát bước xuất câu trả lời, không giữ connection trong lúc gọi model. */
+export async function sourcesStillPublic(db: Db, sources: IndexedChatSource[]) {
+  const ids = [...new Set(sources.flatMap((source) => source.projectId ? [source.projectId] : []))]
+  if (!ids.length) return true
+  const visible = await db.select({ id: projects.id }).from(projects).where(and(inArray(projects.id, ids),
+    inArray(projects.status, [...PUBLIC_PROJECT_STATUSES]), isNull(projects.hiddenAt), isNull(projects.deletedAt)))
+  return visible.length === ids.length
 }

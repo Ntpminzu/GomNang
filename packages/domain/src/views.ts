@@ -111,6 +111,7 @@ export function toDetail(src: DetailSource): ProjectDetail {
     coordinator: userRef(users, project.coordinatorId),
     treasurer: project.treasurerId ? userRef(users, project.treasurerId) : null,
     payout: project.payout ?? null,
+    moderation: project.hiddenAt ? { hiddenAt: project.hiddenAt, reason: project.hiddenReason ?? '' } : null,
     rejectionReason: project.rejectionReason,
     report: project.report,
     contributions: [...contributions].sort(byTime((c) => c.createdAt)).map((c) => {

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import type { AssessmentRow, AuditRow, ContributionRow, ContributionStatus, NeedItem, NeedRow, ProjectDetail, ProjectInput, ProjectRow, ProjectStatus, ProjectSummary, QueueItem, UserRow } from '@gomnang/domain/types.ts'
 import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
@@ -14,6 +14,7 @@ import { toAssessmentRow } from '../verification/verification.mapper.ts'
 import { loadChildren } from '../projects/projects.repository.ts'
 import { usersById } from '../users/users.repository.ts'
 import { verificationSubmissions } from '../../infrastructure/database/schema.ts'
+import { visibleAssessmentReferences } from './verification.visibility.ts'
 
 export async function insertSubmission(
   exec: Exec,
@@ -26,13 +27,13 @@ export async function insertSubmission(
 }
 export async function listQueue(exec: Exec): Promise<QueueItem[]> {
   const rows = (
-    await exec.select().from(projects).where(eq(projects.status, 'pending_verification')).orderBy(asc(projects.updatedAt))
+    await exec.select().from(projects).where(and(eq(projects.status, 'pending_verification'), isNull(projects.hiddenAt), isNull(projects.deletedAt))).orderBy(asc(projects.updatedAt))
   ).map(toProjectRow)
   if (rows.length === 0) return []
 
   const ids = rows.map((p) => p.id)
   const children = await loadChildren(exec, ids)
-  const assessmentRows = (await exec.select().from(assessments).where(inArray(assessments.projectId, ids))).map((a) => toAssessmentRow(a))
+  const assessmentRows = await visibleAssessmentReferences(exec, (await exec.select().from(assessments).where(inArray(assessments.projectId, ids))).map((a) => toAssessmentRow(a)))
   const userMap = await usersById(exec, rows.map((p) => p.coordinatorId))
 
   return rows.map((p) => ({

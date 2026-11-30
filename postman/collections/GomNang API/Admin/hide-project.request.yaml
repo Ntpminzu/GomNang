@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'Hide Project — SCRUM-69'
+method: POST
+url: '{{base_url}}/api/admin/projects/{{project_id}}/hide'
+order: 7000
+auth:
+  type: bearer
+  credentials:
+    token: '{{admin_token}}'
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Hồ sơ cần được kiểm tra lại trước khi công khai."
+    }

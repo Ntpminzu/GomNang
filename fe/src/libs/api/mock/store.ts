@@ -1,4 +1,4 @@
-import { assessProject } from '@gomnang/domain/assess.ts'
+import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
 import {
   DEMO_ASSESSMENTS,
   DEMO_AUDIT,
@@ -163,7 +163,7 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
     needs: store.needs,
     contributions: store.contributions,
     audit: store.audit,
-    assessments: store.assessments,
+    assessments: store.assessments.map((row) => redactAssessmentReferences(row, new Set(store.projects.filter((p) => !p.hiddenAt).map((p) => p.id)))),
     updates: store.updates,
     expenses: store.expenses,
     // Bản chạy thử không lưu file: khoản chi không có chứng từ tải lên.

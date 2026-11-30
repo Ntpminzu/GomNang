@@ -61,6 +61,9 @@ export type ProjectRow = {
   status: ProjectStatus
   coordinatorId: string
   treasurerId: string | null
+  hiddenAt?: string | null
+  hiddenBy?: string | null
+  hiddenReason?: string | null
   /** Optional để đọc được dữ liệu mock cũ. */
   payout?: PayoutInput | null
   rejectionReason: string | null
@@ -264,6 +267,7 @@ export type Expense = {
 export type Assessment = Omit<AssessmentRow, 'projectId'>
 
 export type ProjectDetail = ProjectSummary & {
+  moderation?: import('./admin.ts').Moderation | null
   payout: PayoutInput | null
   goal: string
   coordinator: UserRef

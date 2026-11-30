@@ -6,6 +6,9 @@ import type { AdminDeps, CreateVerifierInput } from './admin.types.ts'
 import { z } from 'zod'
 import type { AiUsagePeriod } from '@gomnang/domain/ai-usage.ts'
 import { parseBody } from '../../common/middleware/validation.ts'
+import { appendAdminAction } from './admin.actions.repository.ts'
+import { users } from '../../infrastructure/database/schema.ts'
+import { eq } from 'drizzle-orm'
 
 export const MAX_AI_USAGE_RANGE_DAYS = 92
 const DAY_MS = 86_400_000
@@ -38,10 +41,15 @@ export async function createVerifier(input: CreateVerifierInput, actorId: string
   try {
     const row = await deps.db.transaction(async (tx) => {
       if (await deps.auth.findAccountByEmail(tx, input.email)) throw new HttpError(409, 'EMAIL_EXISTS', 'Email đã có tài khoản. Không thay đổi tài khoản cũ.')
-      return deps.auth.insertAccount(tx, {
+      const account = await deps.auth.insertAccount(tx, {
         displayName: input.name, email: input.email.toLowerCase(), phone: input.phone ?? null,
         passwordHash: hashSync(input.password, 10), role: 'verifier', identityVerified: false,
       })
+      const [actor] = await tx.select({ name: users.displayName }).from(users).where(eq(users.id, actorId))
+      await appendAdminAction(tx, { action: 'verifier_created', actorId, actorName: actor.name,
+        targetType: 'user', targetId: account.id, targetName: account.displayName,
+        reason: 'Cấp tài khoản verifier', before: null, after: { role: 'verifier' } })
+      return account
     })
     log('info', 'verifier created', { actorId, targetId: row.id })
     return { id: row.id, name: row.displayName, email: row.email, createdAt: row.createdAt.toISOString() }

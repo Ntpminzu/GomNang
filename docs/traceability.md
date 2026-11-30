@@ -180,3 +180,16 @@ Các mã AI/NFR/DOC được định nghĩa trong requirements §4–6. Đây l�
 5. Khi đổi code/contract/AC, cập nhật cả requirements, đường truy vết, test liên quan và evidence; An/Khanh kiểm chéo trước khi đóng story.
 
 Trước khi chạy E2E, đọc [config](../fe/playwright.config.ts), [local server helper](../fe/e2e/local-servers.ts) và [backend fixture](../fe/e2e/backend.ts). Dùng DB test cô lập; không reset/migrate/seed dữ liệu đang sử dụng để hoàn thiện bảng tài liệu.
+
+## 8. Bổ sung Jira71/69 ngày30/11/2026
+
+Phạm vi quản trị mới được An duyệt tại [kế hoạch](superpowers/plans/2026-11-30-scrum-71-69.md), contract và ma trận quyền tại [API contract](api-contract.md). Source chính: admin.route/schema/actions.repository/projects.repository/moderation.service, domain rules/dashboard/assess, kiểm viewer tại projects.repository, verification.visibility và query/output chat.
+
+| Tiêu chí | Kiểm tự động | Giới hạn |
+| --- | --- | --- |
+| 71, tìm log/role/filter/trang/ngày Việt Nam/bất biến | admin-moderation.test.ts, admin-moderation-schema.test.ts | Action khóa tài khoản chờ67, FE72 chưa nghiệm thu. |
+| 69, tìm/ẩn/khôi phục mọi trạng thái, lý do, lặp, atomic | admin-moderation.test.ts, moderation.test.ts | Hai HTTP request qua PGlite, chưa chứng minh đa kết nối PostgreSQL. |
+| 69, hiệu lực quyền file/SSE/RAG/hồ sơ và đánh giá cũ | admin-moderation.test.ts, moderation-rag.test.ts, moderation.test.ts | Fixture AI kiểm wiring/quyền, không xác nhận chất lượng provider hay cache màn FE. |
+| Dữ liệu cũ và migration | moderation-migration.test.ts; kiểm đọc và smoke HTTP Supabase sau triển khai | Nâng từ0018 có user/project, chạy journal lại, kiểm constraint/RLS; Supabase đã áp dụng0019/0020 theo yêu cầu An, kiểm Postman có phiên admin còn chờ. |
+
+Chi tiết [evidence](evidence/scrum-71-69-verification.md), [kịch bản Postman](postman-scrum-71-69.md). Phần nền liên quan15/18/20/41 không đủ để đóng toàn bộ các ticket đó; luồng mới47/49/51/56 phải kiểm lại cờ ẩn khi triển khai. Những ca thủ công chưa thực hiện không được gán Pass.

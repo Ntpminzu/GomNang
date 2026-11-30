@@ -5,6 +5,7 @@ import type { ChatInput } from './chat.schema.ts'
 import type { ConfiguredChatModel } from './chat.model.ts'
 import type { ChatEmbedder } from './chat.embedding.ts'
 import { retrieve } from './chat.retrieval.ts'
+import { sourcesStillPublic } from './chat.repository.ts'
 import { selectHistory, isFollowUpQuestion, buildRetrievalQuestion, buildMessages } from './chat.rag.ts'
 import { PROMPT_VERSION } from './chat.config.ts'
 import { parseChatOutput, validateChatAnswer } from './chat.output.ts'
@@ -86,6 +87,10 @@ export async function answerQuestion(deps: ChatDeps, input: ChatInput, run: Chat
   run.outputTokens = completion.outputTokens
   run.thinkingTokens = completion.thinkingTokens
   run.totalTokens = completion.totalTokens
+  const sourceIds = new Set(sources.map((source) => source.id))
+  if (!await sourcesStillPublic(deps.db, candidates.filter((source) => sourceIds.has(source.id)))) {
+    return { ...base, reply: NO_CHAT_EVIDENCE, sources: [], generatedByModel: false, status: 'refused', reasonCode: 'NO_EVIDENCE' }
+  }
   //completion.content là nội dung model trả về.
   // gọi hàm parseChatOutput để lấy ra trạng thái và câu trả lời từ completion.content, 
   // nếu trạng thái = refused => trả về MODEL_REFUSAL

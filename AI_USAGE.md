@@ -557,6 +557,33 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Modifications:** Backup tại be/.data/project-migration-2026-11-30T07-34-09-255Z, 271242 byte, đã kiểm danh mục archive, chưa diễn tập restore.
 - **Human review:** An đã đồng ý migration. PATCH hợp lệ đã kiểm HTTP trên DB cô lập ở mục 51, thao tác sửa hồ sơ thật chờ An test Postman.
 
+### 53. Chốt phạm vi và lập kế hoạch nhật ký, ẩn dự án — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Rà SCRUM-71/69 và FE72/70, làm rõ quyền và lập kế hoạch.
+- **Prompt key:** An chọn1A–5A về mọi trạng thái, quyền chủ/admin, hạn chế ghi mới, lý do/thao tác lặp và RAG.
+- **AI Output:** [Kế hoạch71/69](docs/superpowers/plans/2026-11-30-scrum-71-69.md), contract đề xuất và ma trận quyền. Tái sử dụng SSE, kiểm RAG index cũ, log cùng transaction và trigger chỉ ghi thêm.
+- **Verification:** Đối chiếu Jira và source admin cấp verifier, canViewProject, đường file, SSE và truy xuất RAG. Kiểm diff tài liệu, chưa triển khai/kiểm thử chức năng mới.
+- **Modifications:** Ghi phần nền ảnh hưởng15/18/20/41 và tiêu chí chờ47/49/56. Đề xuất endpoint quản trị, query/pagination, mã lỗi và log cấp verifier giữ request hiện có.
+- **Human review:** Nghiệp vụ đã chốt qua1A–5A. Phạm vi kỹ thuật và kế hoạch chờ An duyệt.
+
+### 54. Triển khai nhật ký quản trị và ẩn/khôi phục SCRUM-71/69 — 30/11/2026
+
+- **AI Tool:** Codex, reviewer độc lập, Graphify.
+- **Task:** Thực hiện kế hoạch71/69 sau khi An duyệt1A–5A; thống nhất schema/DTO/API contract trước BE.
+- **AI Output:** API log/tìm/detail/ẩn/khôi phục; log cùng transaction khi cấp verifier, trigger chỉ ghi thêm; lọc quyền detail/file/SSE/RAG/profile/dashboard, giữ xử lý khoản cũ; migration0019/0020 và runner riêng; 5 request và kịch bản Postman.
+- **Verification:** npm test246/246 (domain60/BE156/FE30), typecheck/build đạt; migration DB0018 có dữ liệu chạy lại an toàn; parse58 YAML; diff check và graph update. Chi tiết và giới hạn tại [evidence](docs/evidence/scrum-71-69-verification.md).
+- **Modifications:** Reviewer phát hiện hai đường lộ dữ liệu: assessment cũ tham chiếu tên dự án ẩn và kiểm quyền khác snapshot detail. Agent sửa projection lúc đọc, kiểm viewer trên row trả về, thêm regression; reviewer kiểm lại không còn lỗi Critical/Important. Thống nhất đếm lý do theo Unicode code point như DB.
+- **Human review:** An quyết định phạm vi/quyền/lý do/RAG qua1A–5A và duyệt triển khai. Chưa nghiệm thu Postman/FE/provider thật, chưa áp dụng Supabase; nhiều kết nối PostgreSQL và các luồng47/49/51/56 cần kiểm tiếp, không ghi hoàn tất thay người dùng.
+
+### 55. Triển khai Supabase cho nhật ký và ẩn dự án — 30/11/2026
+
+- **AI Tool:** Codex, pg_dump/pg_restore18 và runner migration của dự án.
+- **Task:** An yêu cầu cập nhật Supabase ngay sau khi duyệt implementation71/69.
+- **AI Output:** Sao lưu public/drizzle qua TLS verify-full, áp dụng0019/0020 cùng transaction, cập nhật trạng thái triển khai trong contract/Postman/evidence.
+- **Verification:** Archive271333 bytes có SHA256 và pg_restore --list hợp lệ, chưa diễn tập restore. Journal21/21, ba cột ẩn và RLS/hai trigger đúng; giữ nguyên số dòng15 bảng cũ. Repository admin đọc PostgreSQL thật đạt; smoke HTTP health200/db ok, public projects200 và admin thiếu token401. Không seed, không tạo phiên/role hoặc thay đổi nghiệp vụ thật để test. [Evidence](docs/evidence/scrum-71-69-verification.md#triển-khai-supabase-ngày30112026).
+- **Human review:** An cho phép triển khai trực tiếp; Postman có phiên admin, FE và provider thật vẫn cần thành viên kiểm. Server smoke dùng cổng tạm và đã đóng, không thay terminal dev của người dùng.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

@@ -77,9 +77,9 @@ test('duyệt dự án: phải là người xác minh, không xung đột lợi 
   assert.equal(canReviewProject(pending, VERIFIER, { decision: 'approve' }).ok, true)
 })
 
-test('admin role does not grant verifier authority or visibility into unrelated drafts', () => {
+test('admin can read drafts for moderation but does not gain verifier authority', () => {
   const admin = { id: 'admin', role: 'admin' as const }
-  assert.equal(canViewProject(project('draft'), admin), false)
+  assert.equal(canViewProject(project('draft'), admin), true)
   assertFails(canReviewProject(project('pending_verification'), admin, { decision: 'approve' }), 'NOT_VERIFIER')
 })
 

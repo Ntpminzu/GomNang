@@ -23,7 +23,7 @@ export async function seedIfEmpty(db: Db): Promise<boolean> {
     await tx.insert(users).values(DEMO_USERS)
     await tx
       .insert(projects)
-      .values(DEMO_PROJECTS.map((p) => ({ ...p, createdAt: new Date(p.createdAt), updatedAt: new Date(p.createdAt) })))
+      .values(DEMO_PROJECTS.map((p) => ({ ...p, hiddenAt: p.hiddenAt ? new Date(p.hiddenAt) : null, createdAt: new Date(p.createdAt), updatedAt: new Date(p.createdAt) })))
     await tx.insert(needItems).values(DEMO_NEEDS)
     await tx
       .insert(contributions)

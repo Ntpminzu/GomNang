@@ -123,3 +123,13 @@ US7 ngày 26/10/2026: [lịch sử migration 0012 và backup](evidence/us7-verif
 ## US9 — migration 0014 (26/10/2026)
 
 Schema Supabase hiện đã tới 0014_chat_embedding_tokens (15 migrations). Runner riêng: `npm.cmd run db:deploy:us9 -w gomnang-api`, thêm `-- --apply` để triển khai. Chỉ nâng từ baseline 0013, không dùng runner lịch sử để bootstrap hoặc nâng schema khác. Backup, checksum, quyền và kết quả thực tế ở [US9 evidence](evidence/us9-verification.md); contract và giới hạn ở [US9](evidence/us9-verification.md). Backend local đã khởi động lại với schema mới; không xử lý Render theo phạm vi người dùng chốt.
+
+## SCRUM-71/69 — migration0019/0020, ngày30/11/2026
+
+Mốc0014 ở trên là lịch sử US9. Ngày30/11/2026 An đã yêu cầu triển khai bộ0019/0020; Supabase hiện journal21/21, không còn pending. Đã sao lưu public/drizzle trước khi ghi, giữ nguyên số dòng15 bảng cũ. Schema, trigger, RLS, migration startup gate và smoke HTTP BE kết nối Supabase đã kiểm, xem [evidence](evidence/scrum-71-69-verification.md#triển-khai-supabase-ngày30112026).
+
+Backup dữ liệu trước khi ghi. Từ thư mục gốc chạy `npm.cmd run db:deploy:moderation -w gomnang-api` để preview; lệnh chỉ nhận nền0018 hoặc bộ0020 đã áp dụng. Thêm `-- --apply` sau khi được phép triển khai. Runner khóa advisory, chạy hai migration và journal cùng transaction, kiểm số dòng cũ giữ nguyên và hai trigger bất biến. Lệnh lặp không áp dụng lại bộ đã ghi. Không bootstrap DB rỗng bằng runner này.
+
+0019 thêm projects.hidden_at/hidden_by/hidden_reason và bảng admin_actions có RLS. Dự án cũ mặc định chưa ẩn, log cũ không được suy đoán/backfill. 0020 chặn UPDATE/DELETE/TRUNCATE admin_actions. Runner profile cũ được ghim tới0018 để không tự triển khai thay đổi quản trị.
+
+Sau triển khai khởi động lại BE, kiểm health, admin actions/projects, hide/restore trên dữ liệu thử được phép, và quyền file/SSE/RAG theo [Postman](postman-scrum-71-69.md). Xem [evidence](evidence/scrum-71-69-verification.md) để phân biệt các checks local với kiểm PostgreSQL/môi trường thật còn chờ.

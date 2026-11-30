@@ -1,4 +1,4 @@
-import { allowedTransitions } from './rules.ts'
+import { allowedTransitions, canViewProject } from './rules.ts'
 import {
   ACCEPTING_STATUSES,
   PUBLIC_PROJECT_STATUSES,
@@ -58,6 +58,7 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
     count > 0 && tasks.push({ kind, projectId: project.id, projectName: project.name, count, detail })
 
   for (const project of src.projects) {
+    if (!canViewProject(project, actor)) continue
     const isCoordinator = project.coordinatorId === user.id
     const isTeam = isCoordinator || project.treasurerId === user.id
     const contributions = src.contributions.filter((c) => c.projectId === project.id)
@@ -65,7 +66,7 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
     if ((user.role === 'verifier') && !isTeam && project.status === 'pending_verification')
       add(project, 'review_project', 1, 'Đang chờ bạn xác minh trước khi được công khai.')
 
-    if (isCoordinator && project.status === 'draft') {
+    if (isCoordinator && project.status === 'draft' && !project.hiddenAt) {
       if (project.rejectionReason) add(project, 'fix_draft', 1, `Bị trả lại: ${project.rejectionReason}`)
       else add(project, 'submit_draft', 1, 'Bản nháp chưa gửi đi xác minh.')
     }
@@ -80,27 +81,27 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
     const pendingExpenses = src.expenses.filter((e) => e.projectId === project.id && e.status === 'pending').length
     if (isCoordinator) add(project, 'review_expenses', pendingExpenses, `${pendingExpenses} khoản chi chờ bạn duyệt.`)
 
-    if (ACCEPTING_STATUSES.includes(project.status)) {
+    if (ACCEPTING_STATUSES.includes(project.status) && !project.hiddenAt) {
       const pledges = contributions.filter((c) => c.contributorId === user.id && c.status === 'committed').length
       add(project, 'deliver_pledge', pledges, `Bạn đã nhận góp ${pledges} phần. Trao xong thì bấm "Đã bàn giao".`)
     }
 
-    if (isCoordinator && project.status === 'published' && project.startDate <= today)
+    if (isCoordinator && !project.hiddenAt && project.status === 'published' && project.startDate <= today)
       add(project, 'start_project', 1, 'Đã tới ngày bắt đầu — chuyển sang "Đang thực hiện" khi bắt tay làm.')
 
     const open = contributions.some((c) => c.status === 'committed' || c.status === 'delivered')
-    if (isCoordinator && project.status === 'in_progress' && !open && pendingExpenses === 0)
+    if (isCoordinator && !project.hiddenAt && project.status === 'in_progress' && !open && pendingExpenses === 0)
       add(project, 'complete_project', 1, 'Mọi đóng góp đã có kết cục — có thể chốt sổ và đăng báo cáo.')
   }
 
   tasks.sort((a, b) => TASK_KINDS.indexOf(a.kind) - TASK_KINDS.indexOf(b.kind))
 
   const projects = src.projects
-    .filter((p) => p.coordinatorId === user.id || p.treasurerId === user.id)
+    .filter((p) => canViewProject(p, actor) && (p.coordinatorId === user.id || p.treasurerId === user.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((p): MyProject => ({ ...toSummary(p, src.needs, src.contributions), role: p.coordinatorId === user.id ? 'coordinator' : 'treasurer' }))
 
-  const nameOf = new Map(src.projects.map((p) => [p.id, p.name]))
+  const nameOf = new Map(src.projects.filter((p) => canViewProject(p, actor)).map((p) => [p.id, p.name]))
   const contributions = src.contributions
     .filter((c) => c.contributorId === user.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -136,7 +137,7 @@ export type Profile = {
 
 /** Hồ sơ công khai: chỉ đếm dự án đã công khai và đóng góp đã được người khác xác nhận — không tự khai được. */
 export function toProfile(user: UserRow, src: Omit<DashboardSource, 'expenses'>): Profile {
-  const publicProjects = src.projects.filter((p) => PUBLIC_PROJECT_STATUSES.includes(p.status))
+  const publicProjects = src.projects.filter((p) => PUBLIC_PROJECT_STATUSES.includes(p.status) && !p.hiddenAt)
   const byId = new Map(publicProjects.map((p) => [p.id, p]))
   const needById = new Map(src.needs.map((n) => [n.id, n]))
   const coordinated = publicProjects.filter((p) => p.coordinatorId === user.id)

@@ -27,7 +27,8 @@ export async function getProject(deps: ProjectsDeps, id: string, user: UserRow |
     const project = await deps.projects.findProject(db, id)
     // Không có quyền xem thì trả 404 chứ không phải 403: không để lộ là dự án có tồn tại.
     if (!project || !canViewProject(project, user)) throw projectNotFound()
-    const detail = await deps.projects.loadDetail(db, id)
+    const detail = await deps.projects.loadDetail(db, id, user)
+    if (!detail) throw projectNotFound()
     if (detail && user?.id !== project.coordinatorId && user?.role !== 'verifier') detail.payout = null
     return detail
 }

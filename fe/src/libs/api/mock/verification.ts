@@ -1,4 +1,4 @@
-import { assessProject } from '@gomnang/domain/assess.ts'
+import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
 import {
   DEMO_ASSESSMENTS,
   DEMO_AUDIT,
@@ -54,13 +54,14 @@ export async function getVerificationQueue(mode: DemoMode = 'normal'): Promise<Q
   if (mode === 'empty') return []
 
   const users = usersMap(store)
+  const visibleAssessments = store.assessments.map((row) => redactAssessmentReferences(row, new Set(store.projects.filter((p) => !p.hiddenAt).map((p) => p.id))))
   return store.projects
-    .filter((p) => p.status === 'pending_verification')
+    .filter((p) => p.status === 'pending_verification' && !p.hiddenAt)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((p) => ({
       ...toSummary(p, store.needs, store.contributions),
       coordinator: userRef(users, p.coordinatorId),
-      latestAssessment: latestAssessment(store.assessments, p.id),
+      latestAssessment: latestAssessment(visibleAssessments, p.id),
     }))
 }
 

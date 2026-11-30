@@ -53,7 +53,7 @@ import { STORE_KEY, settings, configureMock, seedStore, readStore, writeStore, r
 export async function listProjects(query: ProjectListQuery = {}, mode: DemoMode = 'normal'): Promise<ProjectPage> {
   await network(mode)
   const store = readStore()
-  const summaries = mode === 'empty' ? [] : store.projects.map((p) => toSummary(p, store.needs, store.contributions))
+  const summaries = mode === 'empty' ? [] : store.projects.filter((p) => !p.hiddenAt).map((p) => toSummary(p, store.needs, store.contributions))
   return queryProjects(summaries, query, today())
 }
 

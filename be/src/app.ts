@@ -36,9 +36,13 @@ export function createApp(deps: AppDeps) {
   app.disable('x-powered-by')
   app.use(requestLog)
   app.use(express.json({ limit: '100kb' }))
+  // Các nguồn phụ thuộc quyền dự án phải kiểm lại mỗi lần đọc sau ẩn/khôi phục.
+  app.use(['/api/projects', '/api/files', '/api/users', '/api/me', '/api/verification-queue'], (_req, res, next) => {
+    res.set('Cache-Control', 'no-store'); next()
+  })
   app.use(healthRoutes(deps))
   app.use(authRoutes(authDeps))
-  app.use(adminRoutes({ ...authDeps, admin }, auth))
+  app.use(adminRoutes({ ...authDeps, admin, projects, events }, auth))
   app.use(usersRoutes({ ...deps, users, dashboard }, auth))
   app.use(projectsRoutes({ ...deps, users, projects, audit, events }, auth, guest))
   app.use(verificationRoutes({ ...deps, users, projects, verification, audit }, auth, guest))

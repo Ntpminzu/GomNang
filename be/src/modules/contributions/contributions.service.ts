@@ -54,11 +54,15 @@ export async function transitionContribution(deps: ContributionsDeps, id: string
   const { db } = deps
 
     const projectId = await db.transaction(async (tx) => {
+      const initial = await deps.contributions.findContribution(tx, id)
+      if (!initial) throw contributionNotFound()
+      const project = await deps.projects.findProject(tx, initial.projectId, { lock: true })
       const contribution = await deps.contributions.findContribution(tx, id, { lock: true })
       if (!contribution) throw contributionNotFound()
-      const project = await deps.projects.findProject(tx, contribution.projectId)
       const need = await deps.contributions.findNeed(tx, contribution.needItemId)
       if (!project || !need) throw contributionNotFound()
+      const ownWithdrawal = user.id === contribution.contributorId && contribution.status === 'committed' && to === 'cancelled'
+      if (project.hiddenAt && !canViewProject(project, user) && !ownWithdrawal) throw contributionNotFound()
 
       ensure(canTransitionContribution(contribution, to, project, need.kind, user))
       await deps.contributions.setContributionStatus(tx, id, to)

@@ -13,6 +13,12 @@ const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 
 import { checkProjectRules } from '../projects/projects.validation.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
 
+async function visibleDetail(deps: VerificationDeps, id: string, user: UserRow) {
+  const detail = await deps.projects.loadDetail(deps.db, id, user)
+  if (!detail) throw projectNotFound()
+  return detail
+}
+
 export async function getQueue(deps: VerificationDeps, user: UserRow) {
   const { db } = deps
     if (user.role !== 'verifier') {
@@ -70,7 +76,7 @@ export async function submitProject(deps: VerificationDeps, id: string, user: Us
     })
 
     log('info', 'project submitted', { projectId: id, userId: user.id, verdict })
-    return (await deps.projects.loadDetail(db, id))
+    return visibleDetail(deps, id, user)
 }
 
 export async function reviewProject(deps: VerificationDeps, id: string, input: ReviewInput, user: UserRow) {
@@ -97,7 +103,7 @@ export async function reviewProject(deps: VerificationDeps, id: string, input: R
     })
 
     log('info', 'project reviewed', { projectId: id, userId: user.id, decision: input.decision, status: to })
-    return (await deps.projects.loadDetail(db, id))
+    return visibleDetail(deps, id, user)
 }
 
 /**
@@ -125,10 +131,10 @@ export async function requestAiAssessment(deps: VerificationDeps, id: string, in
   await db.transaction(async (tx) => {
     // Trong lúc chờ AI, dự án có thể đã được duyệt hoặc trả lại: kiểm lại trước khi ghi.
     const current = await deps.projects.findProject(tx, id, { lock: true })
-    if (!current) throw projectNotFound()
+    if (!current || !canViewProject(current, user)) throw projectNotFound()
     ensure(canRequestAiAssessment(current, user))
     await deps.verification.insertAssessment(tx, id, merged, 'ai', run.requestId)
   })
   log('info', 'ai assessment saved', { projectId: id, userId: user.id, verdict: merged.verdict, attempts: run.info.attempts })
-  return deps.projects.loadDetail(db, id)
+  return visibleDetail(deps, id, user)
 }
