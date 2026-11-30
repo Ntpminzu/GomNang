@@ -1,0 +1,18 @@
+$kind: http-request
+name: 'Get AI Usage Stats'
+method: GET
+url: '{{base_url}}/api/admin/ai-usage?period=7d'
+order: 3000
+queryParams:
+  - key: period
+    value: 7d
+    description: 'Preset period: 24h, 7d, 30d'
+    disabled: false
+  - key: from
+    value: '2026-10-01'
+    description: 'Custom range start date (YYYY-MM-DD) — use instead of period'
+    disabled: true
+  - key: to
+    value: '2026-10-31'
+    description: 'Custom range end date (YYYY-MM-DD) — use instead of period'
+    disabled: true

@@ -1,0 +1,32 @@
+$kind: http-request
+name: 'List Projects'
+method: GET
+url: '{{base_url}}/api/projects'
+order: 2000
+auth:
+  type: noauth
+queryParams:
+  - key: q
+    value: ''
+    description: 'Search keyword (max 100 chars)'
+    disabled: true
+  - key: status
+    value: published
+    description: 'Filter by status: draft, pending_verification, published, in_progress, completed, cancelled'
+    disabled: true
+  - key: kind
+    value: money
+    description: 'Filter by need kind: money, goods, volunteer'
+    disabled: true
+  - key: sort
+    value: soon
+    description: 'Sort: soon, needed, newest'
+    disabled: true
+  - key: page
+    value: '1'
+    description: 'Page number (min 1)'
+    disabled: true
+  - key: pageSize
+    value: '9'
+    description: 'Page size (1–48, default 9)'
+    disabled: true

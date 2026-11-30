@@ -1,0 +1,25 @@
+$kind: http-request
+name: 'Record Expense'
+method: POST
+url: '{{base_url}}/api/projects/{{project_id}}/expenses'
+order: 4000
+pathVariables:
+  - key: project_id
+    value: '{{project_id}}'
+body:
+  type: json
+  content: |-
+    {
+      "needItemId": "{{need_item_id}}",
+      "amount": 200000,
+      "description": "Mua nguyên liệu nấu ăn tại chợ Linh Trung.",
+      "receiptFileId": "{{file_id}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const json = pm.response.json();
+      if (json.id) {
+        pm.collectionVariables.set('expense_id', json.id);
+      }

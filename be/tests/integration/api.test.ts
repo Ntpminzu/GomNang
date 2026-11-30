@@ -94,6 +94,7 @@ function projectBody(overrides: Record<string, unknown> = {}) {
     startDate: '2026-09-30',
     endDate: '2026-09-30',
     treasurerId: U.mai,
+    payout: { bankCode: 'VCB', accountName: 'KHANH', accountNumber: '00123456789' },
     needItems: [
       { label: 'Cơm', unit: 'phần', kind: 'goods', targetQty: 100 },
       { label: 'Tiền gas', unit: 'nghìn đồng', kind: 'money', targetQty: 500 },
@@ -362,17 +363,17 @@ describe('API GOM NẮNG', () => {
     assert.equal(res.body.error.code, 'MALFORMED_JSON')
   })
 
-  test('KHÔNG HỢP LỆ: BR-003 người phụ trách tài chính trùng người điều phối → 422', async () => {
-    const res = await s.call('POST', '/api/projects', { token: khanh, body: projectBody({ treasurerId: U.khanh }) })
+  test('KHÔNG HỢP LỆ: thiếu tài khoản nhận tiền → 422', async () => {
+    const res = await s.call('POST', '/api/projects', { token: khanh, body: projectBody({ payout: null }) })
     assert.equal(res.status, 422)
     assert.equal(res.body.error.code, 'VALIDATION_FAILED')
-    assert.match(res.body.error.details.treasurerId, /BR-003/)
+    assert.ok(res.body.error.details['payout.accountNumber'])
   })
 
-  test('KHÔNG HỢP LỆ: BR-002 người phụ trách tài chính chưa xác minh → 422', async () => {
-    const res = await s.call('POST', '/api/projects', { token: khanh, body: projectBody({ treasurerId: U.hung }) })
+  test('KHÔNG HỢP LỆ: mã ngân hàng ngoài danh mục → 422', async () => {
+    const res = await s.call('POST', '/api/projects', { token: khanh, body: projectBody({ payout: { bankCode: 'UNKNOWN', accountName: 'KHANH', accountNumber: '001234' } }) })
     assert.equal(res.status, 422)
-    assert.match(res.body.error.details.treasurerId, /xác minh/)
+    assert.ok(res.body.error.details['payout.bankCode'])
   })
 
   test('không mạo danh được người điều phối bằng cách tự gửi coordinatorId', async () => {

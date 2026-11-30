@@ -1,0 +1,8 @@
+$kind: http-request
+name: 'Get File'
+method: GET
+url: '{{base_url}}/api/files/{{file_id}}'
+order: 3000
+pathVariables:
+  - key: file_id
+    value: '{{file_id}}'

@@ -20,7 +20,7 @@ const projectContent = (input: ProjectInput) => ({
   location: input.location,
   startDate: input.startDate,
   endDate: input.endDate,
-  treasurerId: input.treasurerId,
+  payout: input.needItems.some((need) => need.kind === 'money') ? input.payout ?? null : null,
 })
 
 /** Dự án đã xoá mềm coi như không tồn tại: mọi đường đọc/sửa đi qua đây đều nhận 404. */
@@ -32,7 +32,7 @@ export async function findProject(exec: Exec, id: string, opts: { lock?: boolean
 
 export async function loadChildren(exec: Exec, projectIds: string[]) {
   if (projectIds.length === 0) return { needs: [] as NeedRow[], contributions: [] as ContributionRow[] }
-  const needRows = await exec.select().from(needItems).where(inArray(needItems.projectId, projectIds))
+  const needRows = await exec.select().from(needItems).where(inArray(needItems.projectId, projectIds)).orderBy(asc(needItems.position))
   const contributionRows = await exec.select().from(contributions).where(inArray(contributions.projectId, projectIds))
   return { needs: needRows.map(toNeedRow), contributions: contributionRows.map(toContributionRow) }
 }
@@ -132,6 +132,7 @@ export async function loadProjectInput(exec: Exec, project: ProjectRow): Promise
     startDate: project.startDate,
     endDate: project.endDate,
     treasurerId: project.treasurerId,
+    payout: project.payout ?? null,
     needItems: needRows.map((n) => ({ label: n.label, unit: n.unit, kind: n.kind, targetQty: n.targetQty, shift: n.shift ?? null })),
   }
 }
@@ -149,7 +150,7 @@ export async function replaceNeeds(exec: Exec, projectId: string, items: Project
 export async function insertProject(exec: Exec, input: ProjectInput, coordinatorId: string): Promise<string> {
   const [row] = await exec
     .insert(projects)
-    .values({ ...projectContent(input), coordinatorId, status: 'draft' })
+    .values({ ...projectContent(input), treasurerId: null, coordinatorId, status: 'draft' })
     .returning({ id: projects.id })
   await replaceNeeds(exec, row.id, input.needItems)
   return row.id

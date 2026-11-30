@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { once } from 'node:events'
+import type { AddressInfo } from 'node:net'
+import { eq, sql } from 'drizzle-orm'
+import { createApp } from '../../src/app.ts'
+import { openDb } from '../../src/infrastructure/database/client.ts'
+import { projects, needItems, verificationSubmissions, users } from '../../src/infrastructure/database/schema.ts'
+import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+
+const payout = { bankCode: 'VCB', accountName: 'NGUYEN VAN A', accountNumber: '00123456789' }
+const draft = {
+  name: 'Nau 100 phan com cho tre em',
+  goal: 'Nau 100 phan com cho tre em tai mai am cuoi tuan.',
+  beneficiaryGroup: 'Tre em', location: 'Phuong Linh Trung Thu Duc',
+  startDate: '2027-01-01', endDate: '2027-01-02', payout,
+  needItems: [{ label: 'Chi phi', kind: 'money', unit: 'ignored', targetQty: 500_000 }],
+}
+
+test('SCRUM-22/24 HTTP contract and transactional snapshots', async (t) => {
+  const { db, close } = await openDb(null)
+  let today = '2026-11-30'
+  const app = createApp({
+    db, secret: new TextEncoder().encode('test-project-contract-secret-at-least-32-characters'),
+    devLoginEnabled: true, today: () => today,
+    chatEmbedder: fixtureEmbedder,
+    chatModel: { name: 'fixture', client: { async complete() { return fixtureCompletion('ok') } } },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => { server.close(); server.closeAllConnections(); await close() })
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  async function call(method: string, path: string, token?: string, body?: unknown) {
+    const res = await fetch(base + path, {
+      method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return { status: res.status, body: JSON.parse(await res.text()), location: res.headers.get('location') }
+  }
+  async function register(email: string) {
+    const response = await call('POST', '/api/auth/register', undefined, {
+      name: 'Nguyen Van A', phone: '0901234567', email, password: 'test-password-123', confirmPassword: 'test-password-123',
+    })
+    assert.equal(response.status, 201, JSON.stringify(response.body))
+    return response.body
+  }
+  const owner = await register('owner@example.test')
+  const other = await register('other@example.test')
+  const reviewer = await register('reviewer@example.test')
+  await db.update(users).set({ role: 'verifier' }).where(eq(users.id, reviewer.user.id))
+  let id: string
+
+  await t.test('catalog, draft validation, normalized VND and payout round-trip', async () => {
+    const catalog = await call('GET', '/api/banks')
+    assert.equal(catalog.status, 200)
+    assert.equal(new Set(catalog.body.items.map((b: { code: string }) => b.code)).size, catalog.body.items.length)
+    const missing = await call('POST', '/api/projects', owner.token, { ...draft, payout: null })
+    assert.equal(missing.status, 422)
+    assert.ok(missing.body.error.details['payout.accountNumber'])
+    const malformed = await call('POST', '/api/projects', owner.token, { ...draft, payout: { ...payout, accountNumber: 123 } })
+    assert.equal(malformed.status, 400)
+    const longUnit = await call('POST', '/api/projects', owner.token, {
+      ...draft, needItems: [{ label: 'Books', kind: 'goods', unit: 'x'.repeat(31), targetQty: 1 }],
+    })
+    assert.equal(longUnit.status, 400)
+    const created = await call('POST', '/api/projects', owner.token, { ...draft, treasurerId: owner.user.id })
+    assert.equal(created.status, 201, JSON.stringify(created.body))
+    id = created.body.id
+    assert.equal(created.location, `/api/projects/${id}`)
+    assert.deepEqual(created.body.payout, payout)
+    assert.equal(created.body.treasurer, null)
+    assert.equal(created.body.needs[0].unit, 'VND')
+    assert.equal(created.body.needs[0].moneyUnitReviewRequired, false)
+    const read = await call('GET', `/api/projects/${id}`, owner.token)
+    assert.deepEqual(read.body.payout, payout)
+    assert.equal((await call('GET', `/api/projects/${id}`, other.token)).status, 404)
+    assert.equal((await call('PUT', `/api/projects/${id}`, other.token, draft)).status, 404)
+  })
+
+  await t.test('submit snapshots once, preserves account and rejects duplicate submit', async () => {
+    const results = await Promise.all([
+      call('POST', `/api/projects/${id}/submit`, owner.token),
+      call('POST', `/api/projects/${id}/submit`, owner.token),
+    ])
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
+    const snapshots = await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, id))
+    assert.equal(snapshots.length, 1)
+    assert.equal(snapshots[0].submissionNo, 1)
+    assert.deepEqual(snapshots[0].snapshot.payout, payout)
+    assert.equal(snapshots[0].snapshot.bankName, 'Vietcombank')
+    assert.ok(snapshots[0].snapshot.needItems[0].id)
+    assert.equal(snapshots[0].snapshot.needItems[0].position, 0)
+    assert.ok(snapshots[0].ruleAssessment.verdict)
+    assert.equal((await call('PUT', `/api/projects/${id}`, owner.token, draft)).status, 409)
+  })
+
+  await t.test('resubmit creates next snapshot and old snapshot stays immutable', async () => {
+    const reviewed = await call('POST', `/api/projects/${id}/review`, reviewer.token, { decision: 'reject', reason: 'Can bo sung ho so day du' })
+    assert.equal(reviewed.status, 200, JSON.stringify(reviewed.body))
+    const updated = await call('PUT', `/api/projects/${id}`, owner.token, { ...draft, goal: draft.goal + ' Da bo sung.' })
+    assert.equal(updated.status, 200)
+    assert.equal((await call('POST', `/api/projects/${id}/submit`, owner.token)).status, 200)
+    const snapshots = await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, id))
+    assert.deepEqual(snapshots.map((r) => r.submissionNo).sort(), [1, 2])
+    assert.equal(snapshots.find((r) => r.submissionNo === 1)!.snapshot.goal, draft.goal)
+    await assert.rejects(db.execute(sql`delete from verification_submissions where project_id = ${id}`))
+  })
+
+  await t.test('legacy invalid draft stays draft on submit and public projection hides payout', async () => {
+    const created = await call('POST', '/api/projects', owner.token, draft)
+    const legacyId = created.body.id
+    await db.update(projects).set({ payout: null }).where(eq(projects.id, legacyId))
+    assert.equal((await call('POST', `/api/projects/${legacyId}/submit`, owner.token)).status, 422)
+    assert.equal((await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, legacyId))).length, 0)
+    assert.equal((await db.select().from(projects).where(eq(projects.id, legacyId)))[0].status, 'draft')
+    await db.update(projects).set({ status: 'published', payout }).where(eq(projects.id, legacyId))
+    assert.equal((await call('GET', `/api/projects/${legacyId}`)).body.payout, null)
+    assert.equal((await call('GET', `/api/projects/${legacyId}`, other.token)).body.payout, null)
+    assert.deepEqual((await call('GET', `/api/projects/${legacyId}`, reviewer.token)).body.payout, payout)
+    const [need] = await db.select().from(needItems).where(eq(needItems.projectId, legacyId))
+    await db.update(needItems).set({ moneyUnitReviewRequired: true }).where(eq(needItems.id, need.id))
+    const pledge = await call('POST', `/api/projects/${legacyId}/contributions`, other.token, { needItemId: need.id, quantity: 1 })
+    assert.equal(pledge.status, 409)
+  })
+
+  await t.test('removing money clears payout and expired draft cannot submit', async () => {
+    const created = await call('POST', '/api/projects', owner.token, draft)
+    const changed = await call('PUT', `/api/projects/${created.body.id}`, owner.token, {
+      ...draft, needItems: [{ label: 'Sach', kind: 'goods', unit: 'quyen', targetQty: 10 }],
+    })
+    assert.equal(changed.status, 200)
+    assert.equal(changed.body.payout, null)
+    today = '2027-01-03'
+    assert.equal((await call('POST', `/api/projects/${created.body.id}/submit`, owner.token)).status, 422)
+  })
+
+  await t.test('audit write failure rolls back snapshot, assessment and status', async () => {
+    today = '2026-11-30'
+    const created = await call('POST', '/api/projects', owner.token, draft)
+    const projectId = created.body.id
+    await db.execute(sql.raw(`
+      create function fail_submission_audit() returns trigger language plpgsql as $$
+      begin
+        if NEW.to_state = 'pending_verification' then raise exception 'TEST_AUDIT_FAILURE'; end if;
+        return NEW;
+      end $$;
+    `))
+    await db.execute(sql.raw('create trigger test_fail_submission before insert on audit_log for each row execute function fail_submission_audit()'))
+    try {
+      assert.equal((await call('POST', `/api/projects/${projectId}/submit`, owner.token)).status, 500)
+      assert.equal((await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, projectId))).length, 0)
+      const result = await db.execute(sql`select (select count(*) from assessments where project_id = ${projectId}) as assessments,
+        (select count(*) from audit_log where project_id = ${projectId} and to_state = 'pending_verification') as transitions`)
+      assert.equal(Number(result.rows[0].assessments), 0)
+      assert.equal(Number(result.rows[0].transitions), 0)
+      assert.equal((await db.select().from(projects).where(eq(projects.id, projectId)))[0].status, 'draft')
+    } finally {
+      await db.execute(sql.raw('drop trigger test_fail_submission on audit_log'))
+      await db.execute(sql.raw('drop function fail_submission_audit()'))
+    }
+  })
+})

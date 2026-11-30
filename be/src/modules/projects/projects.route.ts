@@ -4,6 +4,7 @@ import * as middleware from './projects.middleware.ts'
 import type { ProjectsDeps } from './projects.types.ts'
 export function projectsRoutes(deps: ProjectsDeps, auth: RequestHandler, guestOrUser: RequestHandler) {
   const router = Router()
+  router.get('/api/banks', controller.listBanks)
   router.get('/api/projects', middleware.listQueryInput, controller.listProjects(deps))
   router.get('/api/projects/:id', guestOrUser, middleware.projectId, controller.getProject(deps))
   router.post('/api/projects', auth, middleware.projectBodyInput, controller.createProject(deps))

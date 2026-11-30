@@ -39,6 +39,7 @@ export function detailToInput(project: ProjectDetail): ProjectInput {
     startDate: project.startDate,
     endDate: project.endDate,
     treasurerId: project.treasurer?.id ?? null,
+    payout: project.payout,
     needItems: project.needs.map(({ label, unit, kind, targetQty, shift }) => ({ label, unit, kind, targetQty, shift })),
   }
 }

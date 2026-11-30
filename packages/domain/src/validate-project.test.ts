@@ -57,27 +57,27 @@ test('số lượng mục tiêu phải là số nguyên dương', () => {
   assert.match(errors['needItems.2.targetQty'], /nguyên lớn hơn 0/)
 })
 
-test('BR-002: có hạng mục tiền thì bắt buộc có người phụ trách tài chính', () => {
+test('có hạng mục tiền thì bắt buộc có thông tin nhận tiền', () => {
   const input = { ...validInput(), needItems: [...validInput().needItems, MONEY_ITEM] }
-  assert.match(validateProject(input, CTX).treasurerId, /BR-002/)
+  assert.ok(validateProject(input, CTX)['payout.bankCode'])
 })
 
-test('BR-003: người phụ trách tài chính không được trùng người điều phối', () => {
-  const input = { ...validInput(), treasurerId: 'u1', needItems: [MONEY_ITEM] }
-  assert.match(validateProject(input, CTX).treasurerId, /BR-003/)
+test('người điều phối được trực tiếp phụ trách tài chính', () => {
+  const input = { ...validInput(), treasurerId: 'u1', payout: { bankCode: 'VCB', accountName: 'USER', accountNumber: '001234' }, needItems: [MONEY_ITEM] }
+  assert.deepEqual(validateProject(input, CTX), {})
 })
 
-test('BR-003 áp dụng cả khi dự án chỉ có vật phẩm nhưng vẫn gán người phụ trách tài chính', () => {
-  assert.match(validateProject({ ...validInput(), treasurerId: 'u1' }, CTX).treasurerId, /BR-003/)
+test('field thủ quỹ cũ không ảnh hưởng validation dự án hiện vật', () => {
+  assert.deepEqual(validateProject({ ...validInput(), treasurerId: 'u1' }, CTX), {})
 })
 
-test('BR-002: người phụ trách tài chính chưa xác minh bị từ chối', () => {
+test('kiểm thông tin nhận tiền độc lập với danh tính thủ quỹ cũ', () => {
   const input = { ...validInput(), treasurerId: 'u4', needItems: [MONEY_ITEM] }
-  assert.match(validateProject(input, { ...CTX, treasurerIdentityVerified: false }).treasurerId, /đã được xác minh/)
+  assert.ok(validateProject(input, { ...CTX, treasurerIdentityVerified: false })['payout.accountNumber'])
 })
 
-test('có hạng mục tiền và người phụ trách tài chính hợp lệ thì qua', () => {
-  const input = { ...validInput(), treasurerId: 'u3', needItems: [MONEY_ITEM] }
+test('có hạng mục tiền và tài khoản nhận tiền hợp lệ thì qua', () => {
+  const input = { ...validInput(), payout: { bankCode: 'VCB', accountName: 'USER', accountNumber: '001234' }, needItems: [MONEY_ITEM] }
   assert.deepEqual(validateProject(input, { ...CTX, treasurerIdentityVerified: true }), {})
 })
 

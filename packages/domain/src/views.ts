@@ -41,6 +41,7 @@ export function toNeedItems(needs: NeedRow[], contributions: ContributionRow[]):
         kind: need.kind,
         targetQty: need.targetQty,
         shift: need.shift ?? null,
+        moneyUnitReviewRequired: need.moneyUnitReviewRequired ?? false,
         committedQty: sumQuantity(forNeed.filter((c) => COUNTS_AS_COMMITTED.has(c.status))),
         deliveredQty: sumQuantity(forNeed.filter((c) => COUNTS_AS_DELIVERED.has(c.status))),
         confirmedQty: sumQuantity(forNeed.filter((c) => c.status === 'confirmed')),
@@ -109,6 +110,7 @@ export function toDetail(src: DetailSource): ProjectDetail {
     goal: project.goal,
     coordinator: userRef(users, project.coordinatorId),
     treasurer: project.treasurerId ? userRef(users, project.treasurerId) : null,
+    payout: project.payout ?? null,
     rejectionReason: project.rejectionReason,
     report: project.report,
     contributions: [...contributions].sort(byTime((c) => c.createdAt)).map((c) => {

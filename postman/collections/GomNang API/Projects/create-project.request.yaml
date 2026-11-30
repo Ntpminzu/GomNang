@@ -1,0 +1,37 @@
+$kind: http-request
+name: 'Create Project'
+method: POST
+url: '{{base_url}}/api/projects'
+order: 4000
+body:
+  type: json
+  content: |-
+    {
+      "name": "Nấu 100 phần cơm cho trẻ em",
+      "goal": "Nấu 100 phần cơm cho trẻ em tại mái ấm vào cuối tuần.",
+      "beneficiaryGroup": "Trẻ em tại mái ấm",
+      "location": "Phường Linh Trung, Thủ Đức",
+      "startDate": "2027-01-01",
+      "endDate": "2027-01-02",
+      "payout": {
+        "bankCode": "VCB",
+        "accountName": "NGUYEN VAN A",
+        "accountNumber": "00123456789"
+      },
+      "needItems": [
+        {
+          "label": "Chi phí nấu ăn",
+          "kind": "money",
+          "unit": "VND",
+          "targetQty": 500000
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const json = pm.response.json();
+      if (json.id) {
+        pm.collectionVariables.set('project_id', json.id);
+      }

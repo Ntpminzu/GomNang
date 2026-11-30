@@ -1,0 +1,32 @@
+$kind: http-request
+name: 'Update Project'
+method: PUT
+url: '{{base_url}}/api/projects/{{project_id}}'
+order: 5000
+pathVariables:
+  - key: project_id
+    value: '{{project_id}}'
+body:
+  type: json
+  content: |-
+    {
+      "name": "Nấu 100 phần cơm cho trẻ em (cập nhật)",
+      "goal": "Nấu 100 phần cơm cho trẻ em tại mái ấm vào cuối tuần.",
+      "beneficiaryGroup": "Trẻ em tại mái ấm",
+      "location": "Phường Linh Trung, Thủ Đức",
+      "startDate": "2027-01-01",
+      "endDate": "2027-01-02",
+      "payout": {
+        "bankCode": "VCB",
+        "accountName": "NGUYEN VAN A",
+        "accountNumber": "00123456789"
+      },
+      "needItems": [
+        {
+          "label": "Chi phí nấu ăn",
+          "kind": "money",
+          "unit": "VND",
+          "targetQty": 600000
+        }
+      ]
+    }

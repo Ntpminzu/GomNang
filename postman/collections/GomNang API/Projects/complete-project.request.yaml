@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'Complete Project'
+method: POST
+url: '{{base_url}}/api/projects/{{project_id}}/complete'
+order: 8000
+pathVariables:
+  - key: project_id
+    value: '{{project_id}}'
+body:
+  type: json
+  content: |-
+    {
+      "report": "Dự án đã hoàn thành đúng kế hoạch. Đã phục vụ 100 suất cơm cho trẻ em tại mái ấm."
+    }

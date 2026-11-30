@@ -25,6 +25,11 @@ export const projectBody = z.object({
   location: str(300),
   startDate: z.iso.date(),
   endDate: z.iso.date(),
+  payout: z.object({
+    bankCode: str(30).default(''),
+    accountName: str(100).default(''),
+    accountNumber: str(50).default(''),
+  }).nullish(),
   treasurerId: z
     .uuid()
     .nullish()
@@ -33,14 +38,21 @@ export const projectBody = z.object({
     .array(
       z.object({
         label: str(100),
-        unit: str(30),
+        unit: z.string().default(''),
         kind: z.enum(NEED_KINDS),
         targetQty: z.number().max(MAX_QUANTITY),
         shift: z
           .object({ date: z.string().max(10), start: z.string().max(5), end: z.string().max(5), place: str(200) })
           .nullish()
           .transform((v) => v ?? null),
-      }),
+      }).transform((item) => ({ ...item, unit: item.kind === 'money' ? 'VND' : item.unit.trim() }))
+        .superRefine((item, ctx) => {
+          if (item.unit.length > 30)
+            ctx.addIssue({ code: 'custom', path: ['unit'], message: 'Đơn vị tối đa 30 ký tự.' })
+        }),
     )
     .max(30),
-})
+}).transform((input) => ({
+  ...input,
+  payout: input.needItems.some((item) => item.kind === 'money') ? input.payout ?? null : null,
+}))

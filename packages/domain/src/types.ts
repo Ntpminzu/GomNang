@@ -58,6 +58,8 @@ export type ProjectRow = {
   status: ProjectStatus
   coordinatorId: string
   treasurerId: string | null
+  /** Optional để đọc được dữ liệu mock cũ. */
+  payout?: PayoutInput | null
   rejectionReason: string | null
   /** Báo cáo tổng kết, có khi dự án hoàn thành. */
   report: string | null
@@ -76,6 +78,7 @@ export type NeedRow = {
   targetQty: number
   position: number
   shift: Shift | null
+  moneyUnitReviewRequired?: boolean
 }
 
 export type ContributionRow = {
@@ -172,6 +175,7 @@ export type LoginResult = { token: string; user: SessionUser }
 export type VerifierAccount = { id: string; name: string; email: string; createdAt: string }
 
 export type NeedItem = {
+  moneyUnitReviewRequired?: boolean
   id: string
   label: string
   unit: string
@@ -257,6 +261,7 @@ export type Expense = {
 export type Assessment = Omit<AssessmentRow, 'projectId'>
 
 export type ProjectDetail = ProjectSummary & {
+  payout: PayoutInput | null
   goal: string
   coordinator: UserRef
   treasurer: UserRef | null
@@ -285,6 +290,8 @@ export type NeedItemInput = { label: string; unit: string; kind: NeedKind; targe
 /** Nhu cầu nào được gắn ca làm việc. */
 export const SHIFT_KINDS: readonly NeedKind[] = ['labor', 'skill']
 
+export type PayoutInput = { bankCode: string; accountName: string; accountNumber: string }
+
 export type ProjectInput = {
   name: string
   goal: string
@@ -292,7 +299,9 @@ export type ProjectInput = {
   location: string
   startDate: string
   endDate: string
-  treasurerId: string | null
+  /** Field cũ, không dùng để chọn thủ quỹ cho bản nháp. */
+  treasurerId?: string | null
+  payout?: PayoutInput | null
   needItems: NeedItemInput[]
 }
 

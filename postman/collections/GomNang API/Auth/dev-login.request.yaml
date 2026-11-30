@@ -1,0 +1,21 @@
+$kind: http-request
+name: 'Dev Login'
+method: POST
+url: '{{base_url}}/api/auth/dev-login'
+order: 4000
+auth:
+  type: noauth
+body:
+  type: json
+  content: |-
+    {
+      "email": "user@example.com"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const json = pm.response.json();
+      if (json.token) {
+        pm.collectionVariables.set('token', json.token);
+      }

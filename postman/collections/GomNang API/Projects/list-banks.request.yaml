@@ -1,0 +1,7 @@
+$kind: http-request
+name: 'List Banks'
+method: GET
+url: '{{base_url}}/api/banks'
+order: 1000
+auth:
+  type: noauth

@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'Create Verifier'
+method: POST
+url: '{{base_url}}/api/admin/verifiers'
+order: 2000
+body:
+  type: json
+  content: |-
+    {
+      "name": "Nguyen Thi B",
+      "email": "verifier@example.com",
+      "phone": "0987654321",
+      "password": "verifier123",
+      "confirmPassword": "verifier123"
+    }

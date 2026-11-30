@@ -1,0 +1,5 @@
+$kind: http-request
+name: 'Get Verification Queue'
+method: GET
+url: '{{base_url}}/api/verification-queue'
+order: 1000

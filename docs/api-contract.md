@@ -1,6 +1,19 @@
-# API contract hiện tại — GOM NẮNG
+# API contract — GOM NẮNG
 
-Đối chiếu source ngày 25/10/2026. Mô tả API hiện có, không phải các endpoint tương lai và không xác nhận test/deploy đang đạt. Nguồn: [app.ts](../be/src/app.ts), các [feature routes](../be/src/modules), [domain types](../packages/domain/src/types.ts), [HTTP adapter](../fe/src/libs/api/http).
+Phần [API giai đoạn 2](#api-giai-đoạn-2-theo-jira) cập nhật theo Jira GomNang ngày 30/11/2026. Các mục từ `1` đến `US-10` mô tả API hiện tại, dựa trên lần đối chiếu source ngày 25/10/2026. Nguồn kỹ thuật gồm [app.ts](../be/src/app.ts), [feature routes](../be/src/modules), [domain types](../packages/domain/src/types.ts) và [HTTP adapter](../fe/src/libs/api/http).
+
+## Cập nhật contract theo chức năng
+
+Mỗi nhóm chức năng thực hiện theo thứ tự sau.
+
+1. Rà schema/DTO, caller BE–FE và dữ liệu cũ liên quan để xác định tác động.
+2. Thống nhất schema request/response và DTO dùng chung, cập nhật bảng contract của nhóm trước khi triển khai logic BE. Ghi rõ tên trường, kiểu, tính bắt buộc, trạng thái, quyền, lỗi và ví dụ JSON. Các chi tiết ảnh hưởng tích hợp của nhóm phải được chốt ở bước này.
+3. Triển khai BE theo schema/DTO và contract đã thống nhất. Nếu phát sinh thay đổi giao diện API, cập nhật chúng trước khi tiếp tục logic BE phụ thuộc vào thay đổi đó.
+4. Khi hoàn tất nhóm, đối chiếu schema/DTO, implementation và contract, kiểm chứng luồng liên quan, rồi ghi tình trạng sẵn sàng tích hợp cùng giới hạn còn lại để FE theo dõi. Ghi thay đổi đáng kể vào AI_USAGE.md.
+
+Khi làm chức năng có ảnh hưởng đến tích hợp BE–FE, cập nhật mục tương ứng trong file này cùng thay đổi của chức năng. Gắn ticket Jira BE/FE và ghi method/path, quyền, query/body và kiểu dữ liệu, response thành công, mã lỗi, cùng ví dụ cho luồng chính và lỗi FE cần xử lý. Nếu có file hoặc SSE, ghi thêm định dạng gửi, quyền đọc hoặc tên sự kiện và dữ liệu kèm theo.
+
+Khi đang thiết kế, ghi rõ phần còn cần chốt. Khi triển khai, đối chiếu bảng và ví dụ với route/schema/DTO của BE và cách FE gọi. Cập nhật tình trạng của dòng dựa trên phần đã triển khai. Nếu thay đổi field, trạng thái hoặc quyền mà FE đang dùng, ghi cách tương thích hoặc thời điểm chuyển sang contract mới.
 
 Kết quả kiểm chứng phục vụ bản nộp ở [evidence](evidence/README.md); ví dụ minh họa trong contract không tự là output đã chạy. Shared types không thay validation runtime.
 
@@ -79,8 +92,8 @@ Lỗi từ error handler có dạng `{ "error": { "code": "...", "message": "...
 | GET | `/api/users/{id}/profile` | Công khai, chỉ dữ kiện hồ sơ được công khai | 200 `Profile` |
 | GET | `/api/chat/model` | Công khai | 200 `ChatModelInfo` |
 | POST | `/api/chat` | Khách, Qwen/Ollama | 200 `ChatReply` |
-
-API chưa có: admin analytics AI, stream endpoint. Capability AI thứ hai (structured output) ở mục US-8 bên dưới. Google/auth/admin provisioning có ở bảng và phần US-1 bên dưới.
+| GET | `/api/admin/ai-usage` | Admin | 200 thống kê chatbot và đánh giá hồ sơ, xem mục US-9 |
+| GET | `/api/projects/{id}/contributions/events` | Theo quyền đọc bảng đóng góp | 200 `text/event-stream`, xem mục US-10 |
 
 ## 4. Request body và DTO
 
@@ -188,3 +201,159 @@ Sự kiện thay đổi được phát sau commit tạo/chuyển trạng thái �
 FE dùng fetch streaming cho Bearer header; một snapshot request tại một thời điểm, sự kiện trong lúc tải gây thêm lượt tải. Mất mạng tự nối lại với thời gian chờ tối đa 10 giây; watchdog 45 giây phát hiện stream im lặng. Mount/nối lại luôn lấy snapshot nên không cần event ID/replay log. Tab đóng góp đóng thì dọn stream/request/timer. Snapshot chỉ tác động bảng, ghi chú và ngữ cảnh quyền của bảng; các phần khác/nhãn tab giữ nguyên. Thao tác cục bộ giữ luồng reload hiện có.
 
 Giới hạn: một BE instance, bộ phát trong RAM; nhiều instance cần broker chung. Không migration database. Bằng chứng tự động/local và phần nghiệm thu còn chờ xem [US10 verification](evidence/us10-verification.md).
+
+## API giai đoạn 2 theo Jira
+
+### Contract 22/24 đã triển khai, kiểm chứng local
+
+An duyệt kế hoạch ngày 30/11/2026. GET /api/banks trả 200 với { items: [{ code, name }] }, công khai. Danh mục v1 gồm VCB, BIDV, VTB, AGR, TCB, MB, ACB, VPB. Đây là mã nội bộ, danh mục có phạm vi tám ngân hàng.
+
+POST /api/projects và PUT /api/projects/{id} dùng các trường dự án hiện tại, thêm payout gồm bankCode, accountName, accountNumber. Nháp có nhu cầu tiền bắt buộc đủ payout. accountName trim 1–100 ký tự, accountNumber trim 1–50 ký tự, giữ số 0 đầu, cấm ký tự điều khiển. bankCode phải thuộc danh mục. Quyền sở hữu tài khoản được verifier kiểm thủ công. Không có nhu cầu tiền thì lưu payout = null. Nhu cầu tiền luôn ghi VND, targetQty là số nguyên dương ≤ 10.000.000. treasurerId cũ được nhận để tương thích, bỏ qua khi ghi mới và bảo toàn giá trị lịch sử ở dự án cũ.
+
+ProjectDetail có payout cho chủ dự án và verifier được phép xem, các caller khác nhận payout = null. needs[].moneyUnitReviewRequired luôn là boolean. POST trả 201 với Location, PUT trả 200. Body sai kiểu trả 400 BAD_REQUEST. Lỗi nghiệp vụ trả 422 VALIDATION_FAILED, details là map tên trường → thông báo. Dự án cũ thiếu payout hoặc đơn vị chưa chuẩn bị chặn khoản tiền mới với 409 PROJECT_NOT_ACCEPTING.
+
+```json
+{
+  "payout": { "bankCode": "VCB", "accountName": "NGUYEN VAN A", "accountNumber": "00123456789" }
+}
+```
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Dữ liệu dự án chưa hợp lệ.",
+    "details": { "payout.bankCode": "Chọn ngân hàng trong danh mục." }
+  }
+}
+```
+
+POST /api/projects/{id}/submit dùng nháp đã lưu, trả 200 ProjectDetail. Kiểm lại ngày và thông tin nhận tiền, lưu snapshot + ruleAssessment + audit + pending_verification cùng transaction. Lỗi 422 giữ draft. Gửi lặp khi đã chuyển trạng thái trả 409 PROJECT_NOT_DRAFT. API đọc lịch sử snapshot thuộc 36/37.
+
+Ví dụ request đầy đủ để FE làm form tạo/sửa.
+
+```json
+{
+  "name": "Nấu 100 phần cơm cho trẻ em",
+  "goal": "Nấu 100 phần cơm cho trẻ em tại mái ấm vào cuối tuần.",
+  "beneficiaryGroup": "Trẻ em tại mái ấm",
+  "location": "Phường Linh Trung, Thủ Đức",
+  "startDate": "2027-01-01",
+  "endDate": "2027-01-02",
+  "payout": {
+    "bankCode": "VCB",
+    "accountName": "NGUYEN VAN A",
+    "accountNumber": "00123456789"
+  },
+  "needItems": [
+    { "label": "Chi phí", "kind": "money", "unit": "VND", "targetQty": 500000 }
+  ]
+}
+```
+
+Response dùng ProjectDetail tại packages/domain/src/types.ts. Các trường FE cần cho form gồm id, status, name, goal, beneficiaryGroup, location, startDate, endDate, coordinator, payout và needs. Mỗi needs có id, label, unit, kind, targetQty, shift, committedQty, deliveredQty, confirmedQty và moneyUnitReviewRequired. Khi submit thành công status = pending_verification, latestAssessment là kết quả kiểm quy tắc hiện tại. Bản chụp được lưu trong verification_submissions, giữ mã và tên ngân hàng tại thời điểm nộp.
+
+FE 23/25 cần bổ sung chọn ngân hàng, nhập payout, bỏ chọn thủ quỹ riêng và hiển thị lỗi details theo trường. Phần thích nghi shared type/mock và giữ payout khi mở nháp đã có trong đợt BE này.
+
+Migration PostgreSQL dùng npm run db:deploy:projects -w gomnang-api để preview và thêm -- --apply để ghi. Runner chỉ nhận nền 0015 hoặc trạng thái đã áp dụng 0017, khóa deploy và ghi hai migration/journal cùng transaction. Kiểm thử nâng cấp dữ liệu có sẵn và chạy lại journal được thực hiện trên PGlite. Áp dụng trên PostgreSQL thật và nghiệm thu form FE còn chờ môi trường tương ứng.
+
+Các bảng dưới đây mô tả hành vi mục tiêu của giai đoạn 2. Đường dẫn lấy từ Jira hoặc dùng lại API hiện tại cho nghiệp vụ tương ứng. Cột **Cần chốt** ghi những chi tiết kỹ thuật chưa đủ để FE gọi API thật hoặc tạo mock ổn định. Các ví dụ ghi **Đề xuất** là mẫu để BE và FE thống nhất. Mã HTTP trong bảng lấy từ Jira hoặc được chú thích khi kế thừa contract hiện tại.
+
+- Tích hợp dùng xác thực và định dạng lỗi ở mục 1–2. FE xử lý theo `error.code` và dùng `error.details` để gắn lỗi vào trường khi BE trả chi tiết.
+- Số tiền là số nguyên VND. Khi có nhu cầu tiền trong bản nháp, BE tự gán đơn vị VND. Dữ liệu cũ quy đổi “nghìn đồng” ×1.000, “triệu đồng” ×1.000.000. Đơn vị khác được gắn cờ để chủ dự án sửa trước khi nhận khoản mới. [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23)
+- Cờ ẩn tách khỏi trạng thái vòng đời. Danh sách, tìm kiếm và lịch sử hồ sơ công khai loại dự án bị ẩn. Chi tiết, lịch sử tiền và file trả `404` cho người ngoài. SSE đang mở nhận `access-lost` rồi đóng. Chủ dự án vẫn đối soát khoản đã gửi trước khi ẩn. Người góp vẫn có thể rút khoản của mình ở trạng thái cho phép. [SCRUM-15](https://phaman0301.atlassian.net/browse/SCRUM-15) [SCRUM-18](https://phaman0301.atlassian.net/browse/SCRUM-18) [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-41](https://phaman0301.atlassian.net/browse/SCRUM-41) [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49) [SCRUM-69](https://phaman0301.atlassian.net/browse/SCRUM-69)
+
+### Tiêu chí tích hợp bổ sung sau rà Jira
+
+Các dòng dưới đây làm rõ hành vi mục tiêu trên ticket. Các chi tiết API ở cột **Cần chốt** vẫn được thống nhất trước khi triển khai nhóm tương ứng.
+
+| Jira | Hành vi cần kiểm chứng ở BE/FE |
+| --- | --- |
+| [SCRUM-45](https://phaman0301.atlassian.net/browse/SCRUM-45), [SCRUM-46](https://phaman0301.atlassian.net/browse/SCRUM-46), [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | Form gửi lựa chọn hiển thị ẩn danh. Hàng chờ của chủ dự án hiện cảnh báo trùng nếu API trả cờ. Người góp không thấy cảnh báo hay dữ liệu của khoản khác. |
+| [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49), [SCRUM-50](https://phaman0301.atlassian.net/browse/SCRUM-50) | FE cho rút khoản còn Chờ xác nhận hoặc Cần bổ sung, hiển thị Đã rút khi thành công. Khi vượt giới hạn nộp lại, hiển thị lý do và trạng thái Bị từ chối theo API. Nếu thao tác nhận `409` do khoản đã đóng, tải lại trạng thái. |
+| [SCRUM-38](https://phaman0301.atlassian.net/browse/SCRUM-38), [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59), [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60), [SCRUM-80](https://phaman0301.atlassian.net/browse/SCRUM-80) | Khi luồng nhận hồ sơ áp dụng, Agent chỉ dành cho verifier có quyền và đang giữ hồ sơ. BE kiểm quyền lúc gọi tool, FE bật thao tác theo quyền hiện tại. Còn chờ chốt phát hành cùng SCRUM-38/80 hay triển khai theo đợt. |
+| [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61), [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) | FE xác nhận thao tác xóa hội thoại của chính mình. Sau thành công, bỏ dòng khỏi danh sách và đóng chi tiết tương ứng. Khi API báo lỗi, giữ dòng và hiển thị phản hồi. |
+| [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76), [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) | FE yêu cầu lý do 5–200 ký tự và gửi kèm yêu cầu mở. Chỉ hiện nội dung sau khi API chấp nhận. BE ghi từng lượt mở hợp lệ; tên trường và kiểu phản hồi lỗi còn chờ chốt ở nhóm quản trị AI. |
+
+### Dự án, hồ sơ và bảng công việc
+
+SCRUM-22 và SCRUM-24 đã có BE và kiểm chứng local theo [kế hoạch 22–24](superpowers/plans/2026-11-30-scrum-22-24.md) được An duyệt ngày 30/11/2026. Các quy ước đã triển khai nằm ở mục Contract 22/24 phía trên.
+
+Nháp có tiền phải có một tài khoản chung thuộc chủ dự án, verifier kiểm thủ công. Chọn ngân hàng từ danh mục cố định do BE cung cấp. Mỗi hạng mục tiền tối đa 10 triệu VND. Bỏ hết nhu cầu tiền thì xóa payout khi lưu. Dự án cũ thiếu tài khoản hoặc chưa chuẩn đơn vị vẫn đọc lịch sử và bị chặn khoản tiền mới. Ticket 24 lưu snapshot, API đọc lịch sử thuộc 36/37. Khanh triển khai form ở 23/25 theo contract.
+
+GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payout.bankCode từ danh mục và trả lỗi theo field nếu mã không hợp lệ.
+
+| Jira BE / FE | Method và path | Request và quyền | Response, lỗi và hành vi FE cần biết | Cần chốt |
+| --- | --- | --- | --- | --- |
+| [SCRUM-79](https://phaman0301.atlassian.net/browse/SCRUM-79) [SCRUM-14](https://phaman0301.atlassian.net/browse/SCRUM-14) | `PATCH /api/me/profile` | Chủ tài khoản đăng nhập. `displayName` 2–100 ký tự sau trim, `bio` 0–500 ký tự dạng văn bản thuần. | `200` kèm hồ sơ mới. `400` có lỗi từng trường. Tài khoản khóa `403`. `GET /api/users/{id}/profile` trả `bio` mới. | Wrapper response và cách xử lý field ngoài schema. |
+| [SCRUM-15](https://phaman0301.atlassian.net/browse/SCRUM-15) | `GET /api/users/{id}/profile` | Công khai. | Loại dự án ẩn khỏi lịch sử tham gia, giữ quy tắc bảo mật dữ liệu định danh. | — |
+| [SCRUM-16](https://phaman0301.atlassian.net/browse/SCRUM-16) [SCRUM-17](https://phaman0301.atlassian.net/browse/SCRUM-17) | `GET /api/me/dashboard` | Phiên hiện tại. | Thêm danh sách khoản chờ đối soát trên dự án mình điều phối, có ID để mở đúng nơi. Trả danh sách rỗng khi không có việc. | Tên danh sách và DTO từng dòng. |
+| [SCRUM-18](https://phaman0301.atlassian.net/browse/SCRUM-18) [SCRUM-19](https://phaman0301.atlassian.net/browse/SCRUM-19) | `GET /api/projects` | Công khai, dùng query lọc/sắp xếp/phân trang hiện tại. | `items`, `total` và `stats` áp dụng cùng điều kiện công khai và cờ ẩn. | — |
+| [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-21](https://phaman0301.atlassian.net/browse/SCRUM-21) | `GET /api/projects/{id}` | Quyền theo chủ dự án, verifier và cờ ẩn. | Trả chi tiết theo quyền. Dự án không tồn tại hoặc caller không có quyền → `404`. | Trường quyền và banner ẩn cho FE, phạm vi từng trường theo role. |
+| [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23) | `POST /api/projects`, `PUT /api/projects/{id}` | Chủ dự án lấy từ phiên. Bỏ chọn `treasurerId`. Nháp có tiền bắt buộc một tài khoản thuộc chủ dự án, chọn ngân hàng từ danh mục. Mục tiêu từng hạng mục tiền ≤ 10 triệu VND. Bỏ hết nhu cầu tiền thì xóa thông tin nhận tiền khi lưu. | Tạo/sửa trả chi tiết nháp để mở lại form. FE hiển thị cảnh báo dữ liệu cũ bị gắn cờ. Mã hiện tại `201` khi tạo và `200` khi sửa. | Duyệt thiết kế `payout.bankCode`, danh mục và giới hạn chuỗi trong kế hoạch 22–24. |
+| [SCRUM-24](https://phaman0301.atlassian.net/browse/SCRUM-24) [SCRUM-25](https://phaman0301.atlassian.net/browse/SCRUM-25) | `POST /api/projects/{id}/submit` | Chủ dự án gửi bản nháp đã lưu. Kiểm lại dữ liệu và thông tin nhận tiền nếu có nhu cầu tiền. | Thành công chuyển `pending_verification` và lưu bản chụp hồ sơ cùng đánh giá/audit trong transaction. Lỗi nghiệp vụ `422 VALIDATION_FAILED` theo field, giữ nháp. Response giữ ProjectDetail, API đọc lịch sử thực hiện ở 36/37. | Duyệt schema snapshot và phương án lưu trong kế hoạch 22–24. |
+| [SCRUM-26](https://phaman0301.atlassian.net/browse/SCRUM-26) [SCRUM-27](https://phaman0301.atlassian.net/browse/SCRUM-27) | `POST /api/projects/{id}/updates` | Chỉ chủ dự án ở trạng thái cho phép. Body hiện tại `{ body }`. | Trả cập nhật có tác giả, nội dung và thời điểm. Người ngoài bị từ chối. | Mã lỗi quyền theo schema mới. |
+| [SCRUM-28](https://phaman0301.atlassian.net/browse/SCRUM-28) [SCRUM-29](https://phaman0301.atlassian.net/browse/SCRUM-29) | `POST /api/projects/{id}/complete` | Chủ dự án, body hiện tại `{ report }`. | Chặn khi còn khoản tiền chờ xác nhận hoặc cần bổ sung và còn khoản chi cũ thuộc diện chờ xử lý. Thành công đóng nhận đóng góp mới và phát sự kiện sau commit. | Mã lỗi và chi tiết khoản còn mở để FE hiển thị. |
+| [SCRUM-30](https://phaman0301.atlassian.net/browse/SCRUM-30) [SCRUM-31](https://phaman0301.atlassian.net/browse/SCRUM-31) | `POST /api/projects/{id}/cancel` | Chủ dự án gửi lý do. Phương án xử lý dài 10–1000 ký tự và bắt buộc nếu đã có tiền hoặc hiện vật được xác nhận. | Thiếu phương án trong trường hợp bắt buộc → `422`. Dự án đã hủy hiển thị lý do và phương án công khai, giữ khoản đã xác nhận và chặn góp hoặc nộp minh chứng mới. | Tên field gửi/trả và mã lỗi nghiệp vụ. Xem mẫu đề xuất bên dưới. |
+| [SCRUM-32](https://phaman0301.atlassian.net/browse/SCRUM-32) [SCRUM-33](https://phaman0301.atlassian.net/browse/SCRUM-33) | Đề nghị sửa dự án công khai và duyệt/trả yêu cầu. | Chủ dự án chỉ sửa mục tiêu, chỉ tiêu nhu cầu và tài khoản nhận tiền. Verifier độc lập duyệt/trả có lý do. | Trường ngoài phạm vi `400`. Đã có yêu cầu chờ `409`. Chỉ tiêu mới thấp hơn số đã xác nhận `422`. Bản công khai chỉ đổi sau khi duyệt. Khoản đã chuyển vào tài khoản cũ vẫn hợp lệ, banner đổi tài khoản hiện 30 ngày. | Method/path, DTO so sánh trước/sau, trạng thái và ngày đổi tài khoản. |
+| [SCRUM-34](https://phaman0301.atlassian.net/browse/SCRUM-34) [SCRUM-35](https://phaman0301.atlassian.net/browse/SCRUM-35) | `GET /api/projects/{id}`, `POST /api/projects/{id}/review`, `POST /api/projects/{id}/ai-assessment` | Verifier. Kiểm xung đột lợi ích theo người điều phối. | Trả thông tin nhận tiền và lịch sử nộp cho người có quyền. Xung đột → `403 CONFLICT_OF_INTEREST`. Hồ sơ đã xử lý → `409 PROJECT_NOT_PENDING`. | DTO lịch sử đính kèm và phối hợp quyền với 38. |
+| [SCRUM-36](https://phaman0301.atlassian.net/browse/SCRUM-36) [SCRUM-37](https://phaman0301.atlassian.net/browse/SCRUM-37) | `GET /api/projects/{id}/submissions` | Chủ dự án và verifier có quyền. | Số lần nộp, bản chụp, người xử lý, kết quả, lý do và thời điểm. Dự án cũ có fallback lý do trả gần nhất. | Tên trường và wrapper, thứ tự, hình dạng fallback. |
+| [SCRUM-38](https://phaman0301.atlassian.net/browse/SCRUM-38) [SCRUM-80](https://phaman0301.atlassian.net/browse/SCRUM-80) | `GET /api/verification-queue`, `POST /api/projects/{id}/claim`, `POST /api/projects/{id}/release`, `POST /api/admin/projects/{id}/assign` | Verifier nhận/nhả. Admin giao lại cho verifier khác kèm lý do theo ticket FE và ghi nhật ký. | Hàng chờ trả người nhận và thời điểm. Chỉ người nhận duyệt, trả, gọi AI/Agent. Người khác thao tác → `403`. Xung đột lợi ích → `403 CONFLICT_OF_INTEREST`. Đã có người nhận → `409`, FE tải lại hàng chờ. Tự nhả sau 24 giờ. | Body giao lại, mã tranh chấp, trường thời điểm hết hạn và response sau thao tác. |
+
+**Đề xuất tên trường cho 22/23.** Mẫu sau minh họa phần thay đổi trong request tạo/sửa và chi tiết nháp trả về. Các trường khác của request giữ theo schema dự án đã thống nhất.
+
+```json
+{
+  "payout": {
+    "bankCode": "<code từ GET /api/banks>",
+    "accountName": "Nguyen Van A",
+    "accountNumber": "00123456789"
+  }
+}
+```
+
+**Đề xuất tên trường cho 30/31.** Body hủy gửi `reason` cùng `dispositionPlan`. Cần chốt tên hai trường tương ứng trong chi tiết dự án và lỗi cho trường phương án.
+
+```json
+{
+  "reason": "Dự án không thể tiếp tục theo kế hoạch.",
+  "dispositionPlan": "Liên hệ người góp để hoàn lại số tiền đã nhận."
+}
+```
+
+### Đóng góp, đối soát và sổ thu chi
+
+| Jira BE / FE | Method và path | Request và quyền | Response, lỗi và hành vi FE cần biết | Cần chốt |
+| --- | --- | --- | --- | --- |
+| [SCRUM-39](https://phaman0301.atlassian.net/browse/SCRUM-39) [SCRUM-40](https://phaman0301.atlassian.net/browse/SCRUM-40) | `POST /api/projects/{id}/contributions`, `POST /api/contributions/{id}/transition` | Chủ dự án xác nhận `delivered → confirmed`, cấm tự xác nhận. Chủ dự án không tự góp vào dự án của mình. | `403 SELF_PLEDGE` khi tự góp, `403 SELF_CONFIRMATION` khi tự xác nhận, `409 INVALID_TRANSITION` khi sai trạng thái. Xác nhận chỉ tăng số đã nhận một lần. | — |
+| [SCRUM-41](https://phaman0301.atlassian.net/browse/SCRUM-41) [SCRUM-42](https://phaman0301.atlassian.net/browse/SCRUM-42) | `GET /api/projects/{id}/contributions/events` | Quyền xem bảng đóng góp. | Giữ frame SSE của US-10. Dự án bị ẩn thì người ngoài nhận `access-lost`, đóng stream và xóa snapshot. Mở mới → `404`. Chủ dự án và admin vẫn nhận event. Snapshot chỉ có bản ảnh đã che. | — |
+| [SCRUM-43](https://phaman0301.atlassian.net/browse/SCRUM-43) [SCRUM-44](https://phaman0301.atlassian.net/browse/SCRUM-44) | `GET /api/projects/{id}` | Theo quyền chi tiết dự án và điều kiện đang nhận tiền. | Khối ngân hàng, chủ tài khoản, số tài khoản đã được verifier xem, kèm gợi ý nội dung chuyển. Nếu ngừng nhận hoặc bị ẩn thì bỏ khối này trong response được phép đọc và kèm lý do. | Tên khối, trường lý do, cách xử lý khi caller là khách và định dạng nội dung chuyển. |
+| [SCRUM-45](https://phaman0301.atlassian.net/browse/SCRUM-45) [SCRUM-46](https://phaman0301.atlassian.net/browse/SCRUM-46) | `POST /api/projects/{id}/money-contributions` | Người góp đăng nhập, khác chủ dự án. Hạng mục tiền đang mở, số tiền nguyên dương VND, ảnh JPEG/PNG/WebP ≤ 3 MiB, cờ ẩn danh. Mã giao dịch và thời điểm chuyển tùy chọn. | Tạo khoản chờ xác nhận và lần nộp đầu. Trùng ảnh/mã giao dịch chỉ cảnh báo chủ dự án. Không tăng tổng thu khi nộp. Lỗi `400 EMPTY_FILE`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `409 PROJECT_NOT_ACCEPTING`, `403 SELF_PLEDGE`. | Upload riêng hay cùng request, content type, tên field, mã thành công và DTO. |
+| [SCRUM-47](https://phaman0301.atlassian.net/browse/SCRUM-47) [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | `GET /api/projects/{id}/money-contributions?status=`, `PATCH /api/money-contributions/{id}` | Chủ dự án xem hàng chờ từ cũ nhất, có ảnh gốc theo quyền. `action: "confirm"` để xác nhận. | GET ngoài phạm vi → `404`. Xác nhận tăng tổng thu một lần, cập nhật tiến độ và phát SSE sau commit. Xác nhận lặp → `409`. Tự xác nhận → `403 SELF_CONFIRMATION`. | Enum lọc, cấu trúc hàng chờ, cách liên kết ảnh đã che với xác nhận, response và mã `409`. |
+| [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49) [SCRUM-50](https://phaman0301.atlassian.net/browse/SCRUM-50) | `PATCH /api/money-contributions/{id}`, `POST /api/money-contributions/{id}/proofs` | Chủ dự án dùng `request_info` hoặc `reject` kèm lý do. Người góp nộp lại ảnh ở trạng thái Cần bổ sung hoặc dùng `withdraw` khi còn Chờ xác nhận/Cần bổ sung. | Thiếu lý do → `422 REASON_REQUIRED`. Tối đa 3 lần nộp lại, lần thứ 4 chuyển Bị từ chối. Khoản đã đóng không nộp lại/rút được → `409`. Rút khoản vẫn được khi chủ dự án bị khóa hoặc dự án bị ẩn. | DTO theo action, upload ảnh nộp lại, response và mã lỗi khi vượt số lần nộp lại. |
+| [SCRUM-51](https://phaman0301.atlassian.net/browse/SCRUM-51) [SCRUM-52](https://phaman0301.atlassian.net/browse/SCRUM-52) | `GET /api/projects/{id}/money-history`, `GET /api/files/{id}` | Lịch sử cho người xem dự án công khai. Ảnh gốc chỉ người góp và chủ dự án đọc. | Chỉ hiển thị khoản đã xác nhận, tên công khai hoặc “Nhà hảo tâm ẩn danh”, số tiền, hạng mục, thời điểm và ảnh đã che. Chưa có ảnh đã che → `publicImage: null`. Ảnh công khai là tệp riêng và chỉ xuất hiện sau khi chủ dự án xác nhận đã che. Ngoài quyền → `404`. | Cấu trúc `publicImage` và thao tác upload/liên kết bản đã che. |
+| [SCRUM-53](https://phaman0301.atlassian.net/browse/SCRUM-53) [SCRUM-54](https://phaman0301.atlassian.net/browse/SCRUM-54) | `POST /api/projects/{id}/expenses`, `POST /api/projects/{id}/receipts` | Chủ dự án ghi chi. Khoản chi theo hạng mục, số tiền 1–1.000.000.000 VND, mục đích 10–500 ký tự, chứng từ đúng dự án (JPEG/PNG/WebP/PDF ≤ 3 MiB). | Chi có hiệu lực ngay, tổng thu chỉ tính khoản đã xác nhận, số dư = thu − chi theo hạng mục. `409 EXCEEDS_BALANCE`, `422 INVALID_RECEIPT_FILE`. Xử lý khoản chi chờ cũ theo quy trình cũ trước khi bật luồng mới. | DTO trạng thái và sổ thu chi, điều kiện giữ hoặc ngừng gọi endpoint review chi cũ. |
+| [SCRUM-55](https://phaman0301.atlassian.net/browse/SCRUM-55) | `GET /api/files/{id}` | File chưa gắn chỉ người tải xem. Chứng từ khoản chi cũ chờ hoặc bị từ chối chỉ chủ dự án xem. | Chứng từ khoản chi có hiệu lực của dự án công khai đọc được ngay. Không có quyền hoặc dự án bị ẩn → `404` theo ticket. | — |
+
+Các action PATCH tiền Jira đã nêu có thể dùng để thống nhất enum giữa BE và FE. Mẫu là thao tác yêu cầu bổ sung. Các trường ảnh khi xác nhận vẫn cần chốt theo 47/51.
+
+```json
+{
+  "action": "request_info",
+  "reason": "Ảnh chưa hiển thị thời điểm chuyển khoản."
+}
+```
+
+### Quản trị, Agent và theo dõi AI
+
+| Jira BE / FE | Method và path | Request và quyền | Response, lỗi và hành vi FE cần biết | Cần chốt |
+| --- | --- | --- | --- | --- |
+| [SCRUM-65](https://phaman0301.atlassian.net/browse/SCRUM-65) [SCRUM-66](https://phaman0301.atlassian.net/browse/SCRUM-66) | `GET /api/admin/users`, `GET /api/admin/users/{id}` | Admin. Tìm theo tên/email, lọc role/trạng thái, phân trang. | Danh sách và chi tiết an toàn, số dự án/đóng góp và lịch sử khóa. User/verifier → `403`. | Query và DTO phân trang, số dự án đang chạy và số khoản tiền đang chờ trước khi khóa. |
+| [SCRUM-67](https://phaman0301.atlassian.net/browse/SCRUM-67) [SCRUM-68](https://phaman0301.atlassian.net/browse/SCRUM-68) | `POST /api/admin/users/{id}/lock`, `POST /api/admin/users/{id}/unlock` | Admin gửi lý do. Cấm tự khóa hoặc khóa admin khác qua API. | Khóa thu hồi phiên ngay, ghi nhật ký. API nghiệp vụ/tool từ chối `403 ACCOUNT_LOCKED`, đăng nhập mới cũng bị từ chối. Mở khóa cần đăng nhập lại. Khoản tiền chờ giữ nguyên, người góp vẫn rút được nếu hợp lệ. | Schema lý do, mã các trường hợp cấm khóa, response sau thao tác. |
+| [SCRUM-69](https://phaman0301.atlassian.net/browse/SCRUM-69) [SCRUM-70](https://phaman0301.atlassian.net/browse/SCRUM-70) | `POST /api/admin/projects/{id}/hide`, `POST /api/admin/projects/{id}/restore`. API tìm dự án quản trị chưa có path trong ticket. | Admin tìm theo tên/mã ở mọi trạng thái. Ẩn và khôi phục dùng lý do theo tiêu chí FE. | Cờ ẩn độc lập vòng đời. Chủ dự án xem banner và lý do, người ngoài mất quyền đọc nguồn công khai. Giữ khả năng đối soát khoản cũ. | Method/path tìm dự án, query/body, DTO chi tiết và mã lỗi. |
+| [SCRUM-71](https://phaman0301.atlassian.net/browse/SCRUM-71) [SCRUM-72](https://phaman0301.atlassian.net/browse/SCRUM-72) | `GET /api/admin/actions` | Admin lọc loại thao tác, đối tượng, khoảng thời gian, phân trang. | Trả người thực hiện, hành động, đối tượng, lý do, trạng thái trước/sau và thời điểm. | Tên query, enum hành động và DTO phân trang. |
+| [SCRUM-73](https://phaman0301.atlassian.net/browse/SCRUM-73) [SCRUM-81](https://phaman0301.atlassian.net/browse/SCRUM-81) | `POST /api/projects/{id}/reports`, `GET /api/admin/reports`, `PATCH /api/admin/reports/{id}`. | Người đăng nhập báo cáo dự án công khai, khác chủ dự án. Loại `lua_dao`, `thong_tin_sai`, `khong_phu_hop`, hoặc `khac`. Mô tả 10–1000 ký tự. Admin lọc và xử lý. | Báo cáo mới Chờ xử lý, admin kết luận Bỏ qua hoặc Đã xử lý kèm ghi chú. Đã có báo cáo mở → `409`, quá 5/ngày → `429`, tự báo cáo → `403`. Người báo cáo xem trạng thái của mình. | Tên trường request, enum trạng thái response, đường dẫn “Báo cáo của tôi” và mã lỗi. |
+| [SCRUM-56](https://phaman0301.atlassian.net/browse/SCRUM-56) [SCRUM-57](https://phaman0301.atlassian.net/browse/SCRUM-57) [SCRUM-58](https://phaman0301.atlassian.net/browse/SCRUM-58) [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59) [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60) [SCRUM-63](https://phaman0301.atlassian.net/browse/SCRUM-63) [SCRUM-64](https://phaman0301.atlassian.net/browse/SCRUM-64) | Tích hợp với chat hiện tại, đường dẫn/mode Agent cần chốt. | User/verifier gọi tool đọc theo quyền, tối đa 3 bước. Khách dùng RAG. Verifier còn bị ràng buộc bởi quyền nhận hồ sơ ở 38. | Trả kết quả, nguồn và bước tra cứu cho FE. Tool user tìm dự án, đọc tiến độ và khoản góp chính mình. Tool verifier tóm tắt hồ sơ và soạn nháp, quyết định duyệt vẫn do verifier. Lỗi/timeout trả phần chưa tra được và hướng thao tác thủ công. | Request chat theo ngữ cảnh, response các bước, kênh cập nhật tiến độ, hành vi nút dừng và mã lỗi. |
+| [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61) [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) [SCRUM-78](https://phaman0301.atlassian.net/browse/SCRUM-78) | Danh sách, chi tiết, xóa hội thoại của tôi. | User/verifier đăng nhập, chỉ hội thoại của mình. | Danh sách mới nhất trước, hội thoại ngoài quyền → `404`. Lưu tin nhắn người đăng nhập, phần chat khách chỉ lưu số liệu. Khi tự xóa hoặc đến hạn 90 ngày từ tin nhắn cuối, xóa nội dung và giữ số liệu không chứa nội dung. | Method/path, DTO hội thoại, phân trang và response sau xóa. |
+| [SCRUM-74](https://phaman0301.atlassian.net/browse/SCRUM-74) [SCRUM-75](https://phaman0301.atlassian.net/browse/SCRUM-75) | `GET /api/admin/ai-usage` và API danh sách/chi tiết lượt chạy. | Admin. Lọc thời gian, role, tool và kết quả. Danh sách lượt chạy thêm model và phân trang. | Giữ thống kê chat/đánh giá hồ sơ, thêm Agent và tỷ lệ tool thành công. Token thiếu → `null`. Chi tiết theo mã truy vết có các bước và thời gian. | Path danh sách/chi tiết, tên query, schema khối Agent và cấu trúc trace. |
+| [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76) [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) | API danh sách/mở hội thoại quản trị và nhật ký tool. | Admin. Mở chi tiết gửi lý do 5–200 ký tự và ghi lượt mở. User/verifier → `403`. | Danh sách chỉ trả metadata. Lượt tool có mã lượt, tên, role, thời điểm, độ trễ, `ok/denied/error`, mã lỗi và mã hội thoại. Hội thoại đã xóa chỉ còn số liệu. | Method/path, body lý do mở, DTO lịch sử và bộ lọc. |

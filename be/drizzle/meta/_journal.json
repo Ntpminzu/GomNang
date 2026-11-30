@@ -113,6 +113,20 @@
       "when": 1793020254330,
       "tag": "0015_khanh_us2_us5_us8",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796012150283,
+      "tag": "0016_handy_sphinx",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796012183009,
+      "tag": "0017_normalize_money_units",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'Request AI Assessment'
+method: POST
+url: '{{base_url}}/api/projects/{{project_id}}/ai-assessment'
+order: 4000
+pathVariables:
+  - key: project_id
+    value: '{{project_id}}'
+body:
+  type: json
+  content: |-
+    {
+      "model": "ollama"
+    }

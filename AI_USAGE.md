@@ -477,6 +477,56 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Modifications:** Dữ liệu Docker ban đầu thiếu dự án Đồng Văn (M07, M08) và chỉ có 6 đoạn index, nên nạp thêm dữ liệu mẫu vào database Docker thay vì đo trên Supabase thật để không ghi log vào dữ liệu thật. Lệnh `docker cp` bị Git Bash đổi đường dẫn `/app/...` và thất bại lần đầu; chạy lại với `MSYS_NO_PATHCONV=1`. Báo cáo Word gốc dài 23 trang, quá giới hạn 20 trang của đề, nên bỏ ngắt trang bắt buộc giữa các chương.
 - **Human review:** Nhóm đọc lại báo cáo Word trước khi nộp; An xác nhận số liệu RAG thuộc module của mình.
 
+### 45. Cập nhật API contract giai đoạn 2 từ Jira — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Cập nhật tài liệu API dùng chung để BE và FE triển khai theo Jira.
+- **Prompt key:** Cập nhật API contract theo Jira và duy trì bảng khi làm chức năng ảnh hưởng đến tích hợp BE–FE.
+- **AI Output:** Đối chiếu Jira với tài liệu và kiểu dữ liệu hiện tại, bổ sung 32 dòng contract liên kết 68 ticket BE/FE. Ghi endpoint, quyền, dữ liệu và lỗi, kèm ba mẫu JSON. [API contract giai đoạn 2](docs/api-contract.md#api-giai-đoạn-2-theo-jira)
+- **Verification:** Đã kiểm tra đủ 68 liên kết ticket, 32 dòng bảng, cú pháp ba mẫu JSON và `git diff --check`. Lần này chỉ kiểm chứng tài liệu.
+- **Modifications:** Đánh dấu các tên trường do Codex đề xuất và ghi rõ định dạng tải ảnh cùng các chi tiết cần BE/FE thống nhất.
+- **Human review:** An yêu cầu cập nhật contract cùng chức năng. BE và FE còn cần thống nhất những mục được đánh dấu trong cột **Cần chốt**.
+
+### 46. Rà ticket và lập kế hoạch dữ liệu dự án, hồ sơ xác minh — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Đọc SCRUM-22/24, chuyển sang In Progress và lập kế hoạch để An duyệt.
+- **Prompt key:** Chốt dữ liệu dự án và hồ sơ gửi xác minh, thống nhất schema/DTO và API contract trước khi triển khai BE.
+- **AI Output:** Đối chiếu Jira, Word v0.3, Graphify và source. Đề xuất payout, bản chụp từng lần nộp và trình tự triển khai/kiểm thử. Phát hiện quy đổi VND cần đồng bộ cả mục tiêu, đóng góp và khoản chi, cùng giới hạn integer của DB. [Kế hoạch](docs/superpowers/plans/2026-11-30-scrum-22-24.md)
+- **Verification:** Jira xác nhận cả hai ticket đã ở In Progress. Đã rà source và cấu trúc kế hoạch, kiểm diff tài liệu. Kiểm thử chức năng sẽ thực hiện khi triển khai.
+- **Modifications:** Qua hai vòng hỏi đáp, cập nhật kế hoạch và contract với yêu cầu tài khoản thuộc chủ dự án, danh mục ngân hàng cố định, mục tiêu tiền tối đa 10 triệu VND và xóa thông tin nhận tiền khi bỏ hết nhu cầu tiền. Các tên field, giới hạn chuỗi và phương án migration được ghi rõ là lựa chọn kỹ thuật chờ duyệt.
+- **Human review:** An đã xác nhận yêu cầu qua 11 lựa chọn. Kế hoạch kỹ thuật chờ An duyệt trước bước triển khai.
+
+### 47. Triển khai nháp có tài khoản nhận tiền và bản chụp xác minh — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Thực hiện SCRUM-22/24 theo kế hoạch An đã duyệt sau hai vòng hỏi đáp.
+- **Prompt key:** Chốt schema/DTO và API contract trước khi làm BE, lưu nháp có thông tin nhận tiền và lưu bản chụp mỗi lần gửi xác minh.
+- **AI Output:** Danh mục tám ngân hàng, GET /api/banks, payout có mã ngân hàng/tên chủ/số tài khoản, chuẩn VND và giới hạn 10 triệu mỗi hạng mục. Gửi hồ sơ ghi snapshot và kết quả kiểm cùng transaction trạng thái/audit. Migration 0016/0017 quy đổi mục tiêu/đóng góp/chi, giữ số dư, chặn khoản tiền mới khi dữ liệu cũ chưa sẵn sàng. Thêm lệnh db:deploy:projects với preview/apply. Đồng bộ DTO, mock và dữ liệu mở lại form. [Contract](docs/api-contract.md#contract-2224-đã-triển-khai-kiểm-chứng-local)
+- **Verification:** npm test đạt 219/219 (domain 57, BE 132, FE 30), typecheck và build đạt. Kiểm HTTP thật với PGlite cô lập, gồm gửi đồng thời, gửi lại, snapshot bất biến, lỗi audit rollback, quyền đọc, nâng cấp DB 0015 có dữ liệu và chạy lại journal. Build cần chạy lại với truy cập mạng để tải Google Fonts.
+- **Modifications:** Review độc lập phát hiện runner deploy cũ chưa hỗ trợ migration mới và giới hạn 30 ký tự của đơn vị cần được giữ. Đã bổ sung runner riêng, giữ giới hạn và kiểm hồi quy. Danh mục v1 chọn tám ngân hàng dùng mã nội bộ ổn định.
+- **Human review:** An đã duyệt nghiệp vụ và kế hoạch. Áp dụng migration trên PostgreSQL thật, kiểm verifier đối chiếu tài khoản và nghiệm thu form FE 23/25 còn chờ môi trường/người phụ trách.
+
+### 48. Áp dụng migration dự án lên Supabase — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Xử lý lỗi DATABASE_MIGRATIONS_PENDING khi chạy BE cho SCRUM-22/24.
+- **Prompt key:** Người dùng đồng ý áp dụng hai migration 0016/0017 lên database Supabase đang cấu hình.
+- **AI Output:** Tạo backup custom-format cho schema public và drizzle, kiểm tra danh mục archive bằng pg_restore, sau đó chạy runner migration trong transaction.
+- **Verification:** Runner xác nhận commit 0016/0017 và số dòng các bảng được kiểm giữ nguyên. Preview sau áp dụng cho pending rỗng. Backend khởi động thành công, GET /health trả db ok và GET /api/banks trả 8 ngân hàng.
+- **Modifications:** Backup tại be/.data/project-migration-2026-11-30T05-29-02-990Z, archive 264985 byte, chưa diễn tập restore. Chưa kiểm riêng từng khoản tiền đã quy đổi trên database thật.
+- **Human review:** An đã đồng ý áp dụng migration. Tiếp tục test các luồng SCRUM-22/24 bằng Postman.
+
+### 49. Rà soát và chuẩn hóa backlog Jira — 30/11/2026
+
+- **AI Tool:** Codex và Atlassian Jira.
+- **Task:** Rà chất lượng user story và bổ sung phần nghiệp vụ, tiêu chí hoàn thành, liên kết tích hợp.
+- **Prompt key:** Kiểm tra các user story trên Jira, xác định chỗ thiếu DoD hoặc mô tả nghiệp vụ riêng, rồi áp dụng các sửa đổi đã đề xuất.
+- **AI Output:** Cập nhật 68 Feature từ SCRUM-14 đến SCRUM-81. Đồng bộ các tiêu chí BE/FE đã phát hiện lệch, viết [DoD chung](docs/definition-of-done.md) và ghi hành vi cần kiểm chứng vào [API contract](docs/api-contract.md#tiêu-chí-tích-hợp-bổ-sung-sau-rà-jira).
+- **Verification:** Đọc lại 68/68 Feature từ Jira. Mô tả khớp nội dung gửi và thông tin tiêu đề, trạng thái, loại issue, epic cha khớp trước cập nhật. Đợt này kiểm chứng nội dung Jira và tài liệu.
+- **Modifications:** Ghi thao tác tự xóa hội thoại vào SCRUM-62 để khớp phạm vi API SCRUM-61. Ghi điều kiện quyền Agent khi luồng nhận hồ sơ có hiệu lực và giữ thứ tự phát hành ở mục cần chốt.
+- **Human review:** Người dùng đã xác nhận áp dụng đề xuất rà soát. Thứ tự phát hành Agent và luồng nhận hồ sơ cần BE/FE thống nhất trước khi tích hợp.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

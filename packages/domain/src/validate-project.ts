@@ -1,10 +1,11 @@
-import { SHIFT_KINDS, type ProjectInput } from './types.ts'
+import { SHIFT_KINDS, type ProjectInput, type PayoutInput } from './types.ts'
+import { findBank } from './banks.ts'
 
 /**
  * Quy tắc hợp lệ của một dự án (US-1) — dùng chung cho trình duyệt và máy chủ.
  *
  * Hàm thuần: không đụng DOM, database hay đồng hồ hệ thống. Mọi thứ phụ thuộc bên ngoài
- * (ngày hôm nay, ai đang thao tác, người phụ trách tài chính đã xác minh chưa) đều được
+ * (ngày hôm nay, ai đang thao tác) đều được
  * truyền vào qua `ctx`, nên test cho kết quả giống nhau ở mọi thời điểm chạy.
  *
  * Ở trình duyệt hàm này chỉ để báo lỗi sớm. Máy chủ gọi lại đúng hàm này trước khi ghi
@@ -12,6 +13,17 @@ import { SHIFT_KINDS, type ProjectInput } from './types.ts'
  */
 
 export type FieldErrors = Record<string, string>
+
+export function validatePayout(payout: PayoutInput | null | undefined): FieldErrors {
+  const errors: FieldErrors = {}
+  if (!payout || !findBank(payout.bankCode))
+    errors['payout.bankCode'] = 'Chọn ngân hàng trong danh mục.'
+  if (!payout?.accountName.trim() || payout.accountName.trim().length > 100 || /[\x00-\x1f\x7f]/.test(payout.accountName))
+    errors['payout.accountName'] = 'Tên chủ tài khoản cần 1–100 ký tự và không chứa ký tự điều khiển.'
+  if (!payout?.accountNumber.trim() || payout.accountNumber.trim().length > 50 || /[\x00-\x1f\x7f]/.test(payout.accountNumber))
+    errors['payout.accountNumber'] = 'Số tài khoản cần 1–50 ký tự và không chứa ký tự điều khiển.'
+  return errors
+}
 
 export type ValidationContext = {
   /** Ngày hôm nay dạng YYYY-MM-DD. */
@@ -63,9 +75,11 @@ export function validateProject(input: ProjectInput, ctx: ValidationContext): Fi
 
   input.needItems.forEach((item, i) => {
     if (!item.label.trim()) errors[`needItems.${i}.label`] = 'Nhập tên hạng mục.'
-    if (!item.unit.trim()) errors[`needItems.${i}.unit`] = 'Nhập đơn vị: phần, hộp, người...'
+    if (item.kind !== 'money' && !item.unit.trim()) errors[`needItems.${i}.unit`] = 'Nhập đơn vị: phần, hộp, người...'
     if (!Number.isInteger(item.targetQty) || item.targetQty <= 0)
       errors[`needItems.${i}.targetQty`] = 'Số lượng phải là số nguyên lớn hơn 0.'
+    else if (item.targetQty > 10_000_000)
+      errors[`needItems.${i}.targetQty`] = 'Mục tiêu không vượt quá 10.000.000.'
 
     const shift = item.shift
     if (!shift) return
@@ -82,18 +96,9 @@ export function validateProject(input: ProjectInput, ctx: ValidationContext): Fi
       errors[`needItems.${i}.shiftPlace`] = 'Ghi điểm tập kết cụ thể để tình nguyện viên tìm tới.'
   })
 
-  // BR-002 và BR-003 — đặc tả bài toán §9.1.
-  const treasurerId = input.treasurerId || null
   const hasMoneyItem = input.needItems.some((item) => item.kind === 'money')
-
-  if (hasMoneyItem && !treasurerId) {
-    errors.treasurerId =
-      'BR-002: dự án có hạng mục bằng tiền bắt buộc phải có người phụ trách tài chính đã được xác minh.'
-  } else if (treasurerId && treasurerId === ctx.coordinatorId) {
-    errors.treasurerId =
-      'BR-003: người phụ trách tài chính không được là người điều phối. Người giữ tiền không được tự xác nhận toàn bộ quy trình thu chi.'
-  } else if (treasurerId && ctx.treasurerIdentityVerified === false) {
-    errors.treasurerId = 'BR-002: người phụ trách tài chính phải là thành viên đã được xác minh danh tính.'
+  if (hasMoneyItem) {
+    Object.assign(errors, validatePayout(input.payout))
   }
 
   return errors

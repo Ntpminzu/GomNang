@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'Review Expense'
+method: POST
+url: '{{base_url}}/api/expenses/{{expense_id}}/review'
+order: 5000
+pathVariables:
+  - key: expense_id
+    value: '{{expense_id}}'
+body:
+  type: json
+  content: |-
+    {
+      "decision": "approve",
+      "reason": ""
+    }

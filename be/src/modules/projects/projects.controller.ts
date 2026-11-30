@@ -5,6 +5,11 @@ import type { ProjectListQuery } from '@gomnang/domain/catalog.ts'
 import type { CancelInput, CompleteInput, ProjectInput } from '@gomnang/domain/types.ts'
 import * as service from './projects.service.ts'
 import type { ProjectsDeps } from './projects.types.ts'
+import { BANKS } from '@gomnang/domain/banks.ts'
+
+export const listBanks: RequestHandler = (_req, res) => {
+  res.json({ items: BANKS })
+}
 
 export const listProjects = (deps: ProjectsDeps): RequestHandler => async (_req, res) => {
   const result = await service.listProjects(deps, inputOf<ProjectListQuery>(res))

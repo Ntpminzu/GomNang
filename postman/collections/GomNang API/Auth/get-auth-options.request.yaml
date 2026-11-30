@@ -1,0 +1,7 @@
+$kind: http-request
+name: 'Get Auth Options'
+method: GET
+url: '{{base_url}}/api/auth/options'
+order: 1000
+auth:
+  type: noauth

@@ -158,7 +158,7 @@ export function requireUser(store: Store): UserRow {
 export const usersMap = (store: Store) => new Map(store.users.map((u) => [u.id, u]))
 
 export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
-  return toDetail({
+  const detail = toDetail({
     project,
     needs: store.needs,
     contributions: store.contributions,
@@ -170,6 +170,9 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
     receipts: [],
     users: usersMap(store),
   })
+  const user = currentUser(store)
+  if (user?.id !== project.coordinatorId && user?.role !== 'verifier') detail.payout = null
+  return detail
 }
 
 /** Không có quyền xem thì báo không tồn tại — giống backend, không để lộ là dự án có thật. */
@@ -192,7 +195,12 @@ export function normalizeInput(input: ProjectInput): ProjectInput {
     beneficiaryGroup: input.beneficiaryGroup.trim(),
     location: input.location.trim(),
     treasurerId: input.treasurerId || null,
-    needItems: input.needItems.map((n) => ({ ...n, label: n.label.trim(), unit: n.unit.trim() })),
+    payout: input.needItems.some((n) => n.kind === 'money') && input.payout ? {
+      bankCode: input.payout.bankCode.trim(),
+      accountName: input.payout.accountName.trim(),
+      accountNumber: input.payout.accountNumber.trim(),
+    } : null,
+    needItems: input.needItems.map((n) => ({ ...n, label: n.label.trim(), unit: n.kind === 'money' ? 'VND' : n.unit.trim() })),
   }
 }
 
@@ -203,7 +211,8 @@ export const content = (source: Omit<ProjectInput, 'needItems'>) => ({
   location: source.location,
   startDate: source.startDate,
   endDate: source.endDate,
-  treasurerId: source.treasurerId,
+  treasurerId: source.treasurerId ?? null,
+  payout: source.payout ?? null,
 })
 
 export function checkProjectRules(store: Store, input: ProjectInput, coordinatorId: string) {

@@ -1,0 +1,10 @@
+$kind: http-request
+name: 'Get User Profile'
+method: GET
+url: '{{base_url}}/api/users/{{user_id}}/profile'
+order: 2000
+auth:
+  type: noauth
+pathVariables:
+  - key: user_id
+    value: '{{user_id}}'
