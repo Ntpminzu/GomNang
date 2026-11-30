@@ -11,6 +11,8 @@ import { Badge } from '@/presentation/components/ui/badge.tsx'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { initials } from '@/presentation/modules/auth/components/AccountMenu.tsx'
 import { ProjectCard } from '@/presentation/modules/projects/components/ProjectCard.tsx'
+import { useSession } from '@/presentation/providers/SessionProvider.tsx'
+import { ProfileEditDialog } from '../components/ProfileEditDialog.tsx'
 
 /** Huy hiệu tin cậy (kiểu GlobalGiving): chỉ dựa trên việc đã được người khác xác nhận, không tự khai. */
 function badgesOf(p: Profile) {
@@ -32,13 +34,14 @@ export default function ProfilePage() {
 
 function ProfileView({ profile: p, mode }: { profile: Profile; mode: DemoMode }) {
   const badges = badgesOf(p)
+  const { user } = useSession()
   return (
     <div className="space-y-10">
       <header className="flex flex-wrap items-center gap-5">
         <span aria-hidden="true" className="grid size-20 place-items-center rounded-2xl bg-primary/12 text-2xl font-semibold text-primary">
           {initials(p.name)}
         </span>
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 flex-1 space-y-2">
           <p className="text-sm font-medium text-primary">Hồ sơ công khai</p>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{p.name}</h1>
           {badges.length > 0 && (
@@ -53,7 +56,10 @@ function ProfileView({ profile: p, mode }: { profile: Profile; mode: DemoMode })
               ))}
             </ul>
           )}
+          {/* Văn bản thuần: React tự thoát ký tự, chỉ giữ xuống dòng. */}
+          {p.bio && <p className="max-w-prose text-pretty whitespace-pre-line text-muted-foreground">{p.bio}</p>}
         </div>
+        {user?.id === p.id && <ProfileEditDialog profile={p} mode={mode} />}
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

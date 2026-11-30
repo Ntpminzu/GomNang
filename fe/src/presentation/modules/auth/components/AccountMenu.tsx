@@ -19,7 +19,8 @@ import { useSession } from '../../../providers/SessionProvider.tsx'
 
 /** Chữ cái đầu của họ và tên cuối — "Võ Tuấn Khanh" → "VK". */
 export const initials = (name: string) => {
-  const parts = name.trim().split(/\s+/)
+  // Tên do người dùng tự đặt (TK-05) có thể kèm ký hiệu như “(GN)”: chỉ lấy các từ bắt đầu bằng chữ cái.
+  const parts = name.trim().split(/\s+/).filter((w) => /^\p{L}/u.test(w))
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
 }
 
@@ -65,6 +66,7 @@ export function AccountMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild><Link href={`/u/${user.id}`}>Hồ sơ của tôi</Link></DropdownMenuItem>
         {user.role === 'verifier' && <DropdownMenuItem asChild><Link href="/change-password">Đổi mật khẩu</Link></DropdownMenuItem>}
         <DropdownMenuItem variant="destructive" disabled={busy} onSelect={(event) => {
           event.preventDefault()

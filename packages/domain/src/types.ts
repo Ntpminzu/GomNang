@@ -3,6 +3,7 @@
  * Đổi một kiểu ở đây thì cả hai phía cùng báo lỗi biên dịch — đó chính là mục đích.
  * Mô tả đầy đủ từng endpoint: docs/api-contract.md
  */
+import type { ProjectModeration } from './moderation.ts'
 
 export const PROJECT_STATUSES = ['draft', 'pending_verification', 'published', 'in_progress', 'completed', 'cancelled'] as const
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
@@ -45,6 +46,8 @@ export type UserRow = {
   phone?: string | null
   identityVerified: boolean
   role: Role
+  /** Giới thiệu trên hồ sơ công khai (TK-05). Optional để đọc được dữ liệu cũ. */
+  bio?: string | null
 }
 
 export type ProjectRow = {
@@ -60,6 +63,8 @@ export type ProjectRow = {
   treasurerId: string | null
   /** Optional để đọc được dữ liệu mock cũ. */
   payout?: PayoutInput | null
+  /** Admin đang ẩn dự án (QT-08); độc lập với status. */
+  hidden?: ProjectModeration | null
   rejectionReason: string | null
   /** Báo cáo tổng kết, có khi dự án hoàn thành. */
   report: string | null
@@ -262,6 +267,8 @@ export type Assessment = Omit<AssessmentRow, 'projectId'>
 
 export type ProjectDetail = ProjectSummary & {
   payout: PayoutInput | null
+  /** Chỉ chủ dự án và admin mở được dự án đang ẩn, nên chỉ họ thấy giá trị khác null. */
+  hidden: ProjectModeration | null
   goal: string
   coordinator: UserRef
   treasurer: UserRef | null

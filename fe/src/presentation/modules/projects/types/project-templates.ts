@@ -11,7 +11,7 @@ export const BENEFICIARY_GROUPS = [
 
 /** Đơn vị hay dùng theo loại nhu cầu — gợi ý trong ô đơn vị, vẫn gõ được đơn vị khác. */
 export const UNIT_SUGGESTIONS: Record<NeedKind, string[]> = {
-  money: ['nghìn đồng'],
+  money: ['VND'],
   goods: ['phần', 'hộp', 'bộ', 'quyển', 'thùng', 'kg', 'chai', 'đôi', 'cái'],
   labor: ['người', 'ca', 'giờ công'],
   skill: ['buổi', 'người', 'giờ'],
@@ -62,7 +62,7 @@ export const PROJECT_TEMPLATES: { id: string; title: string; beneficiaryGroup: s
     needs: [
       { label: 'Thùng nhu yếu phẩm', unit: 'thùng', kind: 'goods', targetQty: 50 },
       { label: 'Nước sạch', unit: 'thùng', kind: 'goods', targetQty: 50 },
-      { label: 'Tiền hỗ trợ trực tiếp', unit: 'nghìn đồng', kind: 'money', targetQty: 10000 },
+      { label: 'Tiền hỗ trợ trực tiếp', unit: 'VND', kind: 'money', targetQty: 10_000_000 },
       { label: 'Xe vận chuyển', unit: 'chuyến', kind: 'venue', targetQty: 3 },
     ],
   },

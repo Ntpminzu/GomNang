@@ -78,3 +78,7 @@ export function expireSession(revision: number) {
     publish({ ...snapshot, notice: 'Phiên đã hết hạn hoặc đã bị thu hồi. Vui lòng đăng nhập lại.' })
   }
 }
+/** Đổi tên trên thanh đầu trang sau khi người dùng sửa hồ sơ (TK-05); giữ nguyên token. */
+export function renameSessionUser(name: string) {
+  if (snapshot.user) saveSession({ ...snapshot.user, name }, snapshot.token)
+}

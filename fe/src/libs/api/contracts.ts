@@ -1,12 +1,12 @@
 import type { ProjectListQuery, ProjectPage } from '@gomnang/domain/catalog.ts'
 import type { Dashboard, Profile } from '@gomnang/domain/dashboard.ts'
-import type { CancelInput, CommitInput, CompleteInput, Contribution, Expense, ExpenseInput, ExpenseReviewInput, FileMeta, Member, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
+import type { CancelInput, CommitInput, CompleteInput, Contribution, Expense, ExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
+import type { ProfileInput } from '@gomnang/domain/profile.ts'
 import type { DemoMode } from './demo.ts'
 export interface ApiAdapter {
   /** Danh sách công khai: tìm, lọc, sắp xếp, phân trang ở máy chủ. */
   listProjects(query?: ProjectListQuery, mode?: DemoMode): Promise<ProjectPage>
   getProject(id: string, mode?: DemoMode, options?: { signal?: AbortSignal }): Promise<ProjectDetail>
-  listMembers(mode?: DemoMode): Promise<Member[]>
   getVerificationQueue(mode?: DemoMode): Promise<QueueItem[]>
   createProject(input: ProjectInput, mode?: DemoMode): Promise<ProjectDetail>
   updateProject(id: string, input: ProjectInput, mode?: DemoMode): Promise<ProjectDetail>
@@ -30,4 +30,6 @@ export interface ApiAdapter {
   getFile(id: string, mode?: DemoMode): Promise<Blob>
   getMyDashboard(mode?: DemoMode): Promise<Dashboard>
   getProfile(id: string, mode?: DemoMode): Promise<Profile>
+  /** Người dùng sửa tên hiển thị và giới thiệu của chính mình (TK-05). */
+  updateMyProfile(input: ProfileInput, mode?: DemoMode): Promise<Profile>
 }

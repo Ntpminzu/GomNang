@@ -1,0 +1,166 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Eye, EyeOff, Lock, LockOpen, UserPlus, type LucideIcon } from 'lucide-react'
+import {
+  ADMIN_ACTION_LABEL,
+  ADMIN_ACTION_TYPES,
+  ADMIN_TARGET_LABEL,
+  type AdminAction,
+  type AdminActionType,
+  type AdminTargetType,
+  type Paged,
+} from '@gomnang/domain/moderation.ts'
+import { request } from '@/libs/api/client.ts'
+import { formatTime } from '@/libs/utils/date.ts'
+import { cn } from '@/libs/utils/cn.ts'
+import { ApiErrorState, EmptyState, Field, LoadingState, PageHeader, toneClass, type Tone } from '@/presentation/components/index.ts'
+import { Button } from '@/presentation/components/ui/button.tsx'
+import { Input } from '@/presentation/components/ui/input.tsx'
+import { NativeSelect, NativeSelectOption } from '@/presentation/components/ui/native-select.tsx'
+import { useLoad } from '@/presentation/hooks/use-load.ts'
+import { AdminGate, Pager } from '../components/AdminParts.tsx'
+import { toQuery, useUrlFilters } from '../hooks/use-url-filters.ts'
+
+const ACTION_ICON: Record<AdminActionType, { Icon: LucideIcon; tone: Tone }> = {
+  create_verifier: { Icon: UserPlus, tone: 'primary' },
+  lock_user: { Icon: Lock, tone: 'danger' },
+  unlock_user: { Icon: LockOpen, tone: 'success' },
+  hide_project: { Icon: EyeOff, tone: 'danger' },
+  restore_project: { Icon: Eye, tone: 'success' },
+}
+const TARGET_TYPES = Object.keys(ADMIN_TARGET_LABEL) as AdminTargetType[]
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+type Filters = { action: string; targetType: string; from: string; to: string; page: string }
+const DEFAULTS: Filters = { action: '', targetType: '', from: '', to: '', page: '1' }
+const clean = (f: Filters): Filters => ({
+  action: ADMIN_ACTION_TYPES.includes(f.action as AdminActionType) ? f.action : '',
+  targetType: TARGET_TYPES.includes(f.targetType as AdminTargetType) ? f.targetType : '',
+  from: DATE.test(f.from) ? f.from : '',
+  to: DATE.test(f.to) ? f.to : '',
+  page: /^[1-9]\d*$/.test(f.page) ? f.page : '1',
+})
+
+export default function AdminActionsPage() {
+  return (
+    <AdminGate>
+      <ActionLog />
+    </AdminGate>
+  )
+}
+
+/** QT-10 (SCRUM-72): nhật ký thao tác quản trị, chỉ đọc — không có nút sửa hay xoá. */
+function ActionLog() {
+  const { filters, change, ready } = useUrlFilters(DEFAULTS, clean)
+  const badRange = Boolean(filters.from && filters.to && filters.from > filters.to)
+  const { state, reload } = useLoad(
+    () =>
+      ready && !badRange ? request<Paged<AdminAction>>(`/api/admin/actions${toQuery(filters)}`) : new Promise<never>(() => {}),
+    [ready, badRange, filters],
+  )
+  const [last, setLast] = useState<Paged<AdminAction> | null>(null)
+  useEffect(() => {
+    if (state.status === 'ok') setLast(state.data)
+  }, [state])
+
+  const result = state.status === 'ok' ? state.data : last
+  const refreshing = state.status === 'loading' && result !== null
+  const filtered = Boolean(filters.action || filters.targetType || filters.from || filters.to)
+
+  return (
+    <div className="space-y-6">
+      <PageHeader eyebrow="Quản trị" title="Lịch sử quản trị" description="Mọi thao tác của quản trị viên đều được ghi lại kèm lý do và không sửa được. Mới nhất ở trên cùng." />
+
+      <div role="search" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field id="filter-action" label="Thao tác">
+          <NativeSelect id="filter-action" className="h-10 w-full" value={filters.action} onChange={(e) => change({ action: e.target.value })}>
+            <NativeSelectOption value="">Mọi thao tác</NativeSelectOption>
+            {ADMIN_ACTION_TYPES.map((a) => (
+              <NativeSelectOption key={a} value={a}>
+                {ADMIN_ACTION_LABEL[a]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field id="filter-target" label="Đối tượng">
+          <NativeSelect id="filter-target" className="h-10 w-full" value={filters.targetType} onChange={(e) => change({ targetType: e.target.value })}>
+            <NativeSelectOption value="">Mọi đối tượng</NativeSelectOption>
+            {TARGET_TYPES.map((t) => (
+              <NativeSelectOption key={t} value={t}>
+                {ADMIN_TARGET_LABEL[t]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field id="filter-from" label="Từ ngày">
+          <Input id="filter-from" type="date" className="h-10" value={filters.from} max={filters.to || undefined} onChange={(e) => change({ from: e.target.value })} />
+        </Field>
+        <Field id="filter-to" label="Đến ngày" error={badRange ? 'Ngày kết thúc phải sau ngày bắt đầu.' : undefined}>
+          <Input id="filter-to" type="date" className="h-10" aria-invalid={badRange || undefined} value={filters.to} min={filters.from || undefined} onChange={(e) => change({ to: e.target.value })} />
+        </Field>
+      </div>
+
+      {state.status === 'error' && <ApiErrorState error={state.error} onRetry={reload} />}
+      {state.status === 'loading' && !result && !badRange && <LoadingState label="Đang tải lịch sử…" />}
+      {state.status !== 'error' && result && !badRange && (
+        <>
+          {result.items.length === 0 ? (
+            <EmptyState title={filtered ? 'Không có thao tác nào khớp điều kiện lọc' : 'Chưa có thao tác quản trị nào'}>
+              {filtered && (
+                <Button variant="outline" onClick={() => change({ action: '', targetType: '', from: '', to: '' })}>
+                  Xoá bộ lọc
+                </Button>
+              )}
+            </EmptyState>
+          ) : (
+            <ol aria-busy={refreshing} className={cn('divide-y rounded-xl border bg-card transition-opacity', refreshing && 'opacity-60')}>
+              {result.items.map((a) => (
+                <ActionRow key={a.id} action={a} />
+              ))}
+            </ol>
+          )}
+          <Pager page={result.page} totalPages={result.totalPages} busy={refreshing} label="Phân trang lịch sử quản trị" onPage={(page) => change({ page: String(page) })} />
+        </>
+      )}
+    </div>
+  )
+}
+
+function ActionRow({ action: a }: { action: AdminAction }) {
+  const { Icon, tone } = ACTION_ICON[a.action]
+  const changed = a.before || a.after
+  return (
+    <li className="flex gap-3 p-4">
+      <span aria-hidden="true" className={cn('grid size-9 shrink-0 place-items-center rounded-lg', toneClass[tone])}>
+        <Icon className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm">
+          <span className="font-medium">{ADMIN_ACTION_LABEL[a.action]}</span>
+          {' · '}
+          {ADMIN_TARGET_LABEL[a.targetType]} <span className="font-medium break-words">{a.targetLabel}</span>
+        </p>
+        {a.reason && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">Lý do: {a.reason}</p>}
+        <p className="text-xs text-muted-foreground">
+          <time dateTime={a.at}>{formatTime(a.at)}</time> · bởi {a.actor.name}
+        </p>
+        {changed && (
+          <details className="text-xs">
+            <summary className="cursor-pointer py-1 text-primary">Xem trạng thái trước và sau</summary>
+            <dl className="mt-1 grid gap-2 sm:grid-cols-2">
+              <div>
+                <dt className="font-medium">Trước</dt>
+                <dd><pre className="overflow-x-auto rounded-md bg-muted p-2">{JSON.stringify(a.before, null, 2)}</pre></dd>
+              </div>
+              <div>
+                <dt className="font-medium">Sau</dt>
+                <dd><pre className="overflow-x-auto rounded-md bg-muted p-2">{JSON.stringify(a.after, null, 2)}</pre></dd>
+              </div>
+            </dl>
+          </details>
+        )}
+      </div>
+    </li>
+  )
+}

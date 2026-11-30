@@ -37,7 +37,7 @@ export type RuleFailure = {
 }
 export type RuleResult = { ok: true } | RuleFailure
 
-type ProjectRef = Pick<ProjectRow, 'status' | 'coordinatorId' | 'treasurerId' | 'payout'>
+type ProjectRef = Pick<ProjectRow, 'status' | 'coordinatorId' | 'treasurerId' | 'payout' | 'hidden'>
 
 const OK: RuleResult = { ok: true }
 const fail = (kind: RuleFailure['kind'], code: string, message: string): RuleFailure => ({
@@ -49,9 +49,11 @@ const fail = (kind: RuleFailure['kind'], code: string, message: string): RuleFai
 
 /** Người ngoài chỉ thấy dự án đã công khai. Bản nháp và dự án chờ xác minh bị ẩn như thể không tồn tại. */
 export function canViewProject(project: ProjectRef, actor: Actor | null): boolean {
+  const isTeam = !!actor && (actor.id === project.coordinatorId || actor.id === project.treasurerId)
+  // Dự án đang bị admin ẩn: chỉ đội dự án (để đối soát khoản cũ) và admin còn mở được (QT-08).
+  if (project.hidden) return isTeam || actor?.role === 'admin'
   if (PUBLIC_PROJECT_STATUSES.includes(project.status)) return true
-  if (!actor) return false
-  return (actor.role === 'verifier') || actor.id === project.coordinatorId || actor.id === project.treasurerId
+  return isTeam || actor?.role === 'verifier'
 }
 
 export function canEditProject(project: ProjectRef, actor: Actor): RuleResult {

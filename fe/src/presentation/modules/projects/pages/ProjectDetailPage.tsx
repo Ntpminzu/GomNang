@@ -18,6 +18,7 @@ import { LifecyclePanel, ProjectOutcome } from '../components/LifecyclePanel.tsx
 import { LifecycleStepper } from '../components/LifecycleStepper.tsx'
 import { NeedsList } from '../components/NeedsList.tsx'
 import { ProjectCover } from '../components/ProjectCover.tsx'
+import { ProjectNotices } from '../components/ProjectNotices.tsx'
 import { ProjectSidebar } from '../components/ProjectSidebar.tsx'
 import { StatusBadge } from '../components/status.tsx'
 
@@ -102,6 +103,7 @@ function ProjectView(props: PanelProps) {
           </div>
         </header>
 
+        <ProjectNotices project={project} user={user} />
         <ProjectOutcome project={project} />
         <DraftPanel {...props} />
         {/* Người xác minh quyết định trước; người gác cổng chỉ là công cụ hỗ trợ đặt bên dưới. */}

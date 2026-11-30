@@ -1,7 +1,7 @@
 import { ApiError } from './errors.ts'
 import { expireSession, getSessionSnapshot } from '../session/index.ts'
 export type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   /** Gửi nguyên nội dung file thay cho JSON; tên file đi qua header `x-file-name` (mã hoá URI). */
   file?: { blob: Blob; name: string }

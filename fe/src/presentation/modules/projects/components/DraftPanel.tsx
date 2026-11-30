@@ -41,6 +41,7 @@ export function DraftPanel({ project, user, mode, onChanged }: PanelProps) {
         Sửa cho đủ thông tin rồi gửi đi xác minh. Dự án chỉ hiện công khai sau khi người xác minh duyệt.
       </p>
       <ErrorAlert error={error} />
+      {error?.status === 422 && <p className="text-sm text-muted-foreground">Bấm “Sửa dự án” để bổ sung các mục trên rồi gửi lại.</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button asChild variant="outline" size="lg">
           <Link href={withDemoMode(`/projects/${project.id}/edit`, mode)}>
@@ -48,7 +49,15 @@ export function DraftPanel({ project, user, mode, onChanged }: PanelProps) {
             Sửa dự án
           </Link>
         </Button>
-        <Button variant="cta" size="lg" disabled={busy} onClick={() => run(() => submitProject(project.id, mode), onChanged)}>
+        <Button variant="cta" size="lg" disabled={busy} onClick={() =>
+            run(
+              () => submitProject(project.id, mode),
+              () => {
+                toast.success('Đã gửi xác minh. Người xác minh sẽ xem hồ sơ của bạn.')
+                return onChanged()
+              },
+            )
+          }>
           <Send aria-hidden="true" />
           {busy ? 'Đang gửi…' : 'Gửi xác minh'}
         </Button>

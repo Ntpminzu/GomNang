@@ -9,7 +9,6 @@ const mock: ApiAdapter = {
   createProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.createProject(...args)),
   updateProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.updateProject(...args)),
   deleteProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.deleteProject(...args)),
-  listMembers: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listMembers(...args)),
   getVerificationQueue: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getVerificationQueue(...args)),
   submitProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.submitProject(...args)),
   reviewProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.reviewProject(...args)),
@@ -25,8 +24,9 @@ const mock: ApiAdapter = {
   uploadReceipt: (...args) => import('./mock/index.ts').then((m) => m.mockApi.uploadReceipt(...args)),
   getFile: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getFile(...args)),
   getMyDashboard: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getMyDashboard(...args)),
-  getProfile: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getProfile(...args))
+  getProfile: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getProfile(...args)),
+  updateMyProfile: (...args) => import('./mock/index.ts').then((m) => m.mockApi.updateMyProfile(...args))
 }
 const api = isMockMode ? mock : httpApi
-export const { listProjects, getProject, createProject, updateProject, deleteProject, listMembers, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile } = api
+export const { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } = api
 export async function resetMockData() { if (isMockMode) (await import('./mock/index.ts')).resetMockData() }

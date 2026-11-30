@@ -126,6 +126,7 @@ export type Profile = {
   name: string
   identityVerified: boolean
   role: import('./types.ts').Role
+  bio: string
   stats: { coordinated: number; completed: number; confirmedContributions: number; projectsHelped: number }
   /** Dự án công khai người này điều phối. */
   projects: ProjectSummary[]
@@ -135,7 +136,8 @@ export type Profile = {
 
 /** Hồ sơ công khai: chỉ đếm dự án đã công khai và đóng góp đã được người khác xác nhận — không tự khai được. */
 export function toProfile(user: UserRow, src: Omit<DashboardSource, 'expenses'>): Profile {
-  const publicProjects = src.projects.filter((p) => PUBLIC_PROJECT_STATUSES.includes(p.status))
+  // Dự án đang bị admin ẩn không xuất hiện trên hồ sơ công khai (TK-06).
+  const publicProjects = src.projects.filter((p) => PUBLIC_PROJECT_STATUSES.includes(p.status) && !p.hidden)
   const byId = new Map(publicProjects.map((p) => [p.id, p]))
   const needById = new Map(src.needs.map((n) => [n.id, n]))
   const coordinated = publicProjects.filter((p) => p.coordinatorId === user.id)
@@ -163,6 +165,7 @@ export function toProfile(user: UserRow, src: Omit<DashboardSource, 'expenses'>)
     name: user.displayName,
     identityVerified: user.identityVerified,
     role: user.role,
+    bio: user.bio ?? '',
     stats: {
       coordinated: coordinated.length,
       completed: coordinated.filter((p) => p.status === 'completed').length,

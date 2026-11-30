@@ -1,7 +1,8 @@
 'use client'
 
-import { AlertCircle, Plus, Sparkles, Trash2 } from 'lucide-react'
-import { NEED_KIND_LABEL, NEED_KINDS, SHIFT_KINDS, type NeedKind, type ProjectInput, type Shift } from '@gomnang/domain/types.ts'
+import { AlertCircle, Landmark, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { BANKS } from '@gomnang/domain/banks.ts'
+import { NEED_KIND_LABEL, NEED_KINDS, SHIFT_KINDS, type NeedKind, type PayoutInput, type ProjectInput, type Shift } from '@gomnang/domain/types.ts'
 import type { FieldErrors } from '@gomnang/domain/validate-project.ts'
 import type { DemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
@@ -46,7 +47,7 @@ function Section({ step, title, description, children }: { step: number; title: 
 }
 
 export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabel, onSubmit }: Props) {
-  const { mode, user, ready, members, membersError, setLookupAttempt, form, errors, submitting, submitError, hasMoneyItem, update, updateNeed, handleSubmit, errorList, setForm } =
+  const { mode, user, ready, form, errors, submitting, submitError, hasMoneyItem, update, updatePayout, updateNeed, handleSubmit, errorList, setForm } =
     useProjectForm(initial, onSubmit)
   if (!ready) return null
   if (user === null) {
@@ -85,15 +86,6 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
   return (
     <>
       <DemoSwitch mode={mode} basePath={demoBasePath} />
-      {membersError && (
-        <div className="mb-4">
-          <ErrorAlert error={membersError} />
-          <Button variant="outline" onClick={() => setLookupAttempt((n) => n + 1)}>
-            Tải lại danh sách thành viên
-          </Button>
-        </div>
-      )}
-
       {errorList.length > 0 && (
         <Alert variant="destructive" className="mb-5 border-destructive/40 bg-destructive/5" tabIndex={-1}>
           <AlertCircle aria-hidden="true" />
@@ -269,24 +261,34 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
                       />
                     </Field>
                     <Field id={`needItems.${i}.unit`} label="Đơn vị" required error={errors[`needItems.${i}.unit`]}>
-                      <ComboInput
-                        {...a11yProps(`needItems.${i}.unit`, errors[`needItems.${i}.unit`])}
-                        type="text"
-                        maxLength={30}
-                        className="h-10 bg-card"
-                        value={need.unit}
-                        onValueChange={(unit) => updateNeed(i, { unit })}
-                        suggestions={UNIT_SUGGESTIONS[need.kind]}
-                        menuLabel={`Chọn đơn vị gợi ý cho hạng mục ${i + 1}`}
-                        placeholder={UNIT_SUGGESTIONS[need.kind][0]}
-                      />
+                      {need.kind === 'money' ? (
+                        <Input id={`needItems.${i}.unit`} className="h-10 bg-muted" value="VND" readOnly aria-readonly="true" />
+                      ) : (
+                        <ComboInput
+                          {...a11yProps(`needItems.${i}.unit`, errors[`needItems.${i}.unit`])}
+                          type="text"
+                          maxLength={30}
+                          className="h-10 bg-card"
+                          value={need.unit}
+                          onValueChange={(unit) => updateNeed(i, { unit })}
+                          suggestions={UNIT_SUGGESTIONS[need.kind]}
+                          menuLabel={`Chọn đơn vị gợi ý cho hạng mục ${i + 1}`}
+                          placeholder={UNIT_SUGGESTIONS[need.kind][0]}
+                        />
+                      )}
                     </Field>
-                    <Field id={`needItems.${i}.targetQty`} label="Số lượng" required error={errors[`needItems.${i}.targetQty`]}>
+                    <Field
+                      id={`needItems.${i}.targetQty`}
+                      label={need.kind === 'money' ? 'Số tiền (VND)' : 'Số lượng'}
+                      required
+                      error={errors[`needItems.${i}.targetQty`]}
+                    >
                       <Input
                         {...a11yProps(`needItems.${i}.targetQty`, errors[`needItems.${i}.targetQty`])}
                         type="number"
                         inputMode="numeric"
                         min={1}
+                        max={10_000_000}
                         className="h-10 bg-card tabular-nums"
                         value={need.targetQty}
                         onChange={(e) => updateNeed(i, { targetQty: e.target.value })}
@@ -324,49 +326,24 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
           </Button>
         </Section>
 
-        <Section step={3} title="Người phụ trách" description="Tách người điều phối và người giữ tiền — nguyên tắc minh bạch của nền tảng.">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div className="space-y-1">
-              <p className="text-sm font-medium">Người điều phối</p>
-              <p className="flex h-11 items-center rounded-lg border bg-muted/50 px-3">{user.name}</p>
-              <p className="text-sm text-muted-foreground">Người tạo dự án luôn là người điều phối.</p>
-            </div>
-            <Field
-              id="treasurerId"
-              label="Người phụ trách tài chính"
-              required={hasMoneyItem}
-              error={errors.treasurerId}
-              hint={
-                hasMoneyItem
-                  ? 'Dự án có hạng mục bằng tiền nên bắt buộc phải có, và phải khác người điều phối.'
-                  : 'Chỉ cần khi dự án có hạng mục bằng tiền.'
-              }
-            >
-              <NativeSelect
-                {...a11yProps('treasurerId', errors.treasurerId, true)}
-                className="h-11 w-full"
-                value={form.treasurerId}
-                onChange={(e) => update({ treasurerId: e.target.value })}
-              >
-                <NativeSelectOption value="">— chưa chọn —</NativeSelectOption>
-                {(members ?? [])
-                  .filter((m) => m.identityVerified)
-                  .map((m) => (
-                    <NativeSelectOption key={m.id} value={m.id}>
-                      {m.name}
-                    </NativeSelectOption>
-                  ))}
-              </NativeSelect>
-            </Field>
+        <Section
+          step={3}
+          title="Người phụ trách và nhận tiền"
+          description="Người tạo dự án là chủ dự án kiêm thủ quỹ: tự xác nhận đóng góp, ghi chi và công khai chứng từ."
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Chủ dự án</p>
+            <p className="flex h-11 items-center rounded-lg border bg-muted/50 px-3">{user.name}</p>
           </div>
-          <p className="text-sm text-muted-foreground" role="status">
-            Danh sách chỉ hiện thành viên đã được xác minh danh tính.
-            {members === null && !membersError && ' Đang tải danh sách thành viên…'}
-          </p>
+          {hasMoneyItem ? (
+            <PayoutFields payout={form.payout} errors={errors} onChange={updatePayout} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Chỉ cần tài khoản nhận tiền khi dự án có hạng mục bằng tiền.</p>
+          )}
         </Section>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="cta" size="xl" disabled={submitting || !members}>
+          <Button type="submit" variant="cta" size="xl" disabled={submitting}>
             {submitting ? submittingLabel : submitLabel}
           </Button>
           {submitting && (
@@ -377,6 +354,63 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
         </div>
       </form>
     </>
+  )
+}
+
+/** Tài khoản nhận tiền của chủ dự án; verifier đối chiếu khi duyệt, chỉ chủ dự án và verifier xem được. */
+function PayoutFields({ payout, errors, onChange }: { payout: PayoutInput; errors: FieldErrors; onChange: (patch: Partial<PayoutInput>) => void }) {
+  return (
+    <fieldset className="space-y-4 rounded-xl border bg-muted/40 p-4">
+      <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
+        <Landmark className="size-4 text-primary" aria-hidden="true" />
+        Tài khoản nhận tiền
+      </legend>
+      <p className="text-sm text-muted-foreground">
+        Người góp chuyển khoản vào tài khoản này. Người xác minh đối chiếu tài khoản trước khi công khai dự án.
+      </p>
+      <Field id="payout.bankCode" label="Ngân hàng" required error={errors['payout.bankCode']}>
+        <NativeSelect
+          {...a11yProps('payout.bankCode', errors['payout.bankCode'])}
+          className="h-11 w-full bg-card"
+          value={payout.bankCode}
+          onChange={(e) => onChange({ bankCode: e.target.value })}
+        >
+          <NativeSelectOption value="">— chọn ngân hàng —</NativeSelectOption>
+          {BANKS.map((bank) => (
+            <NativeSelectOption key={bank.code} value={bank.code}>
+              {bank.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="payout.accountName" label="Tên chủ tài khoản" required error={errors['payout.accountName']} hint="Viết đúng như trên thẻ ngân hàng.">
+          <Input
+            {...a11yProps('payout.accountName', errors['payout.accountName'], true)}
+            type="text"
+            maxLength={100}
+            autoComplete="off"
+            className="h-11 bg-card text-base"
+            value={payout.accountName}
+            onChange={(e) => onChange({ accountName: e.target.value })}
+            placeholder="NGUYEN VAN A"
+          />
+        </Field>
+        <Field id="payout.accountNumber" label="Số tài khoản" required error={errors['payout.accountNumber']}>
+          <Input
+            {...a11yProps('payout.accountNumber', errors['payout.accountNumber'])}
+            type="text"
+            inputMode="numeric"
+            maxLength={50}
+            autoComplete="off"
+            className="h-11 bg-card text-base tabular-nums"
+            value={payout.accountNumber}
+            onChange={(e) => onChange({ accountNumber: e.target.value })}
+            placeholder="0123456789"
+          />
+        </Field>
+      </div>
+    </fieldset>
   )
 }
 

@@ -50,6 +50,16 @@ test('bản nháp bị ẩn với người ngoài, hiện với người trong d
   assert.equal(canViewProject(project('published'), null), true)
 })
 
+test('dự án bị admin ẩn: chỉ đội dự án và admin còn mở được, kể cả khi đã công khai', () => {
+  const hidden = { ...project('published'), hidden: { at: '2026-11-30T00:00:00Z', by: { id: 'admin', name: 'Admin' }, reason: 'Nghi vấn lừa đảo' } }
+  assert.equal(canViewProject(hidden, null), false)
+  assert.equal(canViewProject(hidden, STRANGER), false)
+  assert.equal(canViewProject(hidden, VERIFIER), false)
+  assert.equal(canViewProject(hidden, COORDINATOR), true)
+  assert.equal(canViewProject(hidden, TREASURER), true)
+  assert.equal(canViewProject(hidden, { id: 'admin', role: 'admin' }), true)
+})
+
 test('chỉ người điều phối sửa được, và chỉ khi còn là bản nháp', () => {
   assertFails(canEditProject(project('draft'), STRANGER), 'NOT_COORDINATOR')
   assertFails(canEditProject(project('published'), COORDINATOR), 'PROJECT_NOT_DRAFT')

@@ -29,7 +29,7 @@ export function useContributionUpdates(initial: ProjectDetail, mode: DemoMode) {
       lifetime.abort()
       clearTimeout(retry)
       setProject(null)
-      setStatus(error.status === 401 ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.' : 'Không còn quyền xem bảng đóng góp.')
+      setStatus(error.status === 401 ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.' : 'Dự án không còn hiển thị hoặc bạn không còn quyền xem bảng đóng góp.')
       if (error.status === 401) expireSession(revision)
       return true
     }
