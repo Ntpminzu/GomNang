@@ -1,0 +1,12 @@
+$kind: http-request
+name: 'Reject Project — SCRUM-20'
+method: POST
+url: '{{base_url}}/api/projects/{{project_id}}/review'
+order: 3500
+body:
+  type: json
+  content: |-
+    {
+      "decision": "reject",
+      "reason": "Cần bổ sung địa điểm và thời gian tiếp nhận rõ ràng."
+    }

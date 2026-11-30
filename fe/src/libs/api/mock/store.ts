@@ -1,4 +1,5 @@
 import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
+import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
 import {
   DEMO_ASSESSMENTS,
   DEMO_AUDIT,
@@ -158,21 +159,23 @@ export function requireUser(store: Store): UserRow {
 export const usersMap = (store: Store) => new Map(store.users.map((u) => [u.id, u]))
 
 export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
+  const user = currentUser(store)
+  const visibleReferenceIds = new Set(store.projects.filter((p) => !p.hiddenAt && canViewProject(p, user)).map((p) => p.id))
   const detail = toDetail({
     project,
     needs: store.needs,
     contributions: store.contributions,
     audit: store.audit,
-    assessments: store.assessments.map((row) => redactAssessmentReferences(row, new Set(store.projects.filter((p) => !p.hiddenAt).map((p) => p.id)))),
+    assessments: store.assessments.map((row) => redactAssessmentReferences(row, visibleReferenceIds)),
     updates: store.updates,
     expenses: store.expenses,
     // Bản chạy thử không lưu file: khoản chi không có chứng từ tải lên.
     receipts: [],
     users: usersMap(store),
   })
-  const user = currentUser(store)
-  if (user?.id !== project.coordinatorId && user?.role !== 'verifier') detail.payout = null
-  return detail
+  const visible = projectDetailForViewer(detail, user)
+  if (!visible) throw projectNotFound()
+  return visible
 }
 
 /** Không có quyền xem thì báo không tồn tại — giống backend, không để lộ là dự án có thật. */

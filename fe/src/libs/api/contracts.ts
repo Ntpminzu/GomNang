@@ -2,6 +2,7 @@ import type { ProjectListQuery, ProjectPage } from '@gomnang/domain/catalog.ts'
 import type { Dashboard, Profile } from '@gomnang/domain/dashboard.ts'
 import type { CancelInput, CommitInput, CompleteInput, Contribution, Expense, ExpenseInput, ExpenseReviewInput, FileMeta, Member, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
 import type { DemoMode } from './demo.ts'
+import type { ReviewProjectResult } from '@gomnang/domain/types.ts'
 export interface ApiAdapter {
   /** Danh sách công khai: tìm, lọc, sắp xếp, phân trang ở máy chủ. */
   listProjects(query?: ProjectListQuery, mode?: DemoMode): Promise<ProjectPage>
@@ -13,7 +14,7 @@ export interface ApiAdapter {
   /** Xoá mềm bản nháp (Q-03); chỉ người điều phối, chỉ khi còn là bản nháp. */
   deleteProject(id: string, mode?: DemoMode): Promise<void>
   submitProject(id: string, mode?: DemoMode): Promise<ProjectDetail>
-  reviewProject(id: string, input: ReviewInput, mode?: DemoMode): Promise<ProjectDetail>
+  reviewProject(id: string, input: ReviewInput, mode?: DemoMode): Promise<ReviewProjectResult>
   /** Người xác minh nhờ AI soát hồ sơ (structured output); trả dự án kèm đánh giá mới nhất. */
   requestAiAssessment(id: string, mode?: DemoMode): Promise<ProjectDetail>
   startProject(id: string, mode?: DemoMode): Promise<ProjectDetail>

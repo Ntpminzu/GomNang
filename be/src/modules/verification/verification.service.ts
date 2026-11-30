@@ -1,6 +1,6 @@
 import { assessProject, mergeAiAssessment } from '@gomnang/domain/assess.ts'
 import { canCommit, canEditProject, canRequestAiAssessment, canReviewProject, canSubmitProject, canTransitionContribution, canViewProject } from '@gomnang/domain/rules.ts'
-import { PUBLIC_PROJECT_STATUSES, type ProjectInput, type UserRow, type ReviewInput, type CommitInput, type TransitionTarget } from '@gomnang/domain/types.ts'
+import { PUBLIC_PROJECT_STATUSES, type ProjectInput, type UserRow, type ReviewInput, type ReviewProjectResult, type CommitInput, type TransitionTarget } from '@gomnang/domain/types.ts'
 import { validateProject } from '@gomnang/domain/validate-project.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
@@ -14,7 +14,7 @@ import { checkProjectRules } from '../projects/projects.validation.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
 
 async function visibleDetail(deps: VerificationDeps, id: string, user: UserRow) {
-  const detail = await deps.projects.loadDetail(deps.db, id, user)
+  const detail = await deps.projects.loadVisibleDetail(deps.db, id, user)
   if (!detail) throw projectNotFound()
   return detail
 }
@@ -24,7 +24,7 @@ export async function getQueue(deps: VerificationDeps, user: UserRow) {
     if (user.role !== 'verifier') {
       throw new HttpError(403, 'NOT_VERIFIER', 'Chỉ người xác minh mới xem được hàng chờ xác minh.')
     }
-    return (await deps.verification.listQueue(db))
+    return (await deps.verification.listQueue(db, user))
 }
 
 export async function submitProject(deps: VerificationDeps, id: string, user: UserRow) {
@@ -79,7 +79,7 @@ export async function submitProject(deps: VerificationDeps, id: string, user: Us
     return visibleDetail(deps, id, user)
 }
 
-export async function reviewProject(deps: VerificationDeps, id: string, input: ReviewInput, user: UserRow) {
+export async function reviewProject(deps: VerificationDeps, id: string, input: ReviewInput, user: UserRow): Promise<ReviewProjectResult> {
   const { db } = deps
 
     const to = await db.transaction(async (tx) => {
@@ -103,6 +103,7 @@ export async function reviewProject(deps: VerificationDeps, id: string, input: R
     })
 
     log('info', 'project reviewed', { projectId: id, userId: user.id, decision: input.decision, status: to })
+    if (to === 'draft') return { id, status: 'draft', accessLost: true }
     return visibleDetail(deps, id, user)
 }
 

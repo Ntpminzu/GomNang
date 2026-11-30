@@ -23,14 +23,9 @@ export async function listProjects(deps: ProjectsDeps, query: ProjectListQuery) 
 }
 
 export async function getProject(deps: ProjectsDeps, id: string, user: UserRow | null) {
-  const { db } = deps
-    const project = await deps.projects.findProject(db, id)
-    // Không có quyền xem thì trả 404 chứ không phải 403: không để lộ là dự án có tồn tại.
-    if (!project || !canViewProject(project, user)) throw projectNotFound()
-    const detail = await deps.projects.loadDetail(db, id, user)
-    if (!detail) throw projectNotFound()
-    if (detail && user?.id !== project.coordinatorId && user?.role !== 'verifier') detail.payout = null
-    return detail
+  const detail = await deps.projects.loadVisibleDetail(deps.db, id, user)
+  if (!detail) throw projectNotFound()
+  return detail
 }
 
 export async function createProject(deps: ProjectsDeps, input: ProjectInput, user: UserRow) {
@@ -53,7 +48,7 @@ export async function createProject(deps: ProjectsDeps, input: ProjectInput, use
     })
 
     log('info', 'project created', { projectId: id, userId: user.id })
-    return (await deps.projects.loadDetail(db, id))
+    return getProject(deps, id, user)
 }
 
 export async function updateProject(deps: ProjectsDeps, id: string, input: ProjectInput, user: UserRow) {
@@ -67,7 +62,7 @@ export async function updateProject(deps: ProjectsDeps, id: string, input: Proje
       await deps.projects.updateProjectContent(tx, id, input)
     })
 
-    return (await deps.projects.loadDetail(db, id))
+    return getProject(deps, id, user)
 }
 
 /** Xoá mềm bản nháp kèm một dòng sổ ghi vết, cùng transaction. Sau đó mọi đường đọc trả 404. */
@@ -134,7 +129,7 @@ async function changeStatus(
   })
   deps.events?.publish(id)
   log('info', 'project status changed', { projectId: id, userId: user.id, to })
-  return deps.projects.loadDetail(deps.db, id)
+  return getProject(deps, id, user)
 }
 
 export const startProject = (deps: ProjectsDeps, id: string, user: UserRow) =>

@@ -1,8 +1,10 @@
 import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
-import { PUBLIC_PROJECT_STATUSES, type AssessmentRow, type AuditRow, type ContributionRow, type ContributionStatus, type ExpenseRow, type NeedItem, type NeedRow, type ProjectDetail, type ProjectInput, type ProjectRow, type ProjectStatus, type ProjectSummary, type QueueItem, type UserRow } from '@gomnang/domain/types.ts'
+import { PUBLIC_PROJECT_STATUSES, type AssessmentRow, type AuditRow, type ContributionRow, type ContributionStatus, type ExpenseRow, type NeedItem, type NeedRow, type ProjectDetail, type ProjectDetailData, type ProjectInput, type ProjectRow, type ProjectStatus, type ProjectSummary, type QueueItem, type UserRow } from '@gomnang/domain/types.ts'
 import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
 import { canViewProject } from '@gomnang/domain/rules.ts'
+import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
+import type { ProjectDetailContext } from '@gomnang/domain/project-permissions.ts'
 import { visibleAssessmentReferences } from '../verification/verification.visibility.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { aiRequests, assessments, auditLog, contributions, expenses, files, needItems, projectUpdates, projects, users } from '../../infrastructure/database/schema.ts'
@@ -43,7 +45,7 @@ export async function listExpenses(exec: Exec, projectId: string): Promise<Expen
   return (await exec.select().from(expenses).where(eq(expenses.projectId, projectId)).orderBy(asc(expenses.createdAt))).map(toExpenseRow)
 }
 
-export async function loadDetail(exec: Exec, id: string, viewer?: UserRow | null): Promise<ProjectDetail | null> {
+export async function loadDetail(exec: Exec, id: string, viewer?: UserRow | null): Promise<ProjectDetailData | null> {
   const project = await findProject(exec, id)
   if (!project || (viewer !== undefined && !canViewProject(project, viewer))) return null
 
@@ -73,12 +75,19 @@ export async function loadDetail(exec: Exec, id: string, viewer?: UserRow | null
     needs,
     contributions: contributionRows,
     audit: auditRows,
-    assessments: await visibleAssessmentReferences(exec, assessmentRows),
+    assessments: await visibleAssessmentReferences(exec, assessmentRows, viewer ?? null),
     updates: updateRows,
     expenses: expenseRows,
     receipts,
     users: userMap,
   })
+}
+
+/** Unfiltered detail is internal only. Every full HTTP response uses this projection. */
+export async function loadVisibleDetail(exec: Exec, id: string, viewer: UserRow | null,
+  context: ProjectDetailContext = 'project'): Promise<ProjectDetail | null> {
+  const data = await loadDetail(exec, id, viewer)
+  return data ? projectDetailForViewer(data, viewer, context) : null
 }
 
 export async function listSummaries(exec: Exec, statuses: readonly ProjectStatus[]): Promise<ProjectSummary[]> {

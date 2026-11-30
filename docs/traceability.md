@@ -193,3 +193,16 @@ Phạm vi quản trị mới được An duyệt tại [kế hoạch](superpower
 | Dữ liệu cũ và migration | moderation-migration.test.ts; kiểm đọc và smoke HTTP Supabase sau triển khai | Nâng từ0018 có user/project, chạy journal lại, kiểm constraint/RLS; Supabase đã áp dụng0019/0020 theo yêu cầu An, kiểm Postman có phiên admin còn chờ. |
 
 Chi tiết [evidence](evidence/scrum-71-69-verification.md), [kịch bản Postman](postman-scrum-71-69.md). Phần nền liên quan15/18/20/41 không đủ để đóng toàn bộ các ticket đó; luồng mới47/49/51/56 phải kiểm lại cờ ẩn khi triển khai. Những ca thủ công chưa thực hiện không được gán Pass.
+
+## 9. SCRUM-20 — quyền đọc chi tiết, ngày30/11/2026
+
+An duyệt1A/2A/3A và [kế hoạch giải thích file/hàm/biến](superpowers/plans/2026-11-30-scrum-20.md). Quyền draft chỉ chủ/admin, verifier đọc private pending, hidden giữ69; public mask assessment/rejection/audit nội bộ. Shared ProjectDetail có permissions, raw ProjectDetailData tách riêng. POST review reject trả acknowledgement accessLost, không trả draft cho verifier.
+
+| Tiêu chí | Source và test |
+| --- | --- |
+| Ai được mở project,404 và COI | domain rules.ts; project-visibility.test.ts, project-permissions.test.ts; HTTP project-detail-visibility.test.ts. |
+| Lọc private field/audit/reference và trả permissions | domain project-visibility/project-permissions; projects.loadVisibleDetail; verification.visibility và queue; testdomain/HTTP sentinel và quyền reference. |
+| Response sau mutation, reject và admin payout | projects/verification service, admin.moderation.service; HTTP mới, regression api/admin-moderation/project-submissions. |
+| Mock khớp contract | mock store/verification và APIadapter ReviewProjectResult; fe/tests/project-visibility.test.ts. |
+
+Kết quả261/261, typecheck/build, independent review và giới hạn tại [evidence](evidence/scrum-20-verification.md). [Postman](postman-scrum-20.md) chưa được người dùng nghiệm thu; FE21 vẫn cần triển khai UI/cache/redirect theo permissions/accessLost. Không migration hoặc thay dữ liệu Supabase ở20.

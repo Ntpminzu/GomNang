@@ -8,7 +8,7 @@ import type {
   Member,
   NeedItem,
   NeedRow,
-  ProjectDetail,
+  ProjectDetailData,
   ProjectRow,
   ProjectSummary,
   UpdateRow,
@@ -99,7 +99,7 @@ export type DetailSource = {
   users: ReadonlyMap<string, UserRow>
 }
 
-export function toDetail(src: DetailSource): ProjectDetail {
+export function toDetail(src: DetailSource): ProjectDetailData {
   const { project, users } = src
   const needs = src.needs.filter((n) => n.projectId === project.id)
   const contributions = src.contributions.filter((c) => c.projectId === project.id)

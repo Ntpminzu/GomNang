@@ -19,7 +19,7 @@ export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
     res.json(await deps.db.transaction((tx) => listAdminProjects(tx, inputOf<AdminProjectsQuery>(res)), { isolationLevel: 'repeatable read' }))
   })
   const projectId = validateId('PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
-  router.get('/api/admin/projects/:id', projectId, async (_req, res) => { res.json(await adminProjectDetail(deps, idOf(res))) })
+  router.get('/api/admin/projects/:id', projectId, async (_req, res) => { res.json(await adminProjectDetail(deps, idOf(res), currentUser(res))) })
   for (const operation of ['hide', 'restore'] as const) {
     router.post(`/api/admin/projects/:id/${operation}`, projectId, validateBody(moderationBody), async (_req, res) => {
       res.json(await moderateProject(deps, idOf(res), inputOf<{ reason: string }>(res).reason, operation === 'hide', currentUser(res)))

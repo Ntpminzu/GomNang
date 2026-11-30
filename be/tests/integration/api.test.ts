@@ -478,8 +478,11 @@ describe('API GOM NẮNG', () => {
     assert.deepEqual([rice.committedQty, rice.deliveredQty, rice.confirmedQty], [30, 30, 30])
     assert.deepEqual(
       detail.body.auditLog.map((a: { toState: string }) => a.toState),
-      ['draft', 'pending_verification', 'published', 'committed', 'delivered', 'confirmed'],
+      ['published', 'committed', 'delivered', 'confirmed'],
     )
+    const privateDetail = await s.call('GET', `/api/projects/${id}`, { token: khanh })
+    assert.deepEqual(privateDetail.body.auditLog.map((a: { toState: string }) => a.toState),
+      ['draft', 'pending_verification', 'published', 'committed', 'delivered', 'confirmed'])
   })
 
   test('vòng đời: huỷ cam kết, bàn giao có ghi chú, bắt đầu, chốt sổ kèm báo cáo', async () => {
@@ -732,8 +735,11 @@ describe('API GOM NẮNG', () => {
     const rejected = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { decision: 'reject', reason } })
     assert.equal(rejected.status, 200)
     assert.equal(rejected.body.status, 'draft')
-    assert.equal(rejected.body.rejectionReason, reason)
-    const trail = rejected.body.auditLog
+    assert.deepEqual(rejected.body, { id, status: 'draft', accessLost: true })
+    assert.equal((await s.call('GET', `/api/projects/${id}`, { token: tam })).status, 404)
+    const ownerDetail = await s.call('GET', `/api/projects/${id}`, { token: khanh })
+    assert.equal(ownerDetail.body.rejectionReason, reason)
+    const trail = ownerDetail.body.auditLog
       .filter((e: { entityType: string }) => e.entityType === 'project')
       .map((e: { toState: string; reason: string | null }) => [e.toState, e.reason])
     assert.deepEqual(trail, [['draft', null], ['pending_verification', null], ['draft', reason]])

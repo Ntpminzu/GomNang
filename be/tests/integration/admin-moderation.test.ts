@@ -45,10 +45,10 @@ test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
   await t.test('stored duplicate assessments stop exposing references to hidden projects', async () => {
     const [other] = await db.insert(projects).values({ ...project, id: undefined, name: project.name + ' lần hai' }).returning()
     await insertAssessment(db, other.id, assessProject(other, [{ id: project.id, name: project.name }]))
-    assert.ok(JSON.stringify((await call('GET', `/api/projects/${other.id}`)).body.latestAssessment).includes(project.id))
+    assert.ok(JSON.stringify((await call('GET', `/api/projects/${other.id}`, owner.token)).body.latestAssessment).includes(project.id))
     assert.equal((await call('POST', path + '/hide', admin.token, { reason })).status, 200)
     try {
-      const detail = (await call('GET', `/api/projects/${other.id}`)).body
+      const detail = (await call('GET', `/api/projects/${other.id}`, owner.token)).body
       assert.equal(JSON.stringify(detail.latestAssessment).includes(project.id), false)
       assert.equal(detail.latestAssessment.signals.some((s: any) => s.message.includes(project.name + '"')), false)
       await db.update(projects).set({ status: 'pending_verification' }).where(eq(projects.id, other.id))
@@ -122,9 +122,9 @@ test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
   await t.test('detail authorizes the snapshot returned when hide wins between reads', async () => {
     try {
       await assert.rejects(getProject({ ...config, users: usersRepository, audit: auditRepository,
-        projects: { ...projectsRepository, async loadDetail(exec, id, viewer) {
+        projects: { ...projectsRepository, async loadVisibleDetail(exec, id, viewer, context) {
           await db.update(projects).set({ hiddenAt: new Date(), hiddenBy: admin.user.id, hiddenReason: 'Private moderation reason.' }).where(eq(projects.id, id))
-          return projectsRepository.loadDetail(exec, id, viewer)
+          return projectsRepository.loadVisibleDetail(exec, id, viewer, context)
         } },
       }, project.id, null), (error: any) => error.status === 404)
     } finally { await db.update(projects).set({ hiddenAt: null, hiddenBy: null, hiddenReason: null }).where(eq(projects.id, project.id)) }

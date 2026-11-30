@@ -8,9 +8,9 @@ import { pendingMoneyCount } from './admin.projects.repository.ts'
 import type { AdminDeps } from './admin.types.ts'
 
 const notFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
-export async function adminProjectDetail(deps: AdminDeps, id: string): Promise<AdminProjectDetail> {
+export async function adminProjectDetail(deps: AdminDeps, id: string, actor: UserRow): Promise<AdminProjectDetail> {
   return deps.db.transaction(async (tx) => {
-    const detail = await deps.projects.loadDetail(tx, id)
+    const detail = await deps.projects.loadVisibleDetail(tx, id, actor, 'admin')
     if (!detail) throw notFound()
     return { ...detail, pendingMoneyCount: await pendingMoneyCount(tx, id) }
   }, { isolationLevel: 'repeatable read' })

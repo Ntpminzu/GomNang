@@ -266,7 +266,8 @@ export type Expense = {
 
 export type Assessment = Omit<AssessmentRow, 'projectId'>
 
-export type ProjectDetail = ProjectSummary & {
+/** Dữ liệu nội bộ chưa lọc theo viewer; không trả trực tiếp qua HTTP. */
+export type ProjectDetailData = ProjectSummary & {
   moderation?: import('./admin.ts').Moderation | null
   payout: PayoutInput | null
   goal: string
@@ -282,6 +283,9 @@ export type ProjectDetail = ProjectSummary & {
   /** Cũ nhất ở trên, như sổ sách. */
   expenses: Expense[]
 }
+export type ProjectDetail = ProjectDetailData & { permissions: import('./project-permissions.ts').ProjectDetailPermissions }
+/** Sau trả hồ sơ, verifier không được đọc bản nháp mới. */
+export type ReviewProjectResult = ProjectDetail | { id: string; status: 'draft'; accessLost: true }
 
 export type QueueItem = ProjectSummary & {
   coordinator: UserRef

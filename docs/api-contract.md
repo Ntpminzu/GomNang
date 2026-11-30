@@ -204,6 +204,48 @@ Giới hạn: một BE instance, bộ phát trong RAM; nhiều instance cần br
 
 ## API giai đoạn 2 theo Jira
 
+### SCRUM-20 / FE-21 — BE đã triển khai và kiểm chứng local
+
+An chọn1A/2A/3A và đã duyệt [thiết kế](superpowers/specs/2026-11-30-scrum-20-design.md)/[kế hoạch chi tiết](superpowers/plans/2026-11-30-scrum-20.md). Verifier khác chỉ đọc hồ sơ riêng ở pending_verification; draft chỉ chủ/admin. Guest/người ngoài không nhận đánh giá quy tắc/AI, lý do trả hồ sơ và nhật ký xác minh nội bộ. Giữ key DTO với null/mảng lọc và thêm permissions để FE dùng. Quyền hidden của69 giữ nguyên. Schema/DTO được cập nhật trước logic BE. Ngày30/11/2026 npm test261/261, typecheck/build đạt; [evidence](evidence/scrum-20-verification.md), [Postman](postman-scrum-20.md). FE21 chưa nghiệm thu, không cần migration mới.
+
+GET /api/projects/{id} giữ method/path. Guest hợp lệ hoặc session hợp lệ được đọc tùy ma trận; UUID sai/không tồn tại/xóa mềm/ngoài quyền đều404 PROJECT_NOT_FOUND. Token sai/hết hạn vẫn401 từ auth. Không nhận role/viewer/context do client gửi để cấp quyền.
+
+| Tình trạng | Guest/user khác/thủ quỹ cũ | Verifier khác | Chủ/admin |
+| --- | --- | --- | --- |
+| Draft không ẩn | 404 | 404 | 200 |
+| Pending không ẩn | 404 | 200 | 200 |
+| Published/in_progress/completed/cancelled không ẩn | 200 | 200 | 200 |
+| Đang ẩn | 404 | 404 | 200 |
+
+Trường riêng: chủ/admin được xem; verifier khác được xem khi pending không ẩn. Caller khác nhận latestAssessment=null, rejectionReason=null; auditLog lọc các bước nội bộ. Audit project công khai chỉ giữ toState published/in_progress/completed/cancelled, reason chỉ giữ ở hủy. Audit đóng góp/chi giữ hiện trạng và sẽ rà chi tiết ở41; không ghi lại audit gốc. Policy payout giữ22/24: chủ hoặc verifier có quyền mở project; admin xem payout đầy đủ qua API admin69. Verifier ở project công khai không được xem assessment nội bộ nhưng quyền payout trước đó không đổi.
+
+Đánh giá riêng vẫn phải lọc tham chiếu theo viewer: đang được đọcB pending không tự có quyền tên/ID A draft qua similarProjects/tín hiệu duplicate. BE/mock/queue giữ lọc hidden/deleted69 và kiểm canViewProject cho từng reference; không đổi verdict/snapshot gốc.
+
+ProjectDetail có permissions bắt buộc; mọi leaf làboolean, cùng shape cho GET, response mutation trả ProjectDetail và mock. Raw DTO nội bộ được tách thành ProjectDetailData; shared permission type ở packages/domain/src/project-permissions.ts, projection ở project-visibility.ts. Ví dụ **chỉ phần permissions** của guest đang xem project published có tiền:
+
+```json
+{
+  "permissions": {
+    "view": { "privateDossier": false, "assessment": false, "payout": false, "moderation": false },
+    "tabs": { "needs": true, "updates": true, "contributions": true, "ledger": true, "history": true },
+    "actions": {
+      "editDraft": false, "deleteDraft": false, "submit": false,
+      "review": false, "requestAi": false, "start": false, "complete": false, "cancel": false,
+      "postUpdate": false, "contribute": false,
+      "recordExpense": false, "uploadReceipt": false, "reviewExpenses": false
+    }
+  }
+}
+```
+
+needs/history cho mọi caller có quyền mở; updates/contributions theo vòng đời công khai, ledger cần có nhu cầu tiền. Chủ/admin vẫn mở các tab này khi project bị ẩn để xử lý khoản cũ. Draft/pending có needs/history; panel assessment dùng view.assessment. Quyền đọc không khẳng định đã có dữ liệu, ví dụ assessment=true nhưng latestAssessment vẫnnull khi chưa đánh giá.
+
+actions cho FE mở form/nút cấp dự án; backend luôn kiểm lại lúc POST/PUT. complete còn phụ thuộc khoản góp treo và chi pending; contribute kiểm có nhu cầu nhận được lượng tối thiểu1 theo luật hiện có. recordExpense không đảm bảo một amount/hạng mục bất kỳ hợp lệ, validation/số dư vẫn kiểm lúc gửi. Không dùng quyền cấp dự án để cấp quyền mọi dòng đóng góp/chi. Claim38, phân quyền luồng tiền mới và UI21 chưa thuộc implementation20.
+
+FE21 doKhanh thực hiện: chuyển tab/panel/nút sang permissions, bỏ detail cũ khi404/access-lost. Chỉ adapter/shared/mock FE được đồng bộ ở đợt BE20, chưa triển khai UI21. Không cần schema DB/migration Supabase vì permissions tính từ dữ liệu và phiên hiện có. No-store giữ như69; response quyền không thay kiểm lại actor/state/payload ở POST/PUT. permissions chỉ có ý nghĩa cho snapshot hiện tại, FE không được dùng lại sau đổi phiên/trạng thái mà không tải mới.
+
+POST /api/projects/{id}/review sau approve vẫn trả200 ProjectDetail theo quyền trạng thái mới. Sau reject, verifier không còn được đọc draft nên trả200 xác nhận tối thiểu `{ "id": "UUID", "status": "draft", "accessLost": true }`, không trả chi tiết nháp/reason/audit. Shared type ReviewProjectResult là union của hai response. FE21 bỏ detail cũ và điều hướng về queue khi accessLost=true; GET tiếp theo của verifier trả404, chủ vẫn đọc đủ lý do/audit của mình. Đây là hệ quả quyền1A; không trả404 cho thao tác reject đã ghi thành công.
+
 ### Contract SCRUM-71/69 cho FE-72/70, đã triển khai BE
 
 An chọn 1A–5A và duyệt [kế hoạch 71/69](superpowers/plans/2026-11-30-scrum-71-69.md) ngày 30/11/2026. Shared DTO tại `packages/domain/src/admin.ts`, schema request/query tại `be/src/modules/admin/admin.schema.ts`. Supabase đã áp dụng0019/0020 sau khi An yêu cầu triển khai, journal21/21 và giữ nguyên số dòng cũ. Smoke BE kết nối Supabase đạt health200 và danh sách200; API quản trị đầy đủ bằng phiên admin vẫn cần test Postman của An. Xem [evidence triển khai](evidence/scrum-71-69-verification.md#triển-khai-supabase-ngày30112026).
@@ -415,7 +457,7 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | [SCRUM-15](https://phaman0301.atlassian.net/browse/SCRUM-15) | `GET /api/users/{id}/profile` | Công khai. | Loại dự án ẩn khỏi lịch sử tham gia, giữ quy tắc bảo mật dữ liệu định danh. | — |
 | [SCRUM-16](https://phaman0301.atlassian.net/browse/SCRUM-16) [SCRUM-17](https://phaman0301.atlassian.net/browse/SCRUM-17) | `GET /api/me/dashboard` | Phiên hiện tại. | Thêm danh sách khoản chờ đối soát trên dự án mình điều phối, có ID để mở đúng nơi. Trả danh sách rỗng khi không có việc. | Tên danh sách và DTO từng dòng. |
 | [SCRUM-18](https://phaman0301.atlassian.net/browse/SCRUM-18) [SCRUM-19](https://phaman0301.atlassian.net/browse/SCRUM-19) | `GET /api/projects` | Công khai, dùng query lọc/sắp xếp/phân trang hiện tại. | `items`, `total` và `stats` áp dụng cùng điều kiện công khai và cờ ẩn. | — |
-| [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-21](https://phaman0301.atlassian.net/browse/SCRUM-21) | `GET /api/projects/{id}` | Quyền theo chủ dự án, verifier và cờ ẩn. | Trả chi tiết theo quyền. Dự án không tồn tại hoặc caller không có quyền → `404`. | Trường quyền và banner ẩn cho FE, phạm vi từng trường theo role. |
+| [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-21](https://phaman0301.atlassian.net/browse/SCRUM-21) | `GET /api/projects/{id}` | Contract permissions/projection tại mục SCRUM-20 phía trên, BE đã kiểm local. | Ma trận đọc, fieldnull/audit lọc,404 và giữ quyền hidden69. | FE21 tích hợp tabs/view/actions và accessLost khi reject; chưa nghiệm thu màn FE/Postman người dùng. |
 | [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23) | `POST /api/projects`, `PUT /api/projects/{id}` | Chủ dự án lấy từ phiên. Bỏ chọn `treasurerId`. Nháp có tiền bắt buộc một tài khoản thuộc chủ dự án, chọn ngân hàng từ danh mục. Mục tiêu từng hạng mục tiền ≤ 10 triệu VND. Bỏ hết nhu cầu tiền thì xóa thông tin nhận tiền khi lưu. | Tạo/sửa trả chi tiết nháp để mở lại form. FE hiển thị cảnh báo dữ liệu cũ bị gắn cờ. Mã hiện tại `201` khi tạo và `200` khi sửa. | Duyệt thiết kế `payout.bankCode`, danh mục và giới hạn chuỗi trong kế hoạch 22–24. |
 | [SCRUM-24](https://phaman0301.atlassian.net/browse/SCRUM-24) [SCRUM-25](https://phaman0301.atlassian.net/browse/SCRUM-25) | `POST /api/projects/{id}/submit` | Chủ dự án gửi bản nháp đã lưu. Kiểm lại dữ liệu và thông tin nhận tiền nếu có nhu cầu tiền. | Thành công chuyển `pending_verification` và lưu bản chụp hồ sơ cùng đánh giá/audit trong transaction. Lỗi nghiệp vụ `422 VALIDATION_FAILED` theo field, giữ nháp. Response giữ ProjectDetail, API đọc lịch sử thực hiện ở 36/37. | Duyệt schema snapshot và phương án lưu trong kế hoạch 22–24. |
 | [SCRUM-26](https://phaman0301.atlassian.net/browse/SCRUM-26) [SCRUM-27](https://phaman0301.atlassian.net/browse/SCRUM-27) | `POST /api/projects/{id}/updates` | Chỉ chủ dự án ở trạng thái cho phép. Body hiện tại `{ body }`. | Trả cập nhật có tác giả, nội dung và thời điểm. Người ngoài bị từ chối. | Mã lỗi quyền theo schema mới. |

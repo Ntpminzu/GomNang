@@ -52,7 +52,8 @@ export function canViewProject(project: ProjectRef, actor: Actor | null): boolea
   if (project.hiddenAt) return !!actor && (actor.id === project.coordinatorId || actor.role === 'admin')
   if (PUBLIC_PROJECT_STATUSES.includes(project.status)) return true
   if (!actor) return false
-  return actor.role === 'admin' || actor.role === 'verifier' || actor.id === project.coordinatorId || actor.id === project.treasurerId
+  return actor.role === 'admin' || actor.id === project.coordinatorId ||
+    (actor.role === 'verifier' && project.status === 'pending_verification')
 }
 
 export function canWriteProject(project: Pick<ProjectRow, 'hiddenAt'>): RuleResult {
@@ -136,6 +137,16 @@ export function canCompleteProject(
   contributions: readonly { status: ContributionStatus }[],
   pendingExpenses = 0,
 ): RuleResult {
+  const state = canCompleteProjectState(project, actor, contributions, pendingExpenses)
+  if (!state.ok) return state
+  if (input.report.trim().length < MIN_REPORT_LENGTH)
+    return fail('invalid', 'REPORT_TOO_SHORT', `Báo cáo tổng kết cần ít nhất ${MIN_REPORT_LENGTH} ký tự: đã làm được gì, trao cho ai, còn dư hay thiếu gì.`)
+  return OK
+}
+
+/** Quyền mở thao tác hoàn thành, chưa có nội dung report do người dùng nhập. */
+export function canCompleteProjectState(project: ProjectRef, actor: Actor,
+  contributions: readonly { status: ContributionStatus }[], pendingExpenses = 0): RuleResult {
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối mới hoàn thành được dự án.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -153,12 +164,6 @@ export function canCompleteProject(
   }
   if (pendingExpenses > 0)
     return fail('conflict', 'PENDING_EXPENSES', `Còn ${pendingExpenses} khoản chi chờ duyệt. Duyệt hoặc từ chối hết trước khi chốt sổ.`)
-  if (input.report.trim().length < MIN_REPORT_LENGTH)
-    return fail(
-      'invalid',
-      'REPORT_TOO_SHORT',
-      `Báo cáo tổng kết cần ít nhất ${MIN_REPORT_LENGTH} ký tự: đã làm được gì, trao cho ai, còn dư hay thiếu gì.`,
-    )
   return OK
 }
 
@@ -167,12 +172,18 @@ export function canCompleteProject(
 export const RELEASED_BY_CANCEL = 'Tự động huỷ vì dự án đã huỷ.'
 
 export function canCancelProject(project: ProjectRef, actor: Actor, input: CancelInput): RuleResult {
+  const state = canCancelProjectState(project, actor)
+  if (!state.ok) return state
+  if (input.reason.trim().length < MIN_CANCEL_REASON_LENGTH)
+    return fail('invalid', 'REASON_REQUIRED', `Ghi rõ lý do huỷ (ít nhất ${MIN_CANCEL_REASON_LENGTH} ký tự) để người đã góp sức hiểu.`)
+  return OK
+}
+
+export function canCancelProjectState(project: ProjectRef, actor: Actor): RuleResult {
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối mới huỷ được dự án.')
   if (project.status !== 'published' && project.status !== 'in_progress')
     return fail('conflict', 'PROJECT_NOT_CANCELLABLE', 'Chỉ huỷ được dự án đang kêu gọi hoặc đang thực hiện.')
-  if (input.reason.trim().length < MIN_CANCEL_REASON_LENGTH)
-    return fail('invalid', 'REASON_REQUIRED', `Ghi rõ lý do huỷ (ít nhất ${MIN_CANCEL_REASON_LENGTH} ký tự) để người đã góp sức hiểu.`)
   return OK
 }
 
@@ -297,13 +308,19 @@ export const MIN_EXPENSE_DESCRIPTION_LENGTH = 10
 
 /** Bảng tin: chỉ nhóm dự án (điều phối, tài chính) được đăng, và chỉ khi dự án đã công khai. */
 export function canPostUpdate(project: ProjectRef, actor: Actor, input: UpdateInput): RuleResult {
+  const state = canPostUpdateState(project, actor)
+  if (!state.ok) return state
+  if (input.body.trim().length < MIN_UPDATE_LENGTH)
+    return fail('invalid', 'UPDATE_TOO_SHORT', `Tin cập nhật cần ít nhất ${MIN_UPDATE_LENGTH} ký tự: đã làm gì, tiếp theo là gì.`)
+  return OK
+}
+
+export function canPostUpdateState(project: ProjectRef, actor: Actor): RuleResult {
   if (actor.id !== project.coordinatorId && actor.id !== project.treasurerId)
     return fail('forbidden', 'NOT_TEAM_MEMBER', 'Chỉ người điều phối hoặc người phụ trách tài chính mới đăng tin cho dự án.')
   if (project.hiddenAt) return canWriteProject(project)
   if (!PUBLIC_PROJECT_STATUSES.includes(project.status))
     return fail('conflict', 'PROJECT_NOT_PUBLIC', 'Dự án cần được xác minh và công khai trước khi đăng tin.')
-  if (input.body.trim().length < MIN_UPDATE_LENGTH)
-    return fail('invalid', 'UPDATE_TOO_SHORT', `Tin cập nhật cần ít nhất ${MIN_UPDATE_LENGTH} ký tự: đã làm gì, tiếp theo là gì.`)
   return OK
 }
 
@@ -312,11 +329,8 @@ export function canPostUpdate(project: ProjectRef, actor: Actor, input: UpdateIn
  * không vượt số dư sau khi đã giữ chỗ cho các khoản đang chờ duyệt.
  */
 export function canRecordExpense(project: ProjectRef, actor: Actor, line: LedgerLine | undefined, input: ExpenseInput): RuleResult {
-  if (actor.id !== project.treasurerId)
-    return fail('forbidden', 'NOT_TREASURER', 'Chỉ người phụ trách tài chính của dự án mới ghi được khoản chi.')
-  if (project.hiddenAt) return canWriteProject(project)
-  if (!ACCEPTING_STATUSES.includes(project.status))
-    return fail('conflict', 'PROJECT_NOT_ACTIVE', 'Chỉ ghi khoản chi khi dự án đang kêu gọi hoặc đang thực hiện.')
+  const state = canRecordExpenseState(project, actor)
+  if (!state.ok) return state
   if (!line) return fail('invalid', 'NOT_MONEY_NEED', 'Khoản chi phải trừ vào một hạng mục tiền của dự án.')
   if (!Number.isInteger(input.amount) || input.amount <= 0)
     return fail('invalid', 'INVALID_AMOUNT', 'Số tiền chi phải là số nguyên lớn hơn 0.')
@@ -335,6 +349,15 @@ export function canRecordExpense(project: ProjectRef, actor: Actor, line: Ledger
 }
 
 /** Q-04: người phụ trách tài chính tải chứng từ khi dự án còn nhận đóng góp, rồi gắn vào khoản chi. */
+export function canRecordExpenseState(project: ProjectRef, actor: Actor): RuleResult {
+  if (actor.id !== project.treasurerId)
+    return fail('forbidden', 'NOT_TREASURER', 'Chỉ người phụ trách tài chính của dự án mới ghi được khoản chi.')
+  if (project.hiddenAt) return canWriteProject(project)
+  if (!ACCEPTING_STATUSES.includes(project.status))
+    return fail('conflict', 'PROJECT_NOT_ACTIVE', 'Chỉ ghi khoản chi khi dự án đang kêu gọi hoặc đang thực hiện.')
+  return OK
+}
+
 export function canUploadReceipt(project: ProjectRef, actor: Actor): RuleResult {
   if (actor.id !== project.treasurerId)
     return fail('forbidden', 'NOT_TREASURER', 'Chỉ người phụ trách tài chính của dự án mới tải được chứng từ.')

@@ -25,7 +25,7 @@ export async function insertSubmission(
     .from(verificationSubmissions).where(eq(verificationSubmissions.projectId, values.projectId))
   await exec.insert(verificationSubmissions).values({ ...values, submissionNo: last.value + 1 })
 }
-export async function listQueue(exec: Exec): Promise<QueueItem[]> {
+export async function listQueue(exec: Exec, viewer: UserRow): Promise<QueueItem[]> {
   const rows = (
     await exec.select().from(projects).where(and(eq(projects.status, 'pending_verification'), isNull(projects.hiddenAt), isNull(projects.deletedAt))).orderBy(asc(projects.updatedAt))
   ).map(toProjectRow)
@@ -33,7 +33,7 @@ export async function listQueue(exec: Exec): Promise<QueueItem[]> {
 
   const ids = rows.map((p) => p.id)
   const children = await loadChildren(exec, ids)
-  const assessmentRows = await visibleAssessmentReferences(exec, (await exec.select().from(assessments).where(inArray(assessments.projectId, ids))).map((a) => toAssessmentRow(a)))
+  const assessmentRows = await visibleAssessmentReferences(exec, (await exec.select().from(assessments).where(inArray(assessments.projectId, ids))).map((a) => toAssessmentRow(a)), viewer)
   const userMap = await usersById(exec, rows.map((p) => p.coordinatorId))
 
   return rows.map((p) => ({

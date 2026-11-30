@@ -40,13 +40,14 @@ function assertFails(result: RuleResult, code: string) {
   if (!result.ok) assert.equal(result.code, code)
 }
 
-test('bản nháp bị ẩn với người ngoài, hiện với người trong dự án và người xác minh', () => {
+test('bản nháp chỉ chủ/admin; người xác minh chỉ đọc hồ sơ chờ', () => {
   const draft = project('draft')
   assert.equal(canViewProject(draft, null), false)
   assert.equal(canViewProject(draft, STRANGER), false)
   assert.equal(canViewProject(draft, COORDINATOR), true)
-  assert.equal(canViewProject(draft, TREASURER), true)
-  assert.equal(canViewProject(draft, VERIFIER), true)
+  assert.equal(canViewProject(draft, TREASURER), false)
+  assert.equal(canViewProject(draft, VERIFIER), false)
+  assert.equal(canViewProject(project('pending_verification'), VERIFIER), true)
   assert.equal(canViewProject(project('published'), null), true)
 })
 

@@ -584,6 +584,15 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Verification:** Archive271333 bytes có SHA256 và pg_restore --list hợp lệ, chưa diễn tập restore. Journal21/21, ba cột ẩn và RLS/hai trigger đúng; giữ nguyên số dòng15 bảng cũ. Repository admin đọc PostgreSQL thật đạt; smoke HTTP health200/db ok, public projects200 và admin thiếu token401. Không seed, không tạo phiên/role hoặc thay đổi nghiệp vụ thật để test. [Evidence](docs/evidence/scrum-71-69-verification.md#triển-khai-supabase-ngày30112026).
 - **Human review:** An cho phép triển khai trực tiếp; Postman có phiên admin, FE và provider thật vẫn cần thành viên kiểm. Server smoke dùng cổng tạm và đã đóng, không thay terminal dev của người dùng.
 
+### 56. Chốt kế hoạch và triển khai quyền đọc SCRUM-20 — 30/11/2026
+
+- **AI Tool:** Codex, Superpowers brainstorming/writing-plans/executing-plans, Graphify, Jira và reviewer độc lập.
+- **Task:** An chốt1A/2A/3A và yêu cầu từ nay kế hoạch phải giải thích dùng gì, luồng xử lý, file/hàm sửa và hoạt động của biến chính.
+- **AI Output:** [Thiết kế20](docs/superpowers/specs/2026-11-30-scrum-20-design.md), [kế hoạch chi tiết](docs/superpowers/plans/2026-11-30-scrum-20.md), shared DTO permissions và projection lọc hồ sơ riêng ở BE/mock. Ghi quy ước kế hoạch vào AGENTS.md cục bộ; cập nhật contract, hai request và [kịch bản Postman](docs/postman-scrum-20.md), Jira20 sang In Progress.
+- **Verification:** Đối chiếu ticket20/FE21, DA-03/QT-08/claim38 và các caller thật. Quan sát test đỏ trước thay đổi tương ứng, full npm test261/261 (domain66/BE162/FE33), typecheck/build đạt; parse60 YAML và diff check đạt. Reviewer độc lập không phát hiện Critical/Important, tự chạy54 test mới/regression đạt. [Evidence](docs/evidence/scrum-20-verification.md).
+- **Modifications:** Tách raw ProjectDetailData khỏi HTTP ProjectDetail để tránh lộ field qua response POST/PUT; reuse domain rules, giữ COI/69/payout22/24; tách quyền/trạng thái khỏi validate payload để tính permissions. Rà thêm assessmentB tham chiếu draftA để lọc quyền từng project ởdetail/queue. Reject vềdraft làm verifier mất quyền nên trả ack200/accessLost và shared union thay vì lộdraft hoặc báo404 sau commit.
+- **Human review:** An chốt1A/2A/3A và duyệt kế hoạch trước code. FE21 doKhanh, claim38/luồng tiền khác không tự mở rộng. Không migration hay sửa dữ liệu Supabase ở20; Postman có phiên, FEUI/cache/redirect và provider thật chưa nghiệm thu thay thành viên.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.
