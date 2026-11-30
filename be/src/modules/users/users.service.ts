@@ -9,7 +9,7 @@ export async function updateMyProfile(deps: UsersDeps, userId: string, input: Up
   const profile = await deps.db.transaction(async (tx) => {
     const user = await deps.users.updateProfile(tx, userId, input)
     if (!user) throw new HttpError(401, 'INVALID_TOKEN', 'Phiên không hợp lệ hoặc đã hết hạn.')
-    return toProfile(user, await deps.dashboard.sourceFor(tx, { id: user.id, role: 'user' }))
+    return toProfile(user, await deps.dashboard.sourceForPublicProfile(tx, user.id))
   })
   log('info', 'profile updated', { userId })
   return profile

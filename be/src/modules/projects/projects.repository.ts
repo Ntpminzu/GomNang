@@ -5,6 +5,8 @@ import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@go
 import { canViewProject } from '@gomnang/domain/rules.ts'
 import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
 import type { ProjectDetailContext } from '@gomnang/domain/project-permissions.ts'
+import { toPublicSummaries } from '@gomnang/domain/views.ts'
+import { publicProjectCondition } from './projects.public.ts'
 import { visibleAssessmentReferences } from '../verification/verification.visibility.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { aiRequests, assessments, auditLog, contributions, expenses, files, needItems, projectUpdates, projects, users } from '../../infrastructure/database/schema.ts'
@@ -92,10 +94,10 @@ export async function loadVisibleDetail(exec: Exec, id: string, viewer: UserRow 
 
 export async function listSummaries(exec: Exec, statuses: readonly ProjectStatus[]): Promise<ProjectSummary[]> {
   const rows = (
-    await exec.select().from(projects).where(and(inArray(projects.status, [...statuses]), isNull(projects.hiddenAt), isNull(projects.deletedAt))).orderBy(desc(projects.createdAt))
+    await exec.select().from(projects).where(and(publicProjectCondition(), inArray(projects.status, [...statuses]))).orderBy(desc(projects.createdAt))
   ).map(toProjectRow)
   const children = await loadChildren(exec, rows.map((p) => p.id))
-  return rows.map((p) => toSummary(p, children.needs, children.contributions))
+  return toPublicSummaries(rows, children.needs, children.contributions)
 }
 
 /** Chỉ các trường đã công khai, phục vụ tìm đoạn nguồn cho chatbot. */

@@ -593,6 +593,15 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Modifications:** Tách raw ProjectDetailData khỏi HTTP ProjectDetail để tránh lộ field qua response POST/PUT; reuse domain rules, giữ COI/69/payout22/24; tách quyền/trạng thái khỏi validate payload để tính permissions. Rà thêm assessmentB tham chiếu draftA để lọc quyền từng project ởdetail/queue. Reject vềdraft làm verifier mất quyền nên trả ack200/accessLost và shared union thay vì lộdraft hoặc báo404 sau commit.
 - **Human review:** An chốt1A/2A/3A và duyệt kế hoạch trước code. FE21 doKhanh, claim38/luồng tiền khác không tự mở rộng. Không migration hay sửa dữ liệu Supabase ở20; Postman có phiên, FEUI/cache/redirect và provider thật chưa nghiệm thu thay thành viên.
 
+### 57. Chốt kế hoạch và triển khai danh sách/hồ sơ công khai SCRUM-18/15 — 30/11/2026
+
+- **AI Tool:** Codex, Superpowers brainstorming/writing-plans/executing-plans, Jira, Graphify; reviewer độc lập được gọi nhưng bị giới hạn sử dụng trước khi hoàn tất.
+- **Task:** An chọn1A/2A: stats trên mọi dự án đủ điều kiện công khai, trang vượt phạm vi về trang cuối; yêu cầu kế hoạch giải thích dùng gì, file/hàm và biến.
+- **AI Output:** [Thiết kế18/15](docs/superpowers/specs/2026-11-30-scrum-18-15-design.md), [kế hoạch chi tiết](docs/superpowers/plans/2026-11-30-scrum-18-15.md), helper raw/SQL chung, nguồn public-profile riêng và testmatrix. Cập nhật contract/Postman, Jira18/15 sang In Progress trên nhánh An_feature_scrum18_15.
+- **Verification:** Quan sát đỏ ở helper chưa có, public-source chưa có và lỗi mock tính deleted vào stats/page. npm test273/273 (domain69/BE168/FE36), typecheck/build đạt; parse60 YAML và diff check đạt. HTTP/PGlite kiểm hide/restore thật, whitelist/profile/PATCH và dashboard riêng. Reviewer rà source bước đầu chưa thấy lỗi nghiêm trọng nhưng chưa kết luận full review vì quota; agent chính tự đối chiếu diff/callsite/test tiếp. [Evidence](docs/evidence/scrum-18-15-verification.md).
+- **Modifications:** Phân biệt public DTO với raw flags trước map; thêm deletedAt tùy chọn ở raw row và mapper/seed; PATCH79 cùng nguồn GETpublic, giữ dashboard riêng để đối soát. Phần lọc đã có69 được giữ và kiểm, không ghi toàn bộ là mới. Không thay công thức confirmedUnits/cancelled/query/sort hiện có.
+- **Human review:** An đã quyết định1A/2A và duyệt kế hoạch trước code. Review độc lập đầy đủ, FE19, Postman và PR/human acceptance còn chờ. Không migration, kết nối hoặc ghi dữ liệu Supabase ở nhóm này; chưa commit/merge thay người dùng.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

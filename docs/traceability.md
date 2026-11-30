@@ -206,3 +206,15 @@ An duyệt1A/2A/3A và [kế hoạch giải thích file/hàm/biến](superpowers
 | Mock khớp contract | mock store/verification và APIadapter ReviewProjectResult; fe/tests/project-visibility.test.ts. |
 
 Kết quả261/261, typecheck/build, independent review và giới hạn tại [evidence](evidence/scrum-20-verification.md). [Postman](postman-scrum-20.md) chưa được người dùng nghiệm thu; FE21 vẫn cần triển khai UI/cache/redirect theo permissions/accessLost. Không migration hoặc thay dữ liệu Supabase ở20.
+
+## 10. SCRUM-18/15 — danh sách và hồ sơ công khai, ngày30/11/2026
+
+An chốt1A/2A và duyệt [kế hoạch](superpowers/plans/2026-11-30-scrum-18-15.md). Domain public-projects.isPublicProject và views.toPublicSummaries lọc raw flags; SQL projects.public.publicProjectCondition kiểm nguồn list/profile. dashboard.sourceForPublicProfile tách nguồn công khai khỏi sourceFor riêng, được GET profile và PATCH79 sử dụng.
+
+| Ticket/tiêu chí | Test và bằng chứng |
+| --- | --- |
+| 18: list/search/filter/sort/stats/page dùng nguồn công khai; globalstats/clamp | public-projects.test.ts tại domain/BE/mock; HTTP assert5kind/6status/3sort và hide/restore qua route thật. |
+| 15: projects/helped/count không có hidden/deleted/private, whitelist dữ liệu | Domain profile counts và HTTP kiểm owner/donor, nhiều vai cùng response, PATCH Profile và bảo toàn dữ liệu gốc. |
+| Không ảnh hưởng dashboard riêng hoặc quyền20/69 | HTTP kiểm chủ đọc projectẩn qua detail/dashboard; regression hiện có chạy cùng fullsuite. |
+
+Kết quả273/273, typecheck/build và [evidence](evidence/scrum-18-15-verification.md). Review độc lập bị dừng do giới hạn sử dụng trước khi hoàn tất; tự rà diff/source và test không được ghi là đã có full independent review. [Postman](postman-scrum-18-15.md)/UI19, PR/merge và human acceptance vẫn chờ; không migration/Supabase update ở nhóm này.

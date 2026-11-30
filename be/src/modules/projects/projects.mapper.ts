@@ -31,6 +31,7 @@ export const toProjectRow = (p: typeof projects.$inferSelect): ProjectRow => ({
   hiddenAt: p.hiddenAt?.toISOString() ?? null,
   hiddenBy: p.hiddenBy,
   hiddenReason: p.hiddenReason,
+  deletedAt: p.deletedAt?.toISOString() ?? null,
   rejectionReason: p.rejectionReason,
   report: p.report,
   createdAt: iso(p.createdAt),

@@ -12,6 +12,7 @@ import {
   type UserRow,
 } from './types.ts'
 import { toSummary } from './views.ts'
+import { isPublicProject } from './public-projects.ts'
 
 /**
  * "Việc của tôi" và hồ sơ công khai — tính thẳng từ dữ liệu thô bằng đúng các luật trong rules.ts,
@@ -137,7 +138,7 @@ export type Profile = {
 
 /** Hồ sơ công khai: chỉ đếm dự án đã công khai và đóng góp đã được người khác xác nhận — không tự khai được. */
 export function toProfile(user: UserRow, src: Omit<DashboardSource, 'expenses'>): Profile {
-  const publicProjects = src.projects.filter((p) => PUBLIC_PROJECT_STATUSES.includes(p.status) && !p.hiddenAt)
+  const publicProjects = src.projects.filter(isPublicProject)
   const byId = new Map(publicProjects.map((p) => [p.id, p]))
   const needById = new Map(src.needs.map((n) => [n.id, n]))
   const coordinated = publicProjects.filter((p) => p.coordinatorId === user.id)

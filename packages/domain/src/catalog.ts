@@ -54,6 +54,7 @@ export function catalogStats(projects: readonly ProjectSummary[]): CatalogStats 
 
 /**
  * Tìm, lọc, sắp xếp và phân trang danh sách công khai. Backend và bản chạy thử cùng gọi hàm này nên trả cùng kết quả.
+ * Caller lọc raw flags qua toPublicSummaries trước; Summary không mang hiddenAt/deletedAt.
  * shortcut: lọc trong bộ nhớ trên mọi dự án công khai; chuyển sang truy vấn SQL khi số dự án lên tới hàng nghìn.
  */
 export function queryProjects(all: readonly ProjectSummary[], query: ProjectListQuery, today: string): ProjectPage {

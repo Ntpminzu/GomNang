@@ -204,6 +204,31 @@ Giới hạn: một BE instance, bộ phát trong RAM; nhiều instance cần br
 
 ## API giai đoạn 2 theo Jira
 
+### SCRUM-18/15 và FE-19 — BE đã triển khai, kiểm chứng local
+
+An chọn1A/2A và đã duyệt [thiết kế](superpowers/specs/2026-11-30-scrum-18-15-design.md)/[kế hoạch giải thích file/hàm/biến](superpowers/plans/2026-11-30-scrum-18-15.md). Stats danh sách tính trên toàn bộ dự án đủ điều kiện công khai, không đổi theo từ khóa/bộ lọc/trang. Trang vượt phạm vi tự về trang cuối; không có kết quả dùng items=[],total=0,page=1,totalPages=1. Contract/raw DTO được chốt trước logic BE. Ngày30/11/2026 đã kiểm npm test273/273, typecheck/build đạt; [evidence](evidence/scrum-18-15-verification.md) ghi phạm vi và review độc lập chưa hoàn tất do giới hạn sử dụng, [Postman](postman-scrum-18-15.md) chờ kiểm thủ công.
+
+Điều kiện chung: status thuộc published/in_progress/completed/cancelled AND hiddenAt IS NULL AND deletedAt IS NULL. Áp dụng trước tạo Summary, tìm/lọc/sort/page và tính thống kê. Dữ liệu raw mock cũ thiếu cờ được coi như chưa ẩn/chưa xóa; có cờ thì loại. Không đưa hiddenBy/hiddenReason/deletedAt/payout hoặc hồ sơ riêng vào ProjectSummary/Profile.
+
+GET /api/projects giữ200 ProjectPage gồm items/total/page/pageSize/totalPages/stats. Query q trim tối đa100, tìm không dấu/không phân biệt hoa thường trong tên, địa điểm, nhóm thụ hưởng; status theo6 enum; kind=money/goods/labor/skill/venue; sort=soon/needed/newest; page1–10000; pageSize1–48 mặc định9. Schema hiện tại giữ cách bỏ qua field lạ, không thêm strict trong18/15. Giá trị sai hoặc query lặp không hợp lệ trả400 BAD_REQUEST. status=draft/pending_verification hợp lệ nhưng items rỗng; không mở dữ liệu riêng bằng filter hay token.
+
+Cancelled giữ hành vi hiện có: mặc định không nằm trong items, chọn status=cancelled mới hiện nếu đủ điều kiện. Stats vẫn tính trên mọi dự án công khai, kể cả cancelled. open chỉ đếm published/in_progress; coveragePct/missingNeeds theo nhu cầu nhómopen; confirmedUnits cộng confirmedQty trong toàn bộ nguồn công khai. confirmedUnits là số liệu legacy gồm các đơn vị khác nhau, không gọi là tổng tiền hay quy đổi VND. Công thức không đổi trong18/15. Sort vẫn đẩy completed/cancelled xuống cuối và dùng id phá hòa.
+
+Ví dụ q không khớp dự án nào nhưng vẫn còn dự án công khai khác; stats không về0 chỉ vì bộ lọc rỗng.
+
+```json
+{
+  "items": [], "total": 0, "page": 1, "pageSize": 9, "totalPages": 1,
+  "stats": { "open": 2, "coveragePct": 75, "confirmedUnits": 9, "missingNeeds": 1 }
+}
+```
+
+GET /api/users/{id}/profile giữ200 Profile với whitelist id/name/bio/identityVerified/role/stats/projects/helped. projects chỉ dự án công khai do người đó điều phối; helped chỉ khoản confirmed của người đó thuộc dự án công khai. coordinated=projects.length; completed đếm completed trongprojects; confirmedContributions=helped.length, không cộngquantity; projectsHelped là số projectId duy nhất tronghelped. Hai khoản confirmed cùngproject đếm2 dòng/1 dự án. Hidden/deleted bị loại trước mọi count; restore đủ điều kiện cho phép hiện lại mà không sửa lịch sử gốc.
+
+Profile tồn tại nhưng không có lịch sử công khai vẫn200 với mảng rỗng/stat0. UUID sai/người không tồn tại trả404 USER_NOT_FOUND. Không trả email/phone/passwordHash/token/session/OAuth/payout/assessment/audit riêng. Endpointpublic cùng projection dù caller là guest/user/owner/verifier/admin; dashboard riêng và detail20 vẫn theo quyền riêng. Dữ liệu công khai do người dùng tự viết trongbio giữ chính sách79, không thêm kiểm duyệtbio ở15.
+
+Implementation: helper domain isPublicProject + toPublicSummaries kiểm raw flags trước DTO, SQL publicProjectCondition cho nguồn BE, sourceForPublicProfile tách khỏi dashboard riêng. PATCH/me/profile trả Profile dùng cùng nguồn công khai. HTTP DTO/schema DB không đổi, chỉ thêm optional deletedAt cho raw ProjectRow và mapper/seed; không cần migration/Supabase update. No-store của69 giữ nguyên. Bộ test riêng18/15 kiểm HTTP trên DB cô lập và mock; FE19 vẫn cần render kết quả/stats/pagination từ API, giữ query trên URL và xử lý empty/reset filter theo Jira. Chưa nghiệm thu UI hoặc thao tác qua ứng dụng Postman.
+
 ### SCRUM-20 / FE-21 — BE đã triển khai và kiểm chứng local
 
 An chọn1A/2A/3A và đã duyệt [thiết kế](superpowers/specs/2026-11-30-scrum-20-design.md)/[kế hoạch chi tiết](superpowers/plans/2026-11-30-scrum-20.md). Verifier khác chỉ đọc hồ sơ riêng ở pending_verification; draft chỉ chủ/admin. Guest/người ngoài không nhận đánh giá quy tắc/AI, lý do trả hồ sơ và nhật ký xác minh nội bộ. Giữ key DTO với null/mảng lọc và thêm permissions để FE dùng. Quyền hidden của69 giữ nguyên. Schema/DTO được cập nhật trước logic BE. Ngày30/11/2026 npm test261/261, typecheck/build đạt; [evidence](evidence/scrum-20-verification.md), [Postman](postman-scrum-20.md). FE21 chưa nghiệm thu, không cần migration mới.
@@ -454,9 +479,9 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | Jira BE / FE | Method và path | Request và quyền | Response, lỗi và hành vi FE cần biết | Cần chốt |
 | --- | --- | --- | --- | --- |
 | [SCRUM-79](https://phaman0301.atlassian.net/browse/SCRUM-79) [SCRUM-14](https://phaman0301.atlassian.net/browse/SCRUM-14) | `PATCH /api/me/profile` | Chủ tài khoản đăng nhập. `displayName` 2–100 ký tự sau trim, `bio` 0–500 ký tự dạng văn bản thuần. | `200` kèm hồ sơ mới. `400` có lỗi từng trường. Tài khoản khóa `403`. `GET /api/users/{id}/profile` trả `bio` mới. | Wrapper response và cách xử lý field ngoài schema. |
-| [SCRUM-15](https://phaman0301.atlassian.net/browse/SCRUM-15) | `GET /api/users/{id}/profile` | Công khai. | Loại dự án ẩn khỏi lịch sử tham gia, giữ quy tắc bảo mật dữ liệu định danh. | — |
+| [SCRUM-15](https://phaman0301.atlassian.net/browse/SCRUM-15) | `GET /api/users/{id}/profile` | Công khai; nguồn và count như mục18/15 phía trên. | Dự án ẩn/xóa không vào projects/helped/stats; whitelist dữ liệu định danh công khai. | BE đã kiểm local cùng PATCH79; Postman/human review còn chờ, phần lọc cơ bản kế thừa69. |
 | [SCRUM-16](https://phaman0301.atlassian.net/browse/SCRUM-16) [SCRUM-17](https://phaman0301.atlassian.net/browse/SCRUM-17) | `GET /api/me/dashboard` | Phiên hiện tại. | Thêm danh sách khoản chờ đối soát trên dự án mình điều phối, có ID để mở đúng nơi. Trả danh sách rỗng khi không có việc. | Tên danh sách và DTO từng dòng. |
-| [SCRUM-18](https://phaman0301.atlassian.net/browse/SCRUM-18) [SCRUM-19](https://phaman0301.atlassian.net/browse/SCRUM-19) | `GET /api/projects` | Công khai, dùng query lọc/sắp xếp/phân trang hiện tại. | `items`, `total` và `stats` áp dụng cùng điều kiện công khai và cờ ẩn. | — |
+| [SCRUM-18](https://phaman0301.atlassian.net/browse/SCRUM-18) [SCRUM-19](https://phaman0301.atlassian.net/browse/SCRUM-19) | `GET /api/projects` | Công khai; query hiện có, stats global/clamp theo1A2A. | items/total/stats dùng nguồn đủ điều kiện công khai; tìm/lọc không mở lại dự án ẩn. | BE/mock đã kiểm local; FE19/Postman/human review còn chờ. |
 | [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-21](https://phaman0301.atlassian.net/browse/SCRUM-21) | `GET /api/projects/{id}` | Contract permissions/projection tại mục SCRUM-20 phía trên, BE đã kiểm local. | Ma trận đọc, fieldnull/audit lọc,404 và giữ quyền hidden69. | FE21 tích hợp tabs/view/actions và accessLost khi reject; chưa nghiệm thu màn FE/Postman người dùng. |
 | [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23) | `POST /api/projects`, `PUT /api/projects/{id}` | Chủ dự án lấy từ phiên. Bỏ chọn `treasurerId`. Nháp có tiền bắt buộc một tài khoản thuộc chủ dự án, chọn ngân hàng từ danh mục. Mục tiêu từng hạng mục tiền ≤ 10 triệu VND. Bỏ hết nhu cầu tiền thì xóa thông tin nhận tiền khi lưu. | Tạo/sửa trả chi tiết nháp để mở lại form. FE hiển thị cảnh báo dữ liệu cũ bị gắn cờ. Mã hiện tại `201` khi tạo và `200` khi sửa. | Duyệt thiết kế `payout.bankCode`, danh mục và giới hạn chuỗi trong kế hoạch 22–24. |
 | [SCRUM-24](https://phaman0301.atlassian.net/browse/SCRUM-24) [SCRUM-25](https://phaman0301.atlassian.net/browse/SCRUM-25) | `POST /api/projects/{id}/submit` | Chủ dự án gửi bản nháp đã lưu. Kiểm lại dữ liệu và thông tin nhận tiền nếu có nhu cầu tiền. | Thành công chuyển `pending_verification` và lưu bản chụp hồ sơ cùng đánh giá/audit trong transaction. Lỗi nghiệp vụ `422 VALIDATION_FAILED` theo field, giữ nháp. Response giữ ProjectDetail, API đọc lịch sử thực hiện ở 36/37. | Duyệt schema snapshot và phương án lưu trong kế hoạch 22–24. |

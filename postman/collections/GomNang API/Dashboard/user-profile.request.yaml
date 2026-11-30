@@ -1,5 +1,8 @@
 $kind: http-request
 name: 'Get User Profile'
+description: |-
+  SCRUM-15: public profile only. Hidden/deleted/private projects do not appear in projects/helped or counts.
+  The same public projection applies for guest, owner and admin. No email, phone or credentials are returned.
 method: GET
 url: '{{base_url}}/api/users/{{user_id}}/profile'
 order: 2000

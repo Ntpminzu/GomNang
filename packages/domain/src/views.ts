@@ -15,6 +15,7 @@ import type {
   UserRef,
   UserRow,
 } from './types.ts'
+import { isPublicProject } from './public-projects.ts'
 
 /**
  * Ghép các dòng dữ liệu thô thành đúng hình dạng API trả về.
@@ -64,6 +65,10 @@ export function toSummary(project: ProjectRow, needs: NeedRow[], contributions: 
       contributions.filter((c) => c.projectId === project.id),
     ),
   }
+}
+
+export function toPublicSummaries(projects: readonly ProjectRow[], needs: NeedRow[], contributions: ContributionRow[]): ProjectSummary[] {
+  return projects.filter(isPublicProject).map((project) => toSummary(project, needs, contributions))
 }
 
 export function toMember(user: UserRow): Member {

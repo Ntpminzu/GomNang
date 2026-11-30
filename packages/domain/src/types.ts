@@ -64,6 +64,8 @@ export type ProjectRow = {
   hiddenAt?: string | null
   hiddenBy?: string | null
   hiddenReason?: string | null
+  /** Cờ xóa mềm nội bộ; optional cho dữ liệu mock cũ. Không đưa vào public DTO. */
+  deletedAt?: string | null
   /** Optional để đọc được dữ liệu mock cũ. */
   payout?: PayoutInput | null
   rejectionReason: string | null
