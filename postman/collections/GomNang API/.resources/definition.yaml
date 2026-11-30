@@ -1,0 +1,17 @@
+$kind: collection
+description: |-
+  Collection for the GomNang community charity platform API.
+  Base URL is configured via the {{base_url}} variable (default: http://localhost:4000).
+  Most endpoints require a Bearer JWT token — set {{token}} after login.
+variables:
+  base_url: http://localhost:4000
+  token: ""
+  project_id: ""
+  contribution_id: ""
+  expense_id: ""
+  file_id: ""
+  user_id: ""
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"

@@ -79,6 +79,7 @@ export async function createProject(raw: ProjectInput, mode: DemoMode = 'normal'
     ...content(input),
     status: 'draft',
     coordinatorId: user.id,
+    treasurerId: null,
     rejectionReason: null,
     report: null,
     createdAt: now(),
@@ -107,7 +108,7 @@ export async function updateProject(id: string, raw: ProjectInput, mode: DemoMod
 
   const input = normalizeInput(raw)
   checkProjectRules(store, input, project.coordinatorId)
-  Object.assign(project, content(input))
+  Object.assign(project, content(input), { treasurerId: project.treasurerId })
   replaceNeeds(store, id, input.needItems)
   writeStore(store)
   return detailOf(store, project)

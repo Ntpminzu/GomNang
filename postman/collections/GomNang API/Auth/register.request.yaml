@@ -1,0 +1,17 @@
+$kind: http-request
+name: Register
+method: POST
+url: '{{base_url}}/api/auth/register'
+order: 2000
+auth:
+  type: noauth
+body:
+  type: json
+  content: |-
+    {
+      "name": "Nguyen Van A",
+      "phone": "0912345678",
+      "email": "user@example.com",
+      "password": "password123",
+      "confirmPassword": "password123"
+    }

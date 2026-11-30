@@ -27,6 +27,7 @@ export const toProjectRow = (p: typeof projects.$inferSelect): ProjectRow => ({
   status: p.status,
   coordinatorId: p.coordinatorId,
   treasurerId: p.treasurerId,
+  payout: p.payout,
   rejectionReason: p.rejectionReason,
   report: p.report,
   createdAt: iso(p.createdAt),
@@ -40,4 +41,5 @@ export const toNeedRow = (n: typeof needItems.$inferSelect): NeedRow => ({
   targetQty: n.targetQty,
   position: n.position,
   shift: n.shift ?? null,
+  moneyUnitReviewRequired: n.moneyUnitReviewRequired,
 })

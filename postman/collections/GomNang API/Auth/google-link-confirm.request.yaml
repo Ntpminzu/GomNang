@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'Google OAuth - Link Confirm'
+method: POST
+url: '{{base_url}}/api/auth/google/link-confirm'
+order: 10000
+auth:
+  type: noauth
+body:
+  type: json
+  content: |-
+    {
+      "password": "password123",
+      "confirm": true
+    }

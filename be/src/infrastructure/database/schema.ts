@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, customType, date, doublePrecision, index, uniqueIndex, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core'
+import { boolean, check, customType, date, doublePrecision, index, uniqueIndex, integer, bigint, jsonb, pgEnum, pgTable, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core'
+import type { PayoutInput, ProjectInput } from '@gomnang/domain/types.ts'
+import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -75,6 +77,7 @@ export const projects = pgTable(
       .notNull()
       .references(() => users.id),
     treasurerId: uuid('treasurer_id').references(() => users.id),
+    payout: jsonb('payout').$type<PayoutInput>(),
     rejectionReason: text('rejection_reason'),
     // Báo cáo tổng kết, ghi khi người điều phối chốt dự án (Đang thực hiện → Đã hoàn thành).
     report: text('report'),
@@ -90,6 +93,24 @@ export const projects = pgTable(
     index('projects_status_idx').on(t.status),
   ],
 )
+
+/** Bản chụp hồ sơ gửi xác minh, ghi trong transaction chuyển trạng thái. */
+export const verificationSubmissions = pgTable('verification_submissions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => projects.id),
+  submissionNo: integer('submission_no').notNull(),
+  submittedBy: uuid('submitted_by').notNull().references(() => users.id),
+  submittedAt: createdAt(),
+  schemaVersion: integer('schema_version').notNull().default(1),
+  snapshot: jsonb('snapshot').$type<ProjectInput & {
+    bankName: string | null
+    needItems: (ProjectInput['needItems'][number] & { id: string; position: number })[]
+  }>().notNull(),
+  ruleAssessment: jsonb('rule_assessment').$type<AssessmentResult>().notNull(),
+}, (t) => [
+  uniqueIndex('verification_submissions_project_no').on(t.projectId, t.submissionNo),
+  check('verification_submissions_no_positive', sql`${t.submissionNo} > 0`),
+]).enableRLS()
 
 /**
  * Chỉ mục RAG đã được embedding. Chỉ dữ liệu công khai mới được đồng bộ vào đây;
@@ -149,12 +170,13 @@ export const needItems = pgTable(
     label: text('label').notNull(),
     unit: text('unit').notNull(),
     kind: needKind('kind').notNull(),
-    targetQty: integer('target_qty').notNull(),
+    targetQty: bigint('target_qty', { mode: 'number' }).notNull(),
+    moneyUnitReviewRequired: boolean('money_unit_review_required').notNull().default(false),
     position: integer('position').notNull(),
     // Ca tình nguyện cho nhu cầu công sức / kỹ năng; null với các loại khác.
     shift: jsonb('shift').$type<Shift>(),
   },
-  (t) => [check('need_items_target_positive', sql`${t.targetQty} > 0`), index('need_items_project_idx').on(t.projectId)],
+  (t) => [check('need_items_target_positive', sql`${t.targetQty} > 0 AND ${t.targetQty} <= 9007199254740991`), index('need_items_project_idx').on(t.projectId)],
 )
 
 export const contributions = pgTable(
@@ -170,13 +192,13 @@ export const contributions = pgTable(
     contributorId: uuid('contributor_id')
       .notNull()
       .references(() => users.id),
-    quantity: integer('quantity').notNull(),
+    quantity: bigint('quantity', { mode: 'number' }).notNull(),
     status: contributionStatus('status').notNull().default('committed'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
-    check('contributions_quantity_positive', sql`${t.quantity} > 0`),
+    check('contributions_quantity_positive', sql`${t.quantity} > 0 AND ${t.quantity} <= 9007199254740991`),
     index('contributions_project_idx').on(t.projectId),
     index('contributions_need_idx').on(t.needItemId),
   ],
@@ -315,7 +337,7 @@ export const expenses = pgTable(
     needItemId: uuid('need_item_id')
       .notNull()
       .references(() => needItems.id),
-    amount: integer('amount').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
     description: text('description').notNull(),
     receiptUrl: text('receipt_url'),
     receiptFileId: uuid('receipt_file_id').references(() => files.id),
@@ -329,7 +351,7 @@ export const expenses = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    check('expenses_amount_positive', sql`${t.amount} > 0`),
+    check('expenses_amount_positive', sql`${t.amount} > 0 AND ${t.amount} <= 9007199254740991`),
     check('expenses_reviewer_not_recorder', sql`${t.reviewedBy} IS NULL OR ${t.reviewedBy} <> ${t.recordedBy}`),
     index('expenses_project_idx').on(t.projectId),
     // Một chứng từ chỉ gắn với một khoản chi, kể cả khi hai request ghi chi chạy cùng lúc.

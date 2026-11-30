@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import type { AssessmentRow, AuditRow, ContributionRow, ContributionStatus, NeedItem, NeedRow, ProjectDetail, ProjectInput, ProjectRow, ProjectStatus, ProjectSummary, QueueItem, UserRow } from '@gomnang/domain/types.ts'
 import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
@@ -13,6 +13,17 @@ import { toAssessmentRow } from '../verification/verification.mapper.ts'
 
 import { loadChildren } from '../projects/projects.repository.ts'
 import { usersById } from '../users/users.repository.ts'
+import { verificationSubmissions } from '../../infrastructure/database/schema.ts'
+
+export async function insertSubmission(
+  exec: Exec,
+  values: Omit<typeof verificationSubmissions.$inferInsert, 'id' | 'submissionNo' | 'submittedAt' | 'schemaVersion'>,
+) {
+  // Caller giữ khóa project trong cùng transaction, nên số lần gửi được cấp tuần tự.
+  const [last] = await exec.select({ value: sql<number>`coalesce(max(${verificationSubmissions.submissionNo}), 0)::integer` })
+    .from(verificationSubmissions).where(eq(verificationSubmissions.projectId, values.projectId))
+  await exec.insert(verificationSubmissions).values({ ...values, submissionNo: last.value + 1 })
+}
 export async function listQueue(exec: Exec): Promise<QueueItem[]> {
   const rows = (
     await exec.select().from(projects).where(eq(projects.status, 'pending_verification')).orderBy(asc(projects.updatedAt))

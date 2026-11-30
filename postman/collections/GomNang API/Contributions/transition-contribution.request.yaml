@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'Transition Contribution'
+method: POST
+url: '{{base_url}}/api/contributions/{{contribution_id}}/transition'
+order: 3000
+pathVariables:
+  - key: contribution_id
+    value: '{{contribution_id}}'
+body:
+  type: json
+  content: |-
+    {
+      "to": "delivered",
+      "note": "Đã giao tận tay lúc 9h sáng."
+    }

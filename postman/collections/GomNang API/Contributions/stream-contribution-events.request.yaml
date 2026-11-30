@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'Stream Contribution Events (SSE)'
+method: GET
+url: '{{base_url}}/api/projects/{{project_id}}/contributions/events'
+order: 1000
+pathVariables:
+  - key: project_id
+    value: '{{project_id}}'
+headers:
+  - key: Accept
+    value: text/event-stream
+  - key: Cache-Control
+    value: no-cache

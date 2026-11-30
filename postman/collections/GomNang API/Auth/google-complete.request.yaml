@@ -1,0 +1,7 @@
+$kind: http-request
+name: 'Google OAuth - Complete'
+method: POST
+url: '{{base_url}}/api/auth/google/complete'
+order: 9000
+auth:
+  type: noauth

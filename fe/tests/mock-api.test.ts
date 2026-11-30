@@ -114,11 +114,11 @@ test('khách chưa đăng nhập tạo dự án → 401', async () => {
 
 test('dữ liệu sai quy tắc → 422 kèm lỗi theo từng trường, giống backend', async () => {
   setSessionUser(U.khanh)
-  const input = { ...draftInput(), treasurerId: U.khanh }
+  const input = { ...draftInput(), name: '' }
   await assert.rejects(createProject(input), (err: unknown) => {
     assert.ok(err instanceof ApiError)
     assert.equal(err.status, 422)
-    assert.match(err.details?.treasurerId ?? '', /BR-003/)
+    assert.ok(err.details?.name)
     return true
   })
 })

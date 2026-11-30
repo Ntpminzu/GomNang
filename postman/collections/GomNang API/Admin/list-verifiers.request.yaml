@@ -1,0 +1,5 @@
+$kind: http-request
+name: 'List Verifiers'
+method: GET
+url: '{{base_url}}/api/admin/verifiers'
+order: 1000

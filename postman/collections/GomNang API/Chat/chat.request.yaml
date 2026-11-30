@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'Chat (Ask a Question)'
+method: POST
+url: '{{base_url}}/api/chat'
+order: 2000
+auth:
+  type: noauth
+body:
+  type: json
+  content: |-
+    {
+      "message": "Có những dự án thiện nguyện nào đang kêu gọi hỗ trợ?",
+      "history": []
+    }

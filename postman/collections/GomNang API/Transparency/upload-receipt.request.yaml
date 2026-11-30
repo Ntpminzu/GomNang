@@ -1,0 +1,26 @@
+$kind: http-request
+name: 'Upload Receipt'
+method: POST
+url: '{{base_url}}/api/projects/{{project_id}}/receipts'
+order: 2000
+pathVariables:
+  - key: project_id
+    value: '{{project_id}}'
+headers:
+  - key: x-file-name
+    value: receipt.jpg
+    description: 'Original filename of the receipt'
+  - key: Content-Type
+    value: image/jpeg
+    description: 'MIME type: image/jpeg, image/png, image/webp, or application/pdf. Raw binary body — max 3 MB.'
+body:
+  type: text
+  content: ''
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const json = pm.response.json();
+      if (json.id) {
+        pm.collectionVariables.set('file_id', json.id);
+      }

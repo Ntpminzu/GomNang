@@ -1,0 +1,12 @@
+$kind: http-request
+name: 'Google OAuth - Start'
+method: GET
+url: '{{base_url}}/api/auth/google/start'
+order: 8000
+auth:
+  type: noauth
+queryParams:
+  - key: next
+    value: /
+    description: 'Return path after login (optional)'
+    disabled: true

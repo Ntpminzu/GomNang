@@ -1,0 +1,5 @@
+$kind: http-request
+name: 'List Members'
+method: GET
+url: '{{base_url}}/api/users'
+order: 1000

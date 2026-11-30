@@ -1,0 +1,8 @@
+$kind: http-request
+name: 'Submit Project for Verification'
+method: POST
+url: '{{base_url}}/api/projects/{{project_id}}/submit'
+order: 2000
+pathVariables:
+  - key: project_id
+    value: '{{project_id}}'

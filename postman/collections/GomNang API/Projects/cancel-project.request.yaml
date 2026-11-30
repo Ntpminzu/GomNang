@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'Cancel Project'
+method: POST
+url: '{{base_url}}/api/projects/{{project_id}}/cancel'
+order: 9000
+pathVariables:
+  - key: project_id
+    value: '{{project_id}}'
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Dự án không thể tiếp tục theo kế hoạch."
+    }

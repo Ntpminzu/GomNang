@@ -27,7 +27,9 @@ export async function getProject(deps: ProjectsDeps, id: string, user: UserRow |
     const project = await deps.projects.findProject(db, id)
     // Không có quyền xem thì trả 404 chứ không phải 403: không để lộ là dự án có tồn tại.
     if (!project || !canViewProject(project, user)) throw projectNotFound()
-    return (await deps.projects.loadDetail(db, id))
+    const detail = await deps.projects.loadDetail(db, id)
+    if (detail && user?.id !== project.coordinatorId && user?.role !== 'verifier') detail.payout = null
+    return detail
 }
 
 export async function createProject(deps: ProjectsDeps, input: ProjectInput, user: UserRow) {
@@ -35,7 +37,7 @@ export async function createProject(deps: ProjectsDeps, input: ProjectInput, use
 
     const id = await db.transaction(async (tx) => {
       // Người điều phối luôn là người đang đăng nhập — không bao giờ lấy từ body do client gửi.
-      await checkProjectRules(tx, deps.today(), input, user.id, deps.users.findUser)
+      checkProjectRules(deps.today(), input, user.id)
       const projectId = await deps.projects.insertProject(tx, input, user.id)
       await deps.audit.appendAudit(tx, {
         projectId,
@@ -60,7 +62,7 @@ export async function updateProject(deps: ProjectsDeps, id: string, input: Proje
       const project = await deps.projects.findProject(tx, id, { lock: true })
       if (!project || !canViewProject(project, user)) throw projectNotFound()
       ensure(canEditProject(project, user))
-      await checkProjectRules(tx, deps.today(), input, project.coordinatorId, deps.users.findUser)
+      checkProjectRules(deps.today(), input, project.coordinatorId)
       await deps.projects.updateProjectContent(tx, id, input)
     })
 

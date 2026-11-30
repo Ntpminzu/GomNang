@@ -1,3 +1,4 @@
+import { validatePayout } from './validate-project.ts'
 import {
   ACCEPTING_STATUSES,
   PUBLIC_PROJECT_STATUSES,
@@ -36,7 +37,7 @@ export type RuleFailure = {
 }
 export type RuleResult = { ok: true } | RuleFailure
 
-type ProjectRef = Pick<ProjectRow, 'status' | 'coordinatorId' | 'treasurerId'>
+type ProjectRef = Pick<ProjectRow, 'status' | 'coordinatorId' | 'treasurerId' | 'payout'>
 
 const OK: RuleResult = { ok: true }
 const fail = (kind: RuleFailure['kind'], code: string, message: string): RuleFailure => ({
@@ -171,7 +172,7 @@ export function canCancelProject(project: ProjectRef, actor: Actor, input: Cance
  */
 export function canCommit(
   project: ProjectRef,
-  need: { targetQty: number; committedQty: number; kind: NeedKind },
+  need: { targetQty: number; committedQty: number; kind: NeedKind; unit?: string; moneyUnitReviewRequired?: boolean },
   quantity: number,
   actor: Pick<Actor, 'id'>,
 ): RuleResult {
@@ -185,6 +186,12 @@ export function canCommit(
         ? 'Người điều phối không tự cam kết tiền cho dự án của mình: không ai khác được xác nhận khoản tiền đó (BR-003).'
         : 'Dự án không có người phụ trách tài chính nên không ai xác nhận được đóng góp của chính người điều phối. Phần bạn tự lo hãy kể trong Bảng tin.',
     )
+  if (need.kind === 'money' && (
+    Object.keys(validatePayout(project.payout)).length > 0
+    || need.moneyUnitReviewRequired
+    || (need.unit !== undefined && need.unit !== 'VND')
+  ))
+    return fail('conflict', 'PROJECT_NOT_ACCEPTING', 'Hồ sơ nhận tiền cần được cập nhật trước khi nhận khoản mới.')
   if (!Number.isInteger(quantity) || quantity <= 0)
     return fail('invalid', 'INVALID_QUANTITY', 'Số lượng cam kết phải là số nguyên lớn hơn 0.')
 

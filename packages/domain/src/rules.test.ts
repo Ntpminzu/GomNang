@@ -28,7 +28,10 @@ const CONTRIBUTOR = { id: 'an', role: 'user' as const }
 const STRANGER = { id: 'hung', role: 'user' as const }
 const VERIFIER = { id: 'tam', role: 'verifier' as const }
 
-const project = (status: ProjectStatus) => ({ status, coordinatorId: 'khanh', treasurerId: 'mai' })
+const project = (status: ProjectStatus) => ({
+  status, coordinatorId: 'khanh', treasurerId: 'mai',
+  payout: { bankCode: 'VCB', accountName: 'KHANH', accountNumber: '00123456' },
+})
 const delivered = { status: 'delivered' as const, contributorId: 'an' }
 const committed = { status: 'committed' as const, contributorId: 'an' }
 

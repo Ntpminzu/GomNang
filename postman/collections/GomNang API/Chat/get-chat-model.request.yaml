@@ -1,0 +1,7 @@
+$kind: http-request
+name: 'Get Chat Model Info'
+method: GET
+url: '{{base_url}}/api/chat/model'
+order: 1000
+auth:
+  type: noauth

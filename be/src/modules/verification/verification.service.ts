@@ -11,6 +11,7 @@ import type { AiAssessmentInput } from './verification.schema.ts'
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 import { checkProjectRules } from '../projects/projects.validation.ts'
+import { findBank } from '@gomnang/domain/banks.ts'
 
 export async function getQueue(deps: VerificationDeps, user: UserRow) {
   const { db } = deps
@@ -30,9 +31,30 @@ export async function submitProject(deps: VerificationDeps, id: string, user: Us
 
       // Kiểm lại quy tắc cứng trên dữ liệu đã lưu: ngày bắt đầu có thể đã trôi vào quá khứ kể từ lúc tạo.
       const input = await deps.projects.loadProjectInput(tx, project)
-      await checkProjectRules(tx, deps.today(), input, project.coordinatorId, deps.users.findUser)
+      const { needs } = await deps.projects.loadChildren(tx, [id])
+      const unitErrors: Record<string, string> = {}
+      needs.forEach((need, index) => {
+        if (need.kind === 'money' && (need.moneyUnitReviewRequired || need.unit !== 'VND'))
+          unitErrors[`needItems.${index}.unit`] = 'Cần cập nhật đơn vị tiền về VND trước khi gửi xác minh.'
+      })
+      if (Object.keys(unitErrors).length > 0)
+        throw new HttpError(422, 'VALIDATION_FAILED', 'Dữ liệu dự án chưa hợp lệ.', unitErrors)
+      checkProjectRules(deps.today(), input, project.coordinatorId)
 
       const assessment = assessProject(input, await deps.projects.activeProjectNames(tx, id))
+      await deps.verification.insertSubmission(tx, {
+        projectId: id,
+        submittedBy: user.id,
+        snapshot: {
+          ...input,
+          bankName: input.payout ? findBank(input.payout.bankCode)?.name ?? null : null,
+          needItems: needs.map((need) => ({
+            id: need.id, position: need.position, label: need.label, unit: need.unit,
+            kind: need.kind, targetQty: need.targetQty, shift: need.shift,
+          })),
+        },
+        ruleAssessment: assessment,
+      })
       await deps.verification.insertAssessment(tx, id, assessment)
       await deps.projects.setProjectStatus(tx, id, 'pending_verification', null)
       await deps.audit.appendAudit(tx, {
