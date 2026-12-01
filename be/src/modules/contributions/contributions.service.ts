@@ -63,10 +63,11 @@ export async function transitionContribution(deps: ContributionsDeps, id: string
       const need = await deps.contributions.findNeed(tx, contribution.needItemId)
       if (!project || !need) throw contributionNotFound()
       const ownWithdrawal = user.id === contribution.contributorId && contribution.status === 'committed' && to === 'cancelled'
-      if (project.hiddenAt && !canViewProject(project, user) && !ownWithdrawal) throw contributionNotFound()
+      if (!canViewProject(project, user) && !(project.hiddenAt && ownWithdrawal)) throw contributionNotFound()
 
       ensure(canTransitionContribution(contribution, to, project, need.kind, user))
-      await deps.contributions.setContributionStatus(tx, id, to)
+      const changed = await deps.contributions.setContributionStatus(tx, id, contribution.status, to)
+      if (!changed) throw new HttpError(409, 'INVALID_TRANSITION', 'Trạng thái đóng góp đã thay đổi.')
       await deps.audit.appendAudit(tx, {
         projectId: project.id,
         entityType: 'contribution',

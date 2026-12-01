@@ -214,9 +214,19 @@ Khanh có thể đối chiếu DTO đề xuất với màn hình tương ứng. 
 |---|---|
 | [SCRUM-38 / 80](superpowers/plans/2026-12-01-scrum-38.md) | Duyệt/trả trực tiếp, một quyết định mỗi lần nộp. Xem contract mục tiêu ở dưới. |
 | [SCRUM-32 / 33](superpowers/plans/2026-12-01-scrum-32.md) | BE và banner đã kiểm local trên `An_feature_scrum32`. FE-33 có thể tích hợp màn đề nghị và so sánh. |
-| [SCRUM-39 / 40](superpowers/plans/2026-12-01-scrum-39.md) | Quyền tạo cam kết, xác nhận khoản đã bàn giao và dữ liệu thủ quỹ cũ. |
+| [SCRUM-39 / 40](superpowers/plans/2026-12-01-scrum-39.md) | Đã triển khai local trên `An_feature_scrum39`, chờ review nhánh. |
 | [SCRUM-43 / 44](superpowers/plans/2026-12-01-scrum-43.md) | Hướng dẫn chuyển tiền theo người xem, hạng mục và phiên bản tài khoản. |
 | [SCRUM-45 / 46](superpowers/plans/2026-12-01-scrum-45.md) | “Tôi đã góp tiền” mở form nhập số tiền và gửi ảnh bill. Chủ tự đối chiếu trước khi xác nhận. |
+
+### SCRUM-39 / FE-40 — quyền cam kết và xác nhận
+
+**Sẵn sàng kiểm local trên nhánh `An_feature_scrum39`.** Hai route giữ đúng cấu trúc request/response hiện có. [Kế hoạch và ca kiểm](superpowers/plans/2026-12-01-scrum-39.md)
+
+`POST /api/projects/{id}/contributions` nhận `{"needItemId":"UUID","quantity":5}`. Chủ dự án gọi cho mình nhận 403 `SELF_PLEDGE` trên cả năm loại nhu cầu, kể cả dự án cũ có thủ quỹ. Người góp đủ điều kiện nhận 201 DTO `Contribution`.
+
+`POST /api/contributions/{id}/transition` nhận `{"to":"confirmed","note":"Đã nhận đủ."}`. Chỉ chủ dự án xác nhận khoản `delivered` của người khác. Cùng người góp trả 403 `SELF_CONFIRMATION`. Sai cạnh trả 409 `INVALID_TRANSITION`. Người khác xác nhận trả 403 `NOT_ALLOWED` cho nhu cầu phi tiền, giữ `MONEY_NEEDS_COORDINATOR` cho route tiền cũ. Thành công trả DTO `Contribution` với `status:"confirmed"` và ghi một audit trước khi phát sự kiện cập nhật.
+
+FE dùng `permissions.actions.contribute` để hiện nút và dùng `allowedTransitions` theo từng dòng. Tải lại khi BE trả 403/409. Khoản cũ do thủ quỹ tạo vẫn bàn giao và được chủ xác nhận. [Ma trận quyền và ví dụ](superpowers/plans/2026-12-01-scrum-39.md)
 
 ### SCRUM-32 / FE-33 — đề nghị sửa dự án công khai
 

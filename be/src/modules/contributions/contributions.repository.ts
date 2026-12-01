@@ -41,6 +41,9 @@ export async function findContribution(exec: Exec, id: string, opts: { lock?: bo
   return row ? toContributionRow(row) : null
 }
 
-export async function setContributionStatus(exec: Exec, id: string, status: ContributionStatus) {
-  await exec.update(contributions).set({ status, updatedAt: new Date() }).where(eq(contributions.id, id))
+export async function setContributionStatus(exec: Exec, id: string, expected: ContributionStatus, status: ContributionStatus) {
+  const [changed] = await exec.update(contributions).set({ status, updatedAt: new Date() })
+    .where(and(eq(contributions.id, id), eq(contributions.status, expected)))
+    .returning({ id: contributions.id })
+  return !!changed
 }

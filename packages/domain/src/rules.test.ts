@@ -20,7 +20,7 @@ import {
   canViewProject,
   type RuleResult,
 } from './rules.ts'
-import type { ProjectStatus } from './types.ts'
+import { NEED_KINDS, type ProjectStatus } from './types.ts'
 import { ledgerLines } from './views.ts'
 
 const COORDINATOR = { id: 'khanh', role: 'user' as const }
@@ -124,7 +124,7 @@ test('BR-003: tiền chỉ người điều phối được xác nhận, ngườ
   const p = project('published')
   assertFails(canTransitionContribution(delivered, 'confirmed', p, 'money', TREASURER), 'MONEY_NEEDS_COORDINATOR')
   assert.equal(canTransitionContribution(delivered, 'confirmed', p, 'money', COORDINATOR).ok, true)
-  assert.equal(canTransitionContribution(delivered, 'confirmed', p, 'goods', TREASURER).ok, true)
+  assertFails(canTransitionContribution(delivered, 'confirmed', p, 'goods', TREASURER), 'NOT_ALLOWED')
 })
 
 test('không được nhảy cóc trạng thái đóng góp', () => {
@@ -138,7 +138,8 @@ test('allowedTransitions trả đúng những nút được hiện cho từng ng
   const p = project('published')
   assert.deepEqual(allowedTransitions(committed, p, 'goods', CONTRIBUTOR), ['delivered', 'cancelled'])
   assert.deepEqual(allowedTransitions(delivered, p, 'goods', CONTRIBUTOR), [])
-  assert.deepEqual(allowedTransitions(delivered, p, 'goods', TREASURER), ['confirmed'])
+  assert.deepEqual(allowedTransitions(delivered, p, 'goods', TREASURER), [])
+  assert.deepEqual(allowedTransitions(delivered, p, 'goods', COORDINATOR), ['confirmed'])
   assert.deepEqual(allowedTransitions(delivered, p, 'goods', null), [])
 })
 
@@ -243,11 +244,24 @@ test('chủ dùng luồng tự khai cho mọi loại nhu cầu', () => {
   const money = { ...goods, kind: 'money' as const }
   const noTreasurer = { ...project('published'), treasurerId: null }
   assertFails(canCommit(project('published'), money, 10, COORDINATOR), 'SELF_PLEDGE')
-  assertFails(canCommit(noTreasurer, goods, 10, COORDINATOR), 'SELF_PLEDGE')
-  assertFails(canCommit(project('published'), goods, 10, COORDINATOR), 'SELF_PLEDGE')
+  for (const kind of NEED_KINDS) {
+    assertFails(canCommit(noTreasurer, { ...goods, kind }, 10, COORDINATOR), 'SELF_PLEDGE')
+    assertFails(canCommit(project('published'), { ...goods, kind }, 10, COORDINATOR), 'SELF_PLEDGE')
+  }
   assert.equal(canRecordOwnContribution(project('published'), goods, 10, COORDINATOR).ok, true)
   assertFails(canRecordOwnContribution(project('published'), goods, 10, CONTRIBUTOR), 'NOT_COORDINATOR')
   assert.equal(canCommit(project('published'), money, 10, TREASURER).ok, true, 'người điều phối xác nhận tiền của người tài chính')
+})
+
+test('chủ bị cấm tự xác nhận khoản cũ, còn khoản của thủ quỹ cũ được chủ xác nhận', () => {
+  const current = project('in_progress')
+  const ownOldContribution = { ...delivered, contributorId: COORDINATOR.id }
+  for (const kind of NEED_KINDS) {
+    assertFails(canTransitionContribution(ownOldContribution, 'confirmed', current, kind, COORDINATOR), 'SELF_CONFIRMATION')
+    const oldTreasurerContribution = { ...delivered, contributorId: TREASURER.id }
+    assert.equal(canTransitionContribution(oldTreasurerContribution, 'confirmed', current, kind, COORDINATOR).ok, true)
+    assertFails(canTransitionContribution(oldTreasurerContribution, 'confirmed', current, kind, TREASURER), 'SELF_CONFIRMATION')
+  }
 })
 
 test('nhờ AI đánh giá: chỉ người xác minh ngoài dự án, khi dự án đang chờ xác minh', () => {

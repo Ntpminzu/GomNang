@@ -12,8 +12,8 @@ const kinds = (id: string, today = '2026-09-14') => buildDashboard(user(id), src
 test('việc của tôi: mỗi vai thấy đúng việc mình được phép làm', () => {
   // Khanh điều phối Hoa Mai: sữa của Hùng chờ xác nhận, 1 khoản chi chờ duyệt.
   assert.deepEqual(kinds(U.khanh), ['confirm_contributions:hoaMai:1', 'review_expenses:hoaMai:1'])
-  // Mai là người tài chính Hoa Mai (xác nhận được hàng, không duyệt chi), còn 1 cam kết cơm chưa bàn giao.
-  assert.deepEqual(kinds(U.mai), ['confirm_contributions:hoaMai:1', 'deliver_pledge:hoaMai:1'])
+  // Mai có một cam kết cơm chưa bàn giao ở Hoa Mai.
+  assert.deepEqual(kinds(U.mai), ['deliver_pledge:hoaMai:1'])
   // Tâm là người xác minh: dự án bờ kênh đang chờ.
   assert.deepEqual(kinds(U.tam), ['review_project:boKenh:1'])
   // An điều phối sách giáo khoa: bộ sách của Hùng chờ xác nhận.

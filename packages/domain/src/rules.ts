@@ -218,12 +218,20 @@ export function canCancelProjectState(project: ProjectRef, actor: Actor): RuleRe
 
 type ContributionNeed = { targetQty: number; committedQty: number; kind: NeedKind; unit?: string; moneyUnitReviewRequired?: boolean }
 
+export function canPledgeForProject(project: Pick<ProjectRef, 'coordinatorId'>, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
+  return actor.id === project.coordinatorId
+    ? fail('forbidden', 'SELF_PLEDGE', 'Hãy dùng chức năng Chủ dự án tự đóng góp.')
+    : OK
+}
+
 export function canCommit(project: ProjectRef, need: ContributionNeed, quantity: number, actor: Actor): RuleResult {
   const access = requireProjectUser(actor)
   if (!access.ok) return access
   if (project.hiddenAt) return canWriteProject(project)
-  if (actor.id === project.coordinatorId)
-    return fail('forbidden', 'SELF_PLEDGE', 'Hãy dùng chức năng Chủ dự án tự đóng góp.')
+  const contributor = canPledgeForProject(project, actor)
+  if (!contributor.ok) return contributor
   return canAcceptQuantity(project, need, quantity)
 }
 
@@ -263,10 +271,7 @@ function canAcceptQuantity(project: ProjectRef, need: ContributionNeed, quantity
 /**
  * Chuyển trạng thái đóng góp.
  *   committed → delivered : người đóng góp tự báo, hoặc người điều phối ghi nhận hộ
- *   delivered → confirmed : người khác xác nhận — không bao giờ là chính người đóng góp
- *
- * Với đóng góp bằng tiền, chỉ người điều phối được xác nhận. Người phụ trách tài chính là
- * người nhận tiền, nên để họ tự xác nhận khoản mình nhận là trái BR-003.
+ *   delivered → confirmed : chủ dự án xác nhận đóng góp của người khác
  */
 export function canTransitionContribution(
   contribution: Pick<ContributionRow, 'status' | 'contributorId'>,
@@ -285,7 +290,6 @@ export function canTransitionContribution(
     return fail('conflict', 'PROJECT_NOT_ACCEPTING', 'Dự án không còn ở giai đoạn nhận đóng góp.')
 
   const isCoordinator = actor.id === project.coordinatorId
-  const isTreasurer = actor.id === project.treasurerId
   const isContributor = actor.id === contribution.contributorId
 
   // Huỷ cam kết: chỉ khi chưa bàn giao — đồ đã trao thì phải đi tiếp tới bước xác nhận, không xoá được dấu vết.
@@ -308,10 +312,10 @@ export function canTransitionContribution(
       return fail(
         'forbidden',
         'MONEY_NEEDS_COORDINATOR',
-        'BR-003: đóng góp bằng tiền phải do người điều phối xác nhận, không phải người giữ tiền.',
+        'Chỉ chủ dự án được xác nhận đóng góp bằng tiền.',
       )
-    if (!isCoordinator && !isTreasurer)
-      return fail('forbidden', 'NOT_ALLOWED', 'Chỉ người điều phối hoặc người phụ trách tài chính mới xác nhận đóng góp.')
+    if (!isCoordinator)
+      return fail('forbidden', 'NOT_ALLOWED', 'Chỉ chủ dự án được xác nhận đóng góp.')
     return OK
   }
 

@@ -15,7 +15,7 @@ import { RELEASED_BY_CANCEL } from '@gomnang/domain/rules.ts'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { seedIfEmpty } from '../../src/infrastructure/database/seed.ts'
-import { chatRequests, projects, users } from '../../src/infrastructure/database/schema.ts'
+import { chatRequests, contributions, needItems, projects, users } from '../../src/infrastructure/database/schema.ts'
 import type { ChatMessage } from '../../src/modules/chat/chat.model.ts'
 import { buildChatChunks, createIndex } from '../../src/modules/chat/chat.retrieval.ts'
 import { listPublicChatSources } from '../../src/modules/projects/projects.repository.ts'
@@ -470,7 +470,10 @@ describe('API GOM NẮNG', () => {
     assert.equal(selfConfirm.status, 403)
     assert.equal(selfConfirm.body.error.code, 'SELF_CONFIRMATION')
 
-    const confirmed = await transition(khanh, 'confirmed')
+    const race = await Promise.all([transition(khanh, 'confirmed'), transition(khanh, 'confirmed')])
+    assert.deepEqual(race.map(({ status }) => status).sort(), [200, 409])
+    assert.equal(race.find(({ status }) => status === 409)?.body.error.code, 'INVALID_TRANSITION')
+    const confirmed = race.find(({ status }) => status === 200)!
     assert.equal(confirmed.status, 200)
     assert.equal(confirmed.body.status, 'confirmed')
 
@@ -759,6 +762,35 @@ describe('API GOM NẮNG', () => {
     })
     assert.equal(res.status, 403)
     assert.equal(res.body.error.code, 'SELF_PLEDGE')
+  })
+
+  test('thủ quỹ cũ góp như người dùng khác và chủ chỉ xác nhận khoản của người khác', async () => {
+    const mai = await s.login('mai@gomnang.test')
+    const [project] = await s.db.insert(projects).values({
+      name: 'Quyên góp sách cho điểm trường', goal: 'Gửi sách cho thư viện của các em học sinh',
+      beneficiaryGroup: 'Học sinh', location: 'Điểm trường',
+      startDate: '2026-10-01', endDate: '2026-12-01', status: 'published', coordinatorId: U.khanh, treasurerId: U.mai,
+    }).returning()
+    const [need] = await s.db.insert(needItems).values({
+      projectId: project.id, kind: 'goods', label: 'Sách', unit: 'cuốn', targetQty: 10, position: 0,
+    }).returning()
+    const pledge = (token: string) => s.call('POST', `/api/projects/${project.id}/contributions`, {
+      token, body: { needItemId: need.id, quantity: 2 },
+    })
+    assert.equal((await pledge(khanh)).body.error.code, 'SELF_PLEDGE')
+    const supported = await pledge(mai)
+    assert.equal(supported.status, 201)
+    const transition = (id: string, token: string, to: string) =>
+      s.call('POST', `/api/contributions/${id}/transition`, { token, body: { to } })
+    assert.equal((await transition(supported.body.id, mai, 'delivered')).status, 200)
+    assert.equal((await transition(supported.body.id, mai, 'confirmed')).body.error.code, 'SELF_CONFIRMATION')
+    const [legacyOwner] = await s.db.insert(contributions).values({
+      projectId: project.id, needItemId: need.id, quantity: 1, contributorId: U.khanh, status: 'delivered',
+    }).returning()
+    assert.equal((await transition(legacyOwner.id, mai, 'confirmed')).body.error.code, 'NOT_ALLOWED')
+    assert.equal((await transition(legacyOwner.id, khanh, 'confirmed')).body.error.code, 'SELF_CONFIRMATION')
+    assert.equal((await transition(supported.body.id, khanh, 'confirmed')).status, 200)
+    assert.equal((await s.call('GET', `/api/projects/${project.id}`)).body.needs[0].confirmedQty, 2)
   })
 
   test('việc của tôi: cần đăng nhập, trả việc theo vai và dự án theo vai', async () => {

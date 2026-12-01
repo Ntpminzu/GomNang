@@ -132,9 +132,11 @@ export async function transitionContribution(
   const contribution = store.contributions.find((c) => c.id === id)
   const project = contribution && store.projects.find((p) => p.id === contribution.projectId)
   const need = contribution && store.needs.find((n) => n.id === contribution.needItemId)
-  if (!contribution || !project || !need) {
+  if (!contribution || !project || project.deletedAt || !need) {
     throw new ApiError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
   }
+  const withdrawHidden = project.hiddenAt && user.id === contribution.contributorId && contribution.status === 'committed' && to === 'cancelled'
+  if (!canViewProject(project, user) && !withdrawHidden) throw new ApiError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
   ensure(canTransitionContribution(contribution, to, project, need.kind, user))
 
   const from = contribution.status
@@ -149,5 +151,9 @@ export async function transitionContribution(
     reason: input.note?.trim() || null,
   })
   writeStore(store)
-  return detailOf(store, project).contributions.find((c) => c.id === id)!
+  return {
+    id, needItemId: need.id, needLabel: need.label, needKind: need.kind, unit: need.unit,
+    quantity: contribution.quantity, status: to,
+    contributor: userRef(usersMap(store), contribution.contributorId), createdAt: contribution.createdAt,
+  }
 }

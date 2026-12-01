@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { HandHeart } from 'lucide-react'
 import { toast } from 'sonner'
 import type { NeedItem } from '@gomnang/domain/types.ts'
-import { commitContribution, type DemoMode } from '@/libs/api/index.ts'
+import { commitContribution, toApiError, type DemoMode } from '@/libs/api/index.ts'
 import { ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import {
@@ -54,7 +54,14 @@ export function CommitDialog({
     if (amount > remaining) return setFieldError(`Chỉ còn thiếu ${remaining} ${need.unit}.`)
     setFieldError(undefined)
     run(
-      () => commitContribution(projectId, { needItemId: need.id, quantity: amount }, mode),
+      async () => {
+        try {
+          await commitContribution(projectId, { needItemId: need.id, quantity: amount }, mode)
+        } catch (err) {
+          if ([403, 409].includes(toApiError(err).status)) await onDone()
+          throw err
+        }
+      },
       async () => {
         toast.success(`Cảm ơn bạn! Đã ghi nhận cam kết ${amount} ${need.unit} ${need.label}.`, {
           description: 'Khi bàn giao xong, bấm "Đã bàn giao" ở tab Đóng góp để người điều phối xác nhận.',

@@ -645,6 +645,12 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Đóng góp.** Giữ ID nhu cầu, kiểm lại số đã nhận trong transaction duyệt, lưu nguồn của tài khoản đã được xác minh. Subagent rà quyền và phát hiện mã lỗi chủ thường tự duyệt. Codex sửa và kiểm cả hai vai của chủ.
 - **Kiểm chứng.** Ca HTTP/PGlite kiểm rollback, tranh duyệt, lọc audit, thời hạn banner và backfill có bằng chứng. Typecheck đạt. [Kế hoạch và kết quả](docs/superpowers/plans/2026-12-01-scrum-32.md)
 
+## 01/12/2026 · Triển khai SCRUM-39
+
+- **Yêu cầu và công cụ.** An duyệt cấm chủ tự góp và chỉ chủ được xác nhận khoản đã bàn giao của người khác. Codex đồng bộ luật dùng chung, service, adapter mẫu và caller FE.
+- **Đóng góp.** Kiểm trạng thái khi ghi và phát SSE sau commit. Subagent rà điều kiện trên UI và thứ tự trả lỗi. Giữ mã vòng đời và mã xác nhận tiền cũ.
+- **Kiểm chứng.** Ca domain và HTTP kiểm khoản của thủ quỹ cũ và hai lượt xác nhận đồng thời. [Kế hoạch và số liệu](docs/superpowers/plans/2026-12-01-scrum-39.md)
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.
