@@ -625,6 +625,13 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Quyết định của An** · Giữ GET thường theo quyền chủ, dùng view riêng để kiểm xung đột, trả 409 cho POST trên hồ sơ vừa bị trả và cho verifier đọc lịch sử sau công khai. An duyệt kế hoạch trước code.
 - **Kiểm chứng** · Kiểm qua HTTP/PGlite quyền, hai lần nộp, quyết định đồng thời, rollback, AI trả trễ và migration từ 0020. Reviewer giúp siết ràng buộc lý do khi ghi SQL và sửa hai điểm trong tài liệu tích hợp. Theo yêu cầu tiếp theo của An, đã sao lưu và áp dụng 0021 lên Supabase. Đọc lại xác nhận journal 22/22, giữ số dòng 16 bảng và BE smoke qua. FE/Postman có phiên chờ nghiệm thu. [Kết quả chạy và triển khai](docs/evidence/scrum-34-36-verification.md).
 
+## 01/12/2026 · Kế hoạch xác minh, sửa dự án công khai và khai báo tiền
+
+- **Yêu cầu và công cụ.** An yêu cầu Codex viết kế hoạch riêng cho SCRUM-38, 32, 39, 43 và 45 để duyệt trước khi làm BE.
+- **Đóng góp.** Codex đối chiếu mô tả của 5 ticket BE và 5 ticket FE với contract và các điểm vào trong source. Năm kế hoạch ghi rõ transaction, DTO, quyền, dữ liệu cũ và ca kiểm thử. [Danh mục kế hoạch](docs/api-contract.md#kế-hoạch-chờ-an-duyệt-ngày-01122026)
+- **Quyết định của An.** Khi dự án bị ẩn, tạm khóa gửi bill và chỉ hiện thông báo cho người đã tham gia. An chốt người góp bấm “Tôi đã góp tiền”, nhập số tiền và gửi ảnh bill. Chủ tự đối chiếu rồi xác nhận. An duyệt các đề xuất về schema, mã lỗi và cách phối hợp phát hành trước khi triển khai.
+- **Kiểm chứng.** Đối chiếu tài liệu với route/service hiện có và kiểm các liên kết kế hoạch trong repo. Kiểm thử API, migration và nghiệm thu FE là các bước triển khai sau khi kế hoạch được duyệt.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.
