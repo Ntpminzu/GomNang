@@ -128,15 +128,16 @@ export function ReconcileQueue({ project, mode, onChanged }: Pick<PanelProps, 'p
 function ConfirmDialog({ money: m, mode, onDone }: { money: MoneyContribution; mode: DemoMode; onDone: () => Promise<void> }) {
   const [open, setOpen] = useState(false)
   const [source, setSource] = useState<Blob | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [redacted, setRedacted] = useState<Blob | null>(null)
   const [checked, setChecked] = useState(false)
   const { busy, error, run, clear } = useAction()
   const last = m.proofs.at(-1)
 
   useEffect(() => {
-    if (!open || source || !last) return
-    getFile(last.image.id, mode).then(setSource, () => setSource(null))
-  }, [open, source, last, mode])
+    if (!open || source || loadFailed || !last) return
+    getFile(last.image.id, mode).then(setSource, () => setLoadFailed(true))
+  }, [open, source, loadFailed, last, mode])
 
   const confirm = () =>
     run(
@@ -173,7 +174,13 @@ function ConfirmDialog({ money: m, mode, onDone }: { money: MoneyContribution; m
           </DialogDescription>
         </DialogHeader>
         <ErrorAlert error={error} />
-        {source ? <RedactCanvas source={source} onChange={setRedacted} /> : <p className="text-sm text-muted-foreground">Đang tải ảnh gốc…</p>}
+        {source ? (
+          <RedactCanvas source={source} onChange={setRedacted} />
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {loadFailed ? 'Không tải được ảnh gốc. Vẫn xác nhận được; lịch sử sẽ ghi “Ảnh đang được chuẩn bị”.' : 'Đang tải ảnh gốc…'}
+          </p>
+        )}
         <label className={cn('flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2 text-sm', !redacted && 'opacity-60')}>
           <input type="checkbox" className="size-4 accent-(--primary)" disabled={!redacted} checked={checked && !!redacted} onChange={(e) => setChecked(e.target.checked)} />
           Đã che thông tin nhạy cảm — cho phép công khai bản đã che

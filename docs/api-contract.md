@@ -520,6 +520,70 @@ Các bảng dưới đây mô tả hành vi mục tiêu của giai đoạn 2. Đ
 - Số tiền là số nguyên VND. Khi có nhu cầu tiền trong bản nháp, BE tự gán đơn vị VND. Dữ liệu cũ quy đổi “nghìn đồng” ×1.000, “triệu đồng” ×1.000.000. Đơn vị khác được gắn cờ để chủ dự án sửa trước khi nhận khoản mới. [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23)
 - Cờ ẩn tách khỏi trạng thái vòng đời. Danh sách, tìm kiếm và lịch sử hồ sơ công khai loại dự án bị ẩn. Chi tiết, lịch sử tiền và file trả `404` cho người ngoài. SSE đang mở nhận `access-lost` rồi đóng. Chủ dự án vẫn đối soát khoản đã gửi trước khi ẩn. Người góp vẫn có thể rút khoản của mình ở trạng thái cho phép. [SCRUM-15](https://phaman0301.atlassian.net/browse/SCRUM-15) [SCRUM-18](https://phaman0301.atlassian.net/browse/SCRUM-18) [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-41](https://phaman0301.atlassian.net/browse/SCRUM-41) [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49) [SCRUM-69](https://phaman0301.atlassian.net/browse/SCRUM-69)
 
+### Đề xuất contract nhóm 1–4 (Khanh, 01/12/2026) — FE đã làm theo, chờ An duyệt khi làm BE
+
+Khanh viết để FE làm trước các phiếu 80, 33, 40/44/46/48/50/52/17, 27/29/31/54 khi BE 38, 32, 39/43/45/47/49/51/16, 26/28/30/53 chưa có. Mục này thay cột **Cần chốt** của các dòng tương ứng trong bảng bên dưới. An đổi gì thì sửa ngay mục này và báo Khanh; FE chỉ cần đổi adapter `fe/src/libs/api/http/*.ts` và kiểu trong `packages/domain`.
+
+Quy ước chung giữ như mục 2: sai schema → `400 BAD_REQUEST` + `details`, sai nghiệp vụ → `422` (`VALIDATION_FAILED` + `details`, hoặc mã riêng), trạng thái không cho phép → `409`, ngoài quyền đọc → `404`. File gửi thẳng nội dung kèm header `x-file-name` như `POST /api/projects/{id}/receipts`. Mọi trường mới trên `ProjectDetail` là **optional**: FE coi `undefined` là "BE chưa hỗ trợ" và giữ hành vi cũ, nên merge FE trước không làm hỏng màn hiện có.
+
+#### Nhóm 1 — SCRUM-38 (BE) / SCRUM-80 (FE): nhận hồ sơ
+
+Kiểu: [claim.ts](../packages/domain/src/claim.ts). `VerificationClaim = { by: UserRef; at: string; expiresAt: string }`, hết hạn 24 giờ sau `at` (kiểm khi đọc).
+
+| API | Request | Response / lỗi |
+| --- | --- | --- |
+| `GET /api/verification-queue` | như cũ | Mỗi item thêm `claim: VerificationClaim \| null`. |
+| `GET /api/projects/{id}?view=verification` | như cũ | Thêm `claim`. `permissions.actions.review/requestAi` chỉ `true` khi caller đang giữ. |
+| `POST /api/projects/{id}/claim` | không body | `200 VerificationClaim`. Người khác đang giữ → `409 PROJECT_ALREADY_CLAIMED` (message nêu tên). Mình là chủ → `403 CONFLICT_OF_INTEREST`. Không còn chờ → `409 PROJECT_NOT_PENDING`. Cập nhật có điều kiện để hai người bấm cùng lúc chỉ một người thắng. |
+| `POST /api/projects/{id}/release` | không body | `204`. Không giữ → `403 NOT_CLAIM_OWNER`. |
+| `POST /api/admin/projects/{id}/assign` | `{ verifierId, reason }` (reason 10–1000) | `200 VerificationClaim` mới; ghi `admin_actions` (đề xuất action `project_assigned`). Lỗi `details.verifierId`, `details.reason`. |
+
+Duyệt/trả xong thì xoá claim. Review/AI khi không giữ → `403 NOT_CLAIM_OWNER`.
+
+#### Nhóm 2 — SCRUM-32 (BE) / SCRUM-33 (FE): đề nghị sửa dự án công khai
+
+Kiểu và luật kiểm: [edit-request.ts](../packages/domain/src/edit-request.ts) (`validateEditRequest` dùng chung BE/FE, có test).
+
+| API | Request | Response / lỗi |
+| --- | --- | --- |
+| `POST /api/projects/{id}/edit-requests` | `EditRequestInput { goal, needTargets: [{needItemId, targetQty}], payout \| null }` | `201 EditRequest`. Không phải chủ → `403 NOT_COORDINATOR`. Đang có đề nghị chờ → `409 EDIT_REQUEST_PENDING`. Dự án không công khai/đã kết thúc/đang ẩn → `409 PROJECT_NOT_EDITABLE`. Mức kêu gọi < số đã xác nhận, tiền > 10 triệu, tài khoản sai → `422 VALIDATION_FAILED` với key `goal`, `needTargets.{i}.targetQty`, `payout.*`. |
+| `GET /api/edit-requests?status=pending` | verifier | `200 EditRequestQueueItem[]` (thêm `projectName`, `coordinator`), cũ nhất trước. |
+| `POST /api/edit-requests/{id}/review` | `{ decision: 'approve' \| 'reject', reason? }` | `200 EditRequest`. Trả thiếu lý do → `422 REASON_REQUIRED`. Đã xử lý → `409 EDIT_REQUEST_DECIDED`. Chủ dự án → `403 CONFLICT_OF_INTEREST`. Duyệt: áp bản mới + audit trong một transaction. |
+
+`EditRequest = { id, projectId, status: pending\|approved\|rejected, submittedAt, submittedBy, current: EditRequestSnapshot, proposed, decision: {by, at, reason} \| null }` — `current` là bản công khai lúc gửi để verifier so sánh. `ProjectDetail` thêm `editRequest?: EditRequest \| null` (mới nhất, chỉ chủ và verifier) và `payoutChangedAt?: string \| null` (công khai, FE hiện banner "Tài khoản nhận tiền đã đổi ngày …" trong 30 ngày).
+
+#### Nhóm 3 — khai báo và đối soát tiền (39/40, 43/44, 45/46, 47/48, 49/50, 51/52, 16/17)
+
+Kiểu: [money.ts](../packages/domain/src/money.ts) (có test cho nội dung chuyển gợi ý, rút, giới hạn nộp lại). Trạng thái `submitted \| needs_info \| confirmed \| rejected \| withdrawn`.
+
+| API | Request | Response / lỗi |
+| --- | --- | --- |
+| `GET /api/projects/{id}` (43) | như cũ | Thêm `transfer?: TransferInfo \| null` (`{bankCode, bankName, accountName, accountNumber, note}`; `note` = `transferNote(projectId, userId)`) và `transferUnavailableReason?: string \| null` khi ngừng nhận/ẩn/thiếu tài khoản/đơn vị chưa chuẩn. |
+| `POST /api/projects/{id}/money-proofs` (45) | ảnh JPEG/PNG/WebP ≤ 3 MiB, `x-file-name` | `201 FileMeta`. Rỗng `400 EMPTY_FILE`, lớn `413 FILE_TOO_LARGE`, sai loại `415 UNSUPPORTED_FILE_TYPE`. Lưu sha256. |
+| `POST /api/projects/{id}/money-contributions` (45) | `MoneySubmitInput { needItemId, amount, anonymous, proofFileId, transactionCode?, transferredAt? }` | `201 MoneyContribution` (`submitted`, lần nộp 1). Chủ dự án → `403 SELF_PLEDGE`. Ngừng nhận/ẩn → `409 PROJECT_NOT_ACCEPTING`. Sai số tiền/hạng mục/ảnh → `422 VALIDATION_FAILED` key `amount`, `needItemId`, `proofFileId`. Tiến độ chưa đổi. |
+| `GET /api/projects/{id}/money-contributions?status=submitted,needs_info` (47) | chủ dự án | `200 MoneyContribution[]` cũ nhất trước, có `duplicate: {image, transactionCode}`. Người khác → `404`. |
+| `POST /api/money-contributions/{id}/public-image` (51) | ảnh đã che, chủ dự án | `201 FileMeta`. |
+| `PATCH /api/money-contributions/{id}` (47/49) | `MoneyActionInput`: `{action:'confirm', publicImageFileId?, redactionConfirmed?}` \| `{action:'request_info'\|'reject', reason}` \| `{action:'withdraw'}` | `200 MoneyContribution`. Xác nhận lặp/sai trạng thái → `409 INVALID_TRANSITION` (UPDATE có điều kiện). Người góp tự xác nhận → `403 SELF_CONFIRMATION`. Thiếu lý do → `422 REASON_REQUIRED`. Confirm cộng đúng một lần vào `confirmedQty` của hạng mục + audit + SSE sau commit. `publicImage` chỉ gắn khi `redactionConfirmed: true`. |
+| `POST /api/money-contributions/{id}/proofs` (49) | `{ proofFileId, transactionCode? }` | `200 MoneyContribution` về `submitted`. Lần nộp lại thứ 4 → khoản thành `rejected`, `reason = "Quá số lần nộp lại"` (vẫn `200`). Không còn `needs_info` → `409`. |
+| `GET /api/me/money-contributions` (50) | phiên hiện tại | `200 MoneyContribution[]` mới nhất trước, `duplicate: null`. |
+| `GET /api/projects/{id}/money-history` (51) | công khai theo quyền đọc dự án | `200 MoneyHistoryItem[] { id, donorName, amount, needLabel, confirmedAt, publicImage \| null }`, chỉ `confirmed`; ẩn danh → "Nhà hảo tâm ẩn danh". |
+| `GET /api/me/dashboard` (16) | như cũ | `tasks` thêm loại `reconcile_money` (`count` = số khoản `submitted`), FE mở `/projects/{id}?tab=reconcile`. |
+
+`MoneyContribution = { id, projectId, projectName, needItemId, needLabel, amount, anonymous, status, reason, contributor, proofs: MoneyProof[], createdAt, decidedAt, duplicate, publicImage }`, `MoneyProof = { attemptNo, submittedAt, transactionCode, transferredAt, image: FileMeta }`. `GET /api/files/{id}`: ảnh gốc chỉ người góp và chủ dự án; `publicImage` đọc theo quyền xem dự án.
+
+SCRUM-39/40: FE ẩn nút cam kết/góp tiền với chủ dự án và lấy nút xác nhận từ `allowedTransitions` (domain) — BE 39 chỉ cần đổi `canCommit`/`canTransitionContribution` trong `rules.ts`, FE tự theo.
+
+#### Nhóm 4 — 26/27, 28/29, 30/31, 53/54
+
+| API | Thay đổi |
+| --- | --- |
+| `POST /api/projects/{id}/updates` (26) | Không đổi request. FE hiện ô soạn theo `permissions.actions.postUpdate`. |
+| `POST /api/projects/{id}/complete` (28) | Không đổi request. Còn khoản tiền `submitted`/`needs_info` hoặc chi cũ chờ → `409 OPEN_CONTRIBUTIONS` / `PENDING_EXPENSES` với message nêu nguyên nhân; FE giữ báo cáo đã gõ. |
+| `POST /api/projects/{id}/cancel` (30) | `CancelInput { reason, dispositionPlan? }`. Luật: [cancellation.ts](../packages/domain/src/cancellation.ts) — bắt buộc 10–1000 ký tự khi dự án đã có khoản `confirmed`. Thiếu/sai → `422 VALIDATION_FAILED` + `details.dispositionPlan`. `ProjectDetail.dispositionPlan?: string \| null` công khai cùng lý do huỷ. |
+| `POST /api/projects/{id}/expenses` (53) | Không đổi request; chứng từ bắt buộc ở FE. Response `Expense.status = 'approved'` ngay với dự án mới (FE đọc status, không giả định). Hết số dư khi ghi đồng thời → `409 EXCEEDS_BALANCE` (FE hiện dưới ô số tiền). |
+
+**Tình trạng:** FE + mock đã làm theo mục này và có test mock (`fe/tests/mock-api.test.ts`). Với BE hiện tại các khối mới tự ẩn vì trường optional còn `undefined`.
+
 ### Tiêu chí tích hợp bổ sung sau rà Jira
 
 Các dòng dưới đây làm rõ hành vi mục tiêu trên ticket. Các chi tiết API ở cột **Cần chốt** vẫn được thống nhất trước khi triển khai nhóm tương ứng.
