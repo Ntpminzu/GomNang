@@ -1,5 +1,7 @@
 # Kiểm SCRUM-34 và SCRUM-36 bằng Postman
 
+> **Contract mục tiêu.** Dùng review/AI với `expectedSubmissionNo` từ chi tiết xác minh. Các bước nhận hồ sơ bên dưới chỉ dùng với nhánh thử nghiệm claim. [Quyết định mới](quyet-dinh-phan-quyen-va-xac-minh-2026-12-01.md).
+
 Dùng BE cục bộ đã có migration `0021_verification_decisions` và bốn phiên thử nghiệm `ownerToken`, `verifierToken`, `otherVerifierToken`, `outsiderToken`. Hai phiên verifier thuộc hai người khác nhau và khác chủ dự án. `outsiderToken` là phiên người dùng thường ngoài dự án. Các request dưới đây dùng `{{baseUrl}}` và dữ liệu tài khoản giả.
 
 ## Tạo hồ sơ và kiểm quyền xem

@@ -212,11 +212,29 @@ Khanh có thể đối chiếu DTO đề xuất với màn hình tương ứng. 
 
 | BE / FE | Điểm tích hợp cần duyệt |
 |---|---|
-| [SCRUM-38 / 80](superpowers/plans/2026-12-01-scrum-38.md) | Hàng chờ, lượt giữ 24 giờ và quyền ghi sau khi admin giao lại. |
+| [SCRUM-38 / 80](superpowers/plans/2026-12-01-scrum-38.md) | Duyệt/trả trực tiếp, một quyết định mỗi lần nộp. Xem contract mục tiêu ở dưới. |
 | [SCRUM-32 / 33](superpowers/plans/2026-12-01-scrum-32.md) | Đề nghị sửa, bản so sánh và phiên bản tài khoản nhận tiền đã duyệt. |
 | [SCRUM-39 / 40](superpowers/plans/2026-12-01-scrum-39.md) | Quyền tạo cam kết, xác nhận khoản đã bàn giao và dữ liệu thủ quỹ cũ. |
 | [SCRUM-43 / 44](superpowers/plans/2026-12-01-scrum-43.md) | Hướng dẫn chuyển tiền theo người xem, hạng mục và phiên bản tài khoản. |
 | [SCRUM-45 / 46](superpowers/plans/2026-12-01-scrum-45.md) | “Tôi đã góp tiền” mở form nhập số tiền và gửi ảnh bill. Chủ tự đối chiếu trước khi xác nhận. |
+
+### Phân quyền User, Verifier và Admin theo quyết định ngày 01/12/2026
+
+**Contract mục tiêu, chờ duyệt chi tiết kỹ thuật và triển khai.** Các mục “đã triển khai” trong tài liệu mô tả điểm xuất phát. [Quyết định nghiệp vụ](quyet-dinh-phan-quyen-va-xac-minh-2026-12-01.md).
+
+| Thao tác | User | Verifier | Admin |
+|---|---|---|---|
+| Tạo dự án | Có | Từ chối | Từ chối |
+| Sửa/xóa nháp, gửi xác minh, điều hành, đăng cập nhật, đề nghị sửa, đối soát, ghi chi | Chủ dự án có quyền | Từ chối | Từ chối |
+| Cam kết hiện vật/công sức, mở hướng dẫn chuyển khoản, khai tiền/gửi bill và thao tác khoản của mình | Người góp đủ điều kiện | Từ chối | Từ chối |
+| Hàng chờ chung, duyệt/trả, đánh giá AI/Agent theo hồ sơ | Từ chối | Verifier đủ quyền, hồ sơ Chờ xác minh | Từ chối |
+| Quản lý người dùng và dự án, cấp tài khoản Verifier riêng | Từ chối | Từ chối | Theo quyền quản trị |
+
+**Tạo và tham gia dự án.** Kiểm vai User trên API, gồm `POST /api/projects`, update/lifecycle/submit, các thao tác của chủ dự án, `POST /api/projects/{id}/contributions`, `POST /api/projects/{id}/money-contributions` và các mutation xử lý khoản góp. Phạm vi liên kết gồm SCRUM-22/23, 24–33, 39/40 và 43–50. Mục tiêu trả `403` cho phiên đăng nhập sai vai khi endpoint cho phép kết luận quyền, giữ quy ước `404` khi cần bảo vệ tài nguyên riêng. Cờ `permissions.actions` và dữ liệu hướng dẫn chuyển khoản chỉ bật theo vai trò và điều kiện nghiệp vụ. Mã lỗi sai vai và thứ tự kiểm chi tiết cần duyệt cùng DTO.
+
+**Xác minh trực tiếp.** `GET /api/verification-queue` và `GET /api/projects/{id}?view=verification` dùng DTO và cờ quyền hiện có sau khi bỏ `claim`. Gỡ `POST /api/projects/{id}/claim`, `POST /api/projects/{id}/release` và `POST /api/admin/projects/{id}/assign`. Duyệt/trả dùng `POST /api/projects/{id}/review`. FE gửi `expectedSubmissionNo: number | null` từ `submissionHistory.activeSubmissionNo`, với `null` cho hồ sơ legacy theo SCRUM-34/36. Ví dụ `{"decision":"approve","expectedSubmissionNo":2}` hoặc `{"decision":"reject","reason":"Bổ sung thông tin nhận tiền.","expectedSubmissionNo":2}`. Response duyệt `200 ProjectDetail`, trả hồ sơ `200 {id,status:"draft",accessLost:true}`. Xung đột với chủ trả `403 CONFLICT_OF_INTEREST`. Hồ sơ đã được quyết định trả `409 PROJECT_NOT_PENDING`. Lệch lần nộp trả `409 SUBMISSION_CHANGED`. Ví dụ lỗi `{"error":{"code":"PROJECT_NOT_PENDING","message":"Dự án không ở trạng thái Chờ xác minh."}}`.
+
+**AI và Agent.** `POST /api/projects/{id}/ai-assessment` nhận ví dụ `{"expectedSubmissionNo":2}`, giữ response đánh giá của SCRUM-34/36. Kiểm quyền, trạng thái và lần nộp trước khi lưu kết quả. SCRUM-59/60 áp dụng quyền Verifier trên hồ sơ khi gọi tool và khi cập nhật giao diện. Quyết định cuối cùng do Verifier gửi qua API review.
 
 ### SCRUM-34/36 và FE-35/37 — hồ sơ xác minh và lịch sử nộp
 
@@ -239,7 +257,7 @@ An đã chốt quyền theo [thiết kế](superpowers/specs/2026-12-01-scrum-34
 { "error": { "code": "PROJECT_NOT_PENDING", "message": "Dự án không ở trạng thái Chờ xác minh." } }
 ```
 
-FE-35/37 có thể tích hợp với BE dùng schema 0021. Supabase đã áp dụng `0021_verification_decisions` ngày 01/12/2026. Đã xác nhận journal 22/22 và chạy smoke BE đọc DB. Claim/release/assign và độc quyền xử lý thuộc SCRUM-38/80. FE và Postman có phiên chờ nghiệm thu. [Kết quả kiểm và triển khai](evidence/scrum-34-36-verification.md) · [Hướng dẫn Postman](postman-scrum-34-36.md).
+FE-35/37 có thể tích hợp với BE dùng schema 0021. Supabase đã áp dụng `0021_verification_decisions` ngày 01/12/2026. Đã xác nhận journal 22/22 và chạy smoke BE đọc DB. Phương án mục tiêu SCRUM-38/80 dùng hàng chờ chung và quyết định trực tiếp. FE và Postman có phiên chờ nghiệm thu. [Kết quả kiểm và triển khai](evidence/scrum-34-36-verification.md) · [Hướng dẫn Postman](postman-scrum-34-36.md).
 
 ### SCRUM-41 / FE-42 — phần SSE đã triển khai, sẵn sàng tích hợp local
 
@@ -542,7 +560,7 @@ Mọi trường mới trên `ProjectDetail` là **optional**: `undefined` nghĩa
 
 | Phiếu | FE gọi | Kiểu (domain) |
 | --- | --- | --- |
-| 38/80 | `POST /projects/{id}/claim` `{expectedSubmissionNo}` → `{claim}`; `POST /projects/{id}/release` `{claimId, expectedSubmissionNo}` → `{claim:null}`; `POST /admin/projects/{id}/assign` `{verifierId, reason, expectedSubmissionNo}`; review/AI gửi thêm `claimId`. Hàng chờ và `?view=verification` đọc `claim`. | [claim.ts](../packages/domain/src/claim.ts) `VerificationClaim {claimId, claimedBy, claimedAt, expiresAt}`; `VerificationRoundInput.claimId` |
+| 38/80 | Duyệt/trả trực tiếp từ hàng chờ. Review và AI gửi `expectedSubmissionNo` theo SCRUM-34/36. | Bản FE hiện có dùng claim theo phương án cũ. Xem contract mục tiêu phía trên. |
 | 32/33 | `POST/GET /projects/{id}/change-requests`, `POST …/{requestId}/withdraw`, `POST …/{requestId}/review`, `GET /verification-change-requests?status=pending` (đọc `{items}`). Body chỉ chứa nhóm đổi. | [change-request.ts](../packages/domain/src/change-request.ts) `ChangeSet`, `ChangeRequestDetail`, `validateChangeSet` |
 | 43/44 | `ProjectDetail.transferInstructions {bankCode, bankName, accountName, accountNumber, eligibleNeedItemIds, suggestedContent} \| null` + `transferUnavailableReason` (enum 5 giá trị). Nút góp tiền chỉ hiện ở hạng mục trong `eligibleNeedItemIds`. | [money.ts](../packages/domain/src/money.ts) `TransferInstructions`, `TRANSFER_UNAVAILABLE_REASONS` |
 | 45/46 | `POST /projects/{id}/money-contributions` multipart: part `metadata` `{needItemId, amountVnd, anonymous?, transactionCode?, transferTime?}` + part `image`, header `Idempotency-Key` (giữ nguyên khi thử lại). Response receipt. | `MoneySubmitMetadata`, `MoneyReceipt` |
@@ -574,7 +592,7 @@ Các dòng dưới đây làm rõ hành vi mục tiêu trên ticket. Các chi ti
 | --- | --- |
 | [SCRUM-45](https://phaman0301.atlassian.net/browse/SCRUM-45), [SCRUM-46](https://phaman0301.atlassian.net/browse/SCRUM-46), [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | Form gửi lựa chọn hiển thị ẩn danh. Hàng chờ của chủ dự án hiện cảnh báo trùng nếu API trả cờ. Người góp không thấy cảnh báo hay dữ liệu của khoản khác. |
 | [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49), [SCRUM-50](https://phaman0301.atlassian.net/browse/SCRUM-50) | FE cho rút khoản còn Chờ xác nhận hoặc Cần bổ sung, hiển thị Đã rút khi thành công. Khi vượt giới hạn nộp lại, hiển thị lý do và trạng thái Bị từ chối theo API. Nếu thao tác nhận `409` do khoản đã đóng, tải lại trạng thái. |
-| [SCRUM-38](https://phaman0301.atlassian.net/browse/SCRUM-38), [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59), [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60), [SCRUM-80](https://phaman0301.atlassian.net/browse/SCRUM-80) | Khi luồng nhận hồ sơ áp dụng, Agent chỉ dành cho verifier có quyền và đang giữ hồ sơ. BE kiểm quyền lúc gọi tool, FE bật thao tác theo quyền hiện tại. Còn chờ chốt phát hành cùng SCRUM-38/80 hay triển khai theo đợt. |
+| [SCRUM-38](https://phaman0301.atlassian.net/browse/SCRUM-38), [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59), [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60), [SCRUM-80](https://phaman0301.atlassian.net/browse/SCRUM-80) | Agent kiểm quyền Verifier và hồ sơ Chờ xác minh khi đọc. FE cập nhật quyền khi hồ sơ đổi trạng thái/lần nộp. |
 | [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61), [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) | FE xác nhận thao tác xóa hội thoại của chính mình. Sau thành công, bỏ dòng khỏi danh sách và đóng chi tiết tương ứng. Khi API báo lỗi, giữ dòng và hiển thị phản hồi. |
 | [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76), [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) | FE yêu cầu lý do 5–200 ký tự và gửi kèm yêu cầu mở. Chỉ hiện nội dung sau khi API chấp nhận. BE ghi từng lượt mở hợp lệ; tên trường và kiểu phản hồi lỗi còn chờ chốt ở nhóm quản trị AI. |
 
@@ -599,9 +617,9 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | [SCRUM-28](https://phaman0301.atlassian.net/browse/SCRUM-28) [SCRUM-29](https://phaman0301.atlassian.net/browse/SCRUM-29) | `POST /api/projects/{id}/complete` | Chủ dự án, body hiện tại `{ report }`. | Chặn khi còn khoản tiền chờ xác nhận hoặc cần bổ sung và còn khoản chi cũ thuộc diện chờ xử lý. Thành công đóng nhận đóng góp mới và phát sự kiện sau commit. | Mã lỗi và chi tiết khoản còn mở để FE hiển thị. |
 | [SCRUM-30](https://phaman0301.atlassian.net/browse/SCRUM-30) [SCRUM-31](https://phaman0301.atlassian.net/browse/SCRUM-31) | `POST /api/projects/{id}/cancel` | Chủ dự án gửi lý do. Phương án xử lý dài 10–1000 ký tự và bắt buộc nếu đã có tiền hoặc hiện vật được xác nhận. | Thiếu phương án trong trường hợp bắt buộc → `422`. Dự án đã hủy hiển thị lý do và phương án công khai, giữ khoản đã xác nhận và chặn góp hoặc nộp minh chứng mới. | Tên field gửi/trả và mã lỗi nghiệp vụ. Xem mẫu đề xuất bên dưới. |
 | [SCRUM-32](https://phaman0301.atlassian.net/browse/SCRUM-32) [SCRUM-33](https://phaman0301.atlassian.net/browse/SCRUM-33) | Đề nghị sửa dự án công khai và duyệt/trả yêu cầu. | Chủ dự án chỉ sửa mục tiêu, chỉ tiêu nhu cầu và tài khoản nhận tiền. Verifier độc lập duyệt/trả có lý do. | Trường ngoài phạm vi `400`. Đã có yêu cầu chờ `409`. Chỉ tiêu mới thấp hơn số đã xác nhận `422`. Bản công khai chỉ đổi sau khi duyệt. Khoản đã chuyển vào tài khoản cũ vẫn hợp lệ, banner đổi tài khoản hiện 30 ngày. | Method/path, DTO so sánh trước/sau, trạng thái và ngày đổi tài khoản. |
-| [SCRUM-34](https://phaman0301.atlassian.net/browse/SCRUM-34) [SCRUM-35](https://phaman0301.atlassian.net/browse/SCRUM-35) | `GET /api/projects/{id}?view=verification`, `POST /api/projects/{id}/review`, `POST /api/projects/{id}/ai-assessment` | Verifier khác chủ; `treasurerId` cũ không chặn. | Trả `payoutBankName` và `submissionHistory`; lỗi 403 xung đột, 409 hồ sơ đã xử lý hoặc lệch lần nộp. | FE-35 nối view và gửi `expectedSubmissionNo`; độc quyền xử lý ở 38. |
+| [SCRUM-34](https://phaman0301.atlassian.net/browse/SCRUM-34) [SCRUM-35](https://phaman0301.atlassian.net/browse/SCRUM-35) | `GET /api/projects/{id}?view=verification`, `POST /api/projects/{id}/review`, `POST /api/projects/{id}/ai-assessment` | Verifier khác chủ; `treasurerId` cũ không chặn. | Trả `payoutBankName` và `submissionHistory`; lỗi 403 xung đột, 409 hồ sơ đã xử lý hoặc lệch lần nộp. | FE-35 nối view và gửi `expectedSubmissionNo`; xử lý đồng thời theo contract mục tiêu 38/80. |
 | [SCRUM-36](https://phaman0301.atlassian.net/browse/SCRUM-36) [SCRUM-37](https://phaman0301.atlassian.net/browse/SCRUM-37) | `GET /api/projects/{id}/submissions` | Chủ hoặc verifier ở pending/công khai không ẩn. | `VerificationSubmissionHistory` mới nhất trước; dữ liệu cũ dùng fallback lý do và `legacyDecision` nếu có. | FE-37 nối timeline và banner. |
-| [SCRUM-38](https://phaman0301.atlassian.net/browse/SCRUM-38) [SCRUM-80](https://phaman0301.atlassian.net/browse/SCRUM-80) | `GET /api/verification-queue`, `POST /api/projects/{id}/claim`, `POST /api/projects/{id}/release`, `POST /api/admin/projects/{id}/assign` | Verifier nhận/nhả. Admin giao lại cho verifier khác kèm lý do theo ticket FE và ghi nhật ký. | Hàng chờ trả người nhận và thời điểm. Chỉ người nhận duyệt, trả, gọi AI/Agent. Người khác thao tác → `403`. Xung đột lợi ích → `403 CONFLICT_OF_INTEREST`. Đã có người nhận → `409`, FE tải lại hàng chờ. Tự nhả sau 24 giờ. | Body giao lại, mã tranh chấp, trường thời điểm hết hạn và response sau thao tác. |
+| [SCRUM-38](https://phaman0301.atlassian.net/browse/SCRUM-38) [SCRUM-80](https://phaman0301.atlassian.net/browse/SCRUM-80) | `GET /api/verification-queue`, `POST /api/projects/{id}/review` | Verifier đủ quyền duyệt/trả trực tiếp. | Mỗi lần nộp ghi một quyết định. Xung đột → 403. Đã xử lý hoặc lệch lần nộp → 409. | Xem contract mục tiêu phía trên. |
 
 **Đề xuất tên trường cho 22/23.** Mẫu sau minh họa phần thay đổi trong request tạo/sửa và chi tiết nháp trả về. Các trường khác của request giữ theo schema dự án đã thống nhất.
 

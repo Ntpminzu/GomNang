@@ -17,7 +17,7 @@ Nhóm **2 người phải có ít nhất 2 capability AI**. Capability 1 là RAG
 
 ## 2. Quy ước và điều kiện hoàn thành chung
 
-Khách xem dữ liệu công khai. Vai hệ thống là user/admin/verifier; điều phối/đóng góp/tài chính là vai theo từng dự án. Admin được backend tạo riêng, cấp verifier qua trang quản trị; admin/verifier chỉ dùng mật khẩu. Người xác minh chỉ duyệt khi không xung đột lợi ích. identityVerified độc lập role, dùng cho điều kiện tài chính. Người thụ hưởng là đối tượng dữ liệu cần bảo vệ, không bắt buộc có tài khoản.
+Khách xem dữ liệu công khai. Vai hệ thống là user/admin/verifier; điều phối/đóng góp/tài chính là vai theo từng dự án. Admin được backend tạo riêng và cấp tài khoản Verifier riêng qua trang quản trị. Admin/Verifier dùng mật khẩu. Chỉ User được tạo, điều hành và tham gia dự án theo quyền chủ dự án hoặc người góp. Admin quản lý tài khoản và dự án. Verifier xác minh trực tiếp từ hàng chờ chung. Người xác minh chỉ duyệt khi không xung đột lợi ích. identityVerified độc lập role, dùng cho điều kiện tài chính. Người thụ hưởng là đối tượng dữ liệu cần bảo vệ, không bắt buộc có tài khoản.
 
 | Trạng thái | Ý nghĩa |
 | :-- | :-- |
@@ -98,7 +98,7 @@ Là **người xác minh độc lập**, tôi muốn **xem hồ sơ và đánh g
 | Mã tiêu chí | Điều kiện / thao tác | Kết quả mong đợi |
 | :-- | :-- | :-- |
 | US-4.A1 | Điều phối gửi bản nháp hợp lệ để xác minh. | Dự án chuyển pending_verification; đánh giá theo quy tắc, trạng thái và audit được lưu nhất quán; xuất hiện trong hàng chờ của người có quyền. |
-| US-4.A2 | Verifier không xung đột lợi ích duyệt hoặc trả lại. | Duyệt chuyển published; trả lại phải có lý do và về draft. Điều phối thấy lý do, sửa rồi gửi lại được. Sai quyền/trạng thái hoặc người thuộc dự án tự duyệt bị chặn. |
+| US-4.A2 | Verifier không xung đột lợi ích duyệt hoặc trả lại. | Duyệt trực tiếp từ hàng chờ chuyển published. Trả trực tiếp phải có lý do và về draft. Mỗi lần nộp chỉ ghi một quyết định. Hai Verifier cùng thao tác thì quyết định đầu tiên lưu thành công có hiệu lực, request sau nhận 409. Điều phối thấy lý do, sửa rồi gửi lại được. Sai quyền/trạng thái hoặc người thuộc dự án tự duyệt bị chặn. |
 | US-4.A3 | Người có quyền xem checklist và ra quyết định. | UI phân biệt đánh giá quy tắc với đánh giá có AI, hiển thị kết quả/lý do và trạng thái sau thao tác; người xác minh quyết định cuối, AI không tự duyệt dự án. |
 
 **Phân công:** An — BE/domain/API và kiểm thử tầng backend; Khanh — FE/session/UI và kiểm thử frontend/browser. Hai thành viên cùng kiểm tích hợp và nghiệm thu.
@@ -154,7 +154,7 @@ Là **người xác minh**, tôi muốn **nhờ AI chỉ ra điểm cần làm r
 
 | Mã tiêu chí | Điều kiện / thao tác | Kết quả mong đợi |
 | :-- | :-- | :-- |
-| US-8.A1 | Gọi đánh giá AI trên dự án chờ xác minh. | Chỉ verifier ngoài dự án được phép; khách 401, người không thấy dự án 404, sai trạng thái 409 PROJECT_NOT_PENDING, xung đột bị chặn. Body {} dùng Qwen cấu hình sẵn; model: ollama còn được nhận cho client cũ, không có cloud selector. |
+| US-8.A1 | Gọi đánh giá AI trên dự án chờ xác minh. | Chỉ Verifier đủ quyền và hồ sơ đang Chờ xác minh được phép. Kiểm lại trạng thái và lần nộp trước khi lưu kết quả. Khách 401, người không thấy dự án 404, sai trạng thái 409 PROJECT_NOT_PENDING, xung đột bị chặn. Body {} dùng Qwen cấu hình sẵn; model: ollama còn được nhận cho client cũ, không có cloud selector. |
 | US-8.A2 | Model trả JSON verdict/signals. | Kiểm JSON Schema/Zod: PASS/NEEDS_INFO/FLAG, mã signal hợp lệ, tối đa 6 signal. Sai thì hỏi lại một lần; sai lần hai trả 502 AI_INVALID_OUTPUT, không thay assessment cũ; metadata lỗi vẫn có thể được ghi. |
 | US-8.A3 | JSON hợp lệ được gộp vào assessment. | Lấy mức cảnh báo nặng nhất, không hạ cờ quy tắc; PERSONAL_DATA/POSSIBLE_SCAM ép FLAG. Lưu source=ai, hiển thị nhãn AI và dùng verdict trong hàng chờ. Không tự đổi trạng thái dự án; kiểm lại quyền/trạng thái sau khi chờ model trước khi lưu. |
 | US-8.A4 | Hồ sơ chứa chèn lệnh hoặc model không hoạt động. | Coi hồ sơ là dữ liệu, yêu cầu gắn cờ nội dung nguy hiểm; chỉ gửi trường hồ sơ cần thiết, không đọc thêm email/SĐT từ tài khoản. Model lỗi/timeout không ghi đè assessment cũ; UI báo rõ, người xác minh vẫn duyệt/trả lại theo quy tắc. Chất lượng nhận diện phải được đo, không suy từ schema pass. |

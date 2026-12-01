@@ -646,3 +646,9 @@ Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/e
 Khanh chịu trách nhiệm frontend, An backend; mỗi người cần tự xác nhận nội dung module mình trước nộp. Không có ghi nhận hoàn tất human review chỉ từ kết quả tự động. Khi review, phải giải thích được đường đi request, lý do sửa các lỗi ở mục 3/5/6 và giới hạn RAG ở mục 7. Chỉ thêm entry khi có thay đổi đáng kể, ghi kết quả kiểm tra cụ thể và phần sửa thực tế; không cần lưu mọi prompt.
 
 Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau khi gộp An_Newtech và eval người gác cổng v4 20/20 (mục 41, 42); E2E 25/25. US-8 do Khanh làm cả BE và FE, An review.
+
+## 01/12/2026 · Đồng bộ phân quyền và luồng xác minh
+
+- **Yêu cầu và công cụ.** An chốt chỉ User tạo, điều hành và tham gia dự án, Verifier duyệt/trả trực tiếp từ hàng chờ, Admin quản trị và cấp Verifier bằng tài khoản riêng. Codex cập nhật tài liệu và Jira trước khi thay đổi code.
+- **Đóng góp.** Cập nhật API contract mục tiêu, yêu cầu, sổ quyết định và tham chiếu kế hoạch/Postman. Sửa 22 mục Jira, gồm 5 Epic và 17 Feature. Lưu SRS và bảng thao tác Word thành bản có hậu tố ngày vì các file nguồn đang bị khóa.
+- **Kiểm chứng.** Đọc lại 22 mục Jira, đối chiếu tên, nội dung, trạng thái và loại issue. Kiểm 42 đoạn SRS và 12 đoạn bảng thao tác trong XML Word. Chưa kiểm bố cục từng trang vì thiếu LibreOffice và Word COM không mở được trong phiên này.
