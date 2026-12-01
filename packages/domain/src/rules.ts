@@ -91,18 +91,31 @@ export function canDeleteProject(project: ProjectRef, actor: Actor): RuleResult 
   return OK
 }
 
-export function canReviewProject(project: ProjectRef, actor: Actor, input: ReviewInput): RuleResult {
+export function canVerifyProject(project: ProjectRef, actor: Actor): RuleResult {
   if (actor.role !== 'verifier')
-    return fail('forbidden', 'NOT_VERIFIER', 'Chỉ người xác minh mới được duyệt dự án.')
+    return fail('forbidden', 'NOT_VERIFIER', 'Chỉ người xác minh mới được kiểm hồ sơ.')
   if (project.hiddenAt) return canWriteProject(project)
-  if (actor.id === project.coordinatorId || actor.id === project.treasurerId)
+  if (actor.id === project.coordinatorId)
     return fail(
       'forbidden',
       'CONFLICT_OF_INTEREST',
-      'Người xác minh không được duyệt dự án mà chính mình là người điều phối hoặc phụ trách tài chính.',
+      'Người xác minh không được kiểm hồ sơ do chính mình điều phối.',
     )
   if (project.status !== 'pending_verification')
     return fail('conflict', 'PROJECT_NOT_PENDING', 'Dự án không ở trạng thái Chờ xác minh.')
+  return OK
+}
+
+export function canViewSubmissionHistory(project: ProjectRef, actor: Actor): boolean {
+  return actor.id === project.coordinatorId || (
+    actor.role === 'verifier' && !project.hiddenAt &&
+    (project.status === 'pending_verification' || PUBLIC_PROJECT_STATUSES.includes(project.status))
+  )
+}
+
+export function canReviewProject(project: ProjectRef, actor: Actor, input: ReviewInput): RuleResult {
+  const access = canVerifyProject(project, actor)
+  if (!access.ok) return access
   if (input.decision === 'reject' && !input.reason?.trim())
     return fail('invalid', 'REASON_REQUIRED', 'Trả lại dự án thì bắt buộc ghi lý do để người điều phối biết cần sửa gì.')
   return OK
@@ -110,7 +123,7 @@ export function canReviewProject(project: ProjectRef, actor: Actor, input: Revie
 
 /** Nhờ AI đánh giá hồ sơ: cùng điều kiện với người được duyệt (người xác minh, không xung đột lợi ích, dự án đang chờ). */
 export function canRequestAiAssessment(project: ProjectRef, actor: Actor): RuleResult {
-  return canReviewProject(project, actor, { decision: 'approve' })
+  return canVerifyProject(project, actor)
 }
 
 export const MIN_REPORT_LENGTH = 30

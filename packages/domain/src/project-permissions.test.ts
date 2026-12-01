@@ -25,7 +25,8 @@ test('permissions derive tabs/role/state and reject privileged actions for guest
   const self = buildProjectPermissions({ ...base, status: 'pending_verification' }, { ...owner, role: 'verifier' })
   assert.equal(self.actions.review, false); assert.equal(self.actions.requestAi, false)
   const oldTreasurer = buildProjectPermissions({ ...base, status: 'pending_verification' }, { id: 'treasurer', role: 'verifier' })
-  assert.equal(oldTreasurer.actions.review, false)
+  assert.equal(oldTreasurer.actions.review, true)
+  assert.equal(oldTreasurer.actions.requestAi, true)
 })
 
 test('complete waits for old items; hidden keeps cancellation but blocks new operations', () => {

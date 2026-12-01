@@ -76,6 +76,9 @@ test('duyệt dự án: phải là người xác minh, không xung đột lợi 
   assertFails(canReviewProject(project('draft'), VERIFIER, { decision: 'approve' }), 'PROJECT_NOT_PENDING')
   assertFails(canReviewProject(pending, VERIFIER, { decision: 'reject', reason: '   ' }), 'REASON_REQUIRED')
   assert.equal(canReviewProject(pending, VERIFIER, { decision: 'approve' }).ok, true)
+  const legacyTreasurer = { id: 'mai', role: 'verifier' as const }
+  assert.equal(canReviewProject(pending, legacyTreasurer, { decision: 'approve' }).ok, true)
+  assert.equal(canRequestAiAssessment(pending, legacyTreasurer).ok, true)
 })
 
 test('admin can read drafts for moderation but does not gain verifier authority', () => {

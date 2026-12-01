@@ -4,7 +4,8 @@ import { currentUser, maybeUser } from '../auth/auth.middleware.ts'
 import type { ProjectListQuery } from '@gomnang/domain/catalog.ts'
 import type { CancelInput, CompleteInput, ProjectInput } from '@gomnang/domain/types.ts'
 import * as service from './projects.service.ts'
-import type { ProjectsDeps } from './projects.types.ts'
+import type { ProjectDetailDeps, ProjectsDeps } from './projects.types.ts'
+import type { ProjectDetailQuery } from './projects.schema.ts'
 import { BANKS } from '@gomnang/domain/banks.ts'
 
 export const listBanks: RequestHandler = (_req, res) => {
@@ -16,8 +17,12 @@ export const listProjects = (deps: ProjectsDeps): RequestHandler => async (_req,
   res.json(result)
 }
 
-export const getProject = (deps: ProjectsDeps): RequestHandler => async (_req, res) => {
-  const result = await service.getProject(deps, idOf(res), maybeUser(res))
+export const getProject = (deps: ProjectDetailDeps): RequestHandler => async (_req, res) => {
+  const id = idOf(res)
+  const { view } = inputOf<ProjectDetailQuery>(res)
+  const result = view === 'verification'
+    ? await service.getVerificationDetail(deps, id, currentUser(res))
+    : await service.getProject(deps, id, maybeUser(res))
   res.json(result)
 }
 

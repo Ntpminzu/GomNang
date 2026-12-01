@@ -1,7 +1,7 @@
 import type { RequestHandler } from 'express'
 import { idOf, inputOf } from '../../common/middleware/validation.ts'
-import { currentUser, maybeUser } from '../auth/auth.middleware.ts'
-import type { ProjectInput, ReviewInput, CommitInput, TransitionTarget } from '@gomnang/domain/types.ts'
+import { currentUser } from '../auth/auth.middleware.ts'
+import type { ReviewInput } from '@gomnang/domain/types.ts'
 import type { AiAssessmentInput } from './verification.schema.ts'
 import * as service from './verification.service.ts'
 import type { VerificationDeps } from './verification.types.ts'
@@ -9,6 +9,10 @@ import type { VerificationDeps } from './verification.types.ts'
 export const getQueue = (deps: VerificationDeps): RequestHandler => async (_req, res) => {
   const result = await service.getQueue(deps, currentUser(res))
   res.json(result)
+}
+
+export const getSubmissionHistory = (deps: VerificationDeps): RequestHandler => async (_req, res) => {
+  res.json(await service.getSubmissionHistory(deps, idOf(res), currentUser(res)))
 }
 
 export const submitProject = (deps: VerificationDeps): RequestHandler => async (_req, res) => {

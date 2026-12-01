@@ -1,4 +1,6 @@
-import { RELEASED_BY_CANCEL, canCancelProject, canCompleteProject, canDeleteProject, canEditProject, canStartProject, canViewProject, type RuleResult } from '@gomnang/domain/rules.ts'
+import { RELEASED_BY_CANCEL, canCancelProject, canCompleteProject, canDeleteProject, canEditProject, canStartProject, canVerifyProject, canViewProject, type RuleResult } from '@gomnang/domain/rules.ts'
+import { findBank } from '@gomnang/domain/banks.ts'
+import type { VerificationProjectDetail } from '@gomnang/domain/verification.ts'
 import {
   PUBLIC_PROJECT_STATUSES,
   type CancelInput,
@@ -13,7 +15,7 @@ import {
 import { queryProjects, type ProjectListQuery } from '@gomnang/domain/catalog.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
-import type { ProjectsDeps } from './projects.types.ts'
+import type { ProjectDetailDeps, ProjectsDeps } from './projects.types.ts'
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 import { checkProjectRules } from '../projects/projects.validation.ts'
@@ -26,6 +28,22 @@ export async function getProject(deps: ProjectsDeps, id: string, user: UserRow |
   const detail = await deps.projects.loadVisibleDetail(deps.db, id, user)
   if (!detail) throw projectNotFound()
   return detail
+}
+
+export async function getVerificationDetail(deps: ProjectDetailDeps, id: string, user: UserRow): Promise<VerificationProjectDetail> {
+  if (user.role !== 'verifier') throw new HttpError(403, 'NOT_VERIFIER', 'Chỉ người xác minh mới được kiểm hồ sơ.')
+  return deps.db.transaction(async (tx) => {
+    const project = await deps.projects.findProject(tx, id, { lock: true })
+    if (!project || project.hiddenAt || project.status === 'draft') throw projectNotFound()
+    ensure(canVerifyProject(project, user))
+    const detail = await deps.projects.loadVisibleDetail(tx, id, user)
+    if (!detail) throw projectNotFound()
+    return {
+      ...detail,
+      payoutBankName: detail.payout ? findBank(detail.payout.bankCode)?.name ?? null : null,
+      submissionHistory: await deps.verification.loadSubmissionHistory(tx, project),
+    }
+  })
 }
 
 export async function createProject(deps: ProjectsDeps, input: ProjectInput, user: UserRow) {

@@ -44,7 +44,7 @@ export function createApp(deps: AppDeps) {
   app.use(authRoutes(authDeps))
   app.use(adminRoutes({ ...authDeps, admin, projects, events }, auth))
   app.use(usersRoutes({ ...deps, users, dashboard }, auth))
-  app.use(projectsRoutes({ ...deps, users, projects, audit, events }, auth, guest))
+  app.use(projectsRoutes({ ...deps, users, projects, audit, verification, events }, auth, guest))
   app.use(verificationRoutes({ ...deps, users, projects, verification, audit }, auth, guest))
   app.use(contributionsRoutes({ ...deps, projects, contributions, audit, events }, auth, authDeps))
   app.use(transparencyRoutes({ ...deps, projects, transparency, audit }, auth, guest))

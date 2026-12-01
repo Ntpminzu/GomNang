@@ -618,6 +618,13 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **AI Output:** Đối chiếu phụ thuộc và chia 7 nhóm: hồ sơ/xác minh, sửa dự án công khai, đối soát tiền, thu chi/điều hành thuộc đợt 1; quản trị, Agent/hội thoại và giám sát AI thuộc đợt 2. Ban đầu đưa đợt 1 vào Sprint 1; sau yêu cầu làm rõ đã chuyển đúng31 ticket sang SCRUM Sprint 0 (ID 2), giữ To Do.
 - **Verification:** Đọc lại dữ liệu board: cột To Do của Sprint 0 có đúng31 ticket đợt 1, không thiếu/thừa; không còn ticket đợt 1 trong Sprint 1. Danh sách gồm16 BE/15 FE, đợt 2 giữ nguyên. Đây là kiểm chứng sắp xếp công việc, không phải nghiệm thu chức năng.
 
+### 60. Hồ sơ xác minh và lịch sử nộp SCRUM-34/36 — 01/12/2026
+
+- **Công cụ và yêu cầu** · Codex, Jira, Graphify, Superpowers và reviewer độc lập. Làm BE cho màn xác minh và lịch sử của SCRUM-35/37.
+- **Đóng góp** · Cập nhật contract, schema và DTO trước logic BE. Thêm chế độ xác minh, API lịch sử, migration 0021 và quyết định ghi cùng transaction với trạng thái và audit. Giữ bản chụp bất biến và chặn kết quả AI ghi sang lần nộp mới. [Kế hoạch](docs/superpowers/plans/2026-12-01-scrum-34-36.md) · [Postman](docs/postman-scrum-34-36.md).
+- **Quyết định của An** · Giữ GET thường theo quyền chủ, dùng view riêng để kiểm xung đột, trả 409 cho POST trên hồ sơ vừa bị trả và cho verifier đọc lịch sử sau công khai. An duyệt kế hoạch trước code.
+- **Kiểm chứng** · Kiểm qua HTTP/PGlite quyền, hai lần nộp, quyết định đồng thời, rollback, AI trả trễ và migration từ 0020. Reviewer giúp siết ràng buộc lý do khi ghi SQL và sửa hai điểm trong tài liệu tích hợp. Theo yêu cầu tiếp theo của An, đã sao lưu và áp dụng 0021 lên Supabase. Đọc lại xác nhận journal 22/22, giữ số dòng 16 bảng và BE smoke qua. FE/Postman có phiên chờ nghiệm thu. [Kết quả chạy và triển khai](docs/evidence/scrum-34-36-verification.md).
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

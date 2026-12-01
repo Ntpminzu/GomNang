@@ -148,6 +148,13 @@
       "when": 1796025761815,
       "tag": "0020_admin_actions_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796114204501,
+      "tag": "0021_verification_decisions",
+      "breakpoints": true
     }
   ]
 }

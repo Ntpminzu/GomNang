@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, customType, date, doublePrecision, index, uniqueIndex, integer, bigint, jsonb, pgEnum, pgTable, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core'
-import type { PayoutInput, ProjectInput } from '@gomnang/domain/types.ts'
+import { boolean, check, customType, date, doublePrecision, foreignKey, index, uniqueIndex, integer, bigint, jsonb, pgEnum, pgTable, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core'
+import type { PayoutInput } from '@gomnang/domain/types.ts'
+import type { VerificationDecision, VerificationSubmissionSnapshot } from '@gomnang/domain/verification.ts'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import type { AdminAction } from '@gomnang/domain/admin.ts'
 import {
@@ -129,14 +130,29 @@ export const verificationSubmissions = pgTable('verification_submissions', {
   submittedBy: uuid('submitted_by').notNull().references(() => users.id),
   submittedAt: createdAt(),
   schemaVersion: integer('schema_version').notNull().default(1),
-  snapshot: jsonb('snapshot').$type<ProjectInput & {
-    bankName: string | null
-    needItems: (ProjectInput['needItems'][number] & { id: string; position: number })[]
-  }>().notNull(),
+  snapshot: jsonb('snapshot').$type<VerificationSubmissionSnapshot>().notNull(),
   ruleAssessment: jsonb('rule_assessment').$type<AssessmentResult>().notNull(),
 }, (t) => [
   uniqueIndex('verification_submissions_project_no').on(t.projectId, t.submissionNo),
   check('verification_submissions_no_positive', sql`${t.submissionNo} > 0`),
+]).enableRLS()
+
+/** Quyết định ghi thêm, liên kết bản chụp bất biến hoặc một lần nộp cũ thiếu bản chụp. */
+export const verificationDecisions = pgTable('verification_decisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => projects.id),
+  submissionNo: integer('submission_no'),
+  decision: text('decision').$type<VerificationDecision['decision']>().notNull(),
+  reason: text('reason'),
+  reviewedBy: uuid('reviewed_by').notNull().references(() => users.id),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+}, (t) => [
+  foreignKey({ name: 'verification_decisions_submission_fk', columns: [t.projectId, t.submissionNo],
+    foreignColumns: [verificationSubmissions.projectId, verificationSubmissions.submissionNo] }),
+  uniqueIndex('verification_decisions_project_no').on(t.projectId, t.submissionNo),
+  uniqueIndex('verification_decisions_project_legacy').on(t.projectId).where(sql`${t.submissionNo} IS NULL`),
+  check('verification_decisions_decision_valid', sql`${t.decision} IN ('approve', 'reject')`),
+  check('verification_decisions_reason_valid', sql`(${t.decision} <> 'reject' OR (${t.reason} IS NOT NULL AND ${t.reason} ~ '[^[:space:]]')) AND (${t.reason} IS NULL OR length(${t.reason}) <= 1000)`),
 ]).enableRLS()
 
 /**

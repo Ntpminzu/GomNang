@@ -76,7 +76,9 @@ Lỗi từ error handler có dạng `{ "error": { "code": "...", "message": "...
 | DELETE | `/api/projects/{id}` | Điều phối, còn bản nháp; xoá mềm, ghi sổ `draft → deleted` | 204; sau đó mọi đường đọc/sửa trả 404 |
 | POST | `/api/projects/{id}/submit` | Điều phối, bản nháp hợp lệ | 200 `ProjectDetail` |
 | GET | `/api/verification-queue` | Người xác minh | 200 `QueueItem[]` |
-| POST | `/api/projects/{id}/review` | Xác minh, không xung đột lợi ích | 200 `ProjectDetail` |
+| GET | `/api/projects/{id}?view=verification` | Verifier khác chủ, dự án đang chờ và hiện | 200 `VerificationProjectDetail` |
+| GET | `/api/projects/{id}/submissions` | Chủ hoặc verifier có quyền theo trạng thái | 200 `VerificationSubmissionHistory` |
+| POST | `/api/projects/{id}/review` | Xác minh, không xung đột lợi ích | 200 `ReviewProjectResult` |
 | POST | `/api/projects/{id}/ai-assessment` | Xác minh, không xung đột lợi ích, dự án đang chờ xác minh | 200 `ProjectDetail` với `latestAssessment.source = "ai"` |
 | POST | `/api/projects/{id}/start` | Điều phối, đang kêu gọi | 200 `ProjectDetail` |
 | POST | `/api/projects/{id}/complete` | Điều phối, đang thực hiện, đủ điều kiện chốt | 200 `ProjectDetail` |
@@ -105,7 +107,7 @@ Lỗi từ error handler có dạng `{ "error": { "code": "...", "message": "...
 | Tạo/sửa dự án | `ProjectInput`: name, goal, beneficiaryGroup, location, startDate/endDate, treasurerId nullable, needItems; item có label/unit/kind/targetQty/shift tùy chọn. [projects.schema.ts](../be/src/modules/projects/projects.schema.ts), [validate-project.ts](../packages/domain/src/validate-project.ts) |
 | Submit / start | Không cần body nghiệp vụ |
 | Review dự án/chi | `{ decision: "approve" hoặc "reject", reason? }`; từ chối/trả lại cần lý do theo rule |
-| Đánh giá AI | `{ model?: "ollama" hoặc "gemini" }`, mặc định ollama. [verification.schema.ts](../be/src/modules/verification/verification.schema.ts) |
+| Đánh giá AI | `{ model?: "ollama", expectedSubmissionNo?: number \| null }`. Mặc định `ollama`. [verification.schema.ts](../be/src/modules/verification/verification.schema.ts) |
 | Complete / cancel | `{ report }` tối thiểu 30 ký tự / `{ reason }` tối thiểu 10 sau trim |
 | Cam kết | `{ needItemId, quantity }`; nguyên dương, không vượt phần còn thiếu |
 | Chuyển đóng góp | `{ to: "delivered" hoặc "confirmed" hoặc "cancelled", note? }`, note tối đa 500 |
@@ -203,6 +205,29 @@ FE dùng fetch streaming cho Bearer header; một snapshot request tại một t
 Giới hạn: một BE instance, bộ phát trong RAM; nhiều instance cần broker chung. Không migration database. Bằng chứng tự động/local và phần nghiệm thu còn chờ xem [US10 verification](evidence/us10-verification.md).
 
 ## API giai đoạn 2 theo Jira
+
+### SCRUM-34/36 và FE-35/37 — hồ sơ xác minh và lịch sử nộp
+
+An đã chốt quyền theo [thiết kế](superpowers/specs/2026-12-01-scrum-34-36-design.md) và duyệt [kế hoạch triển khai](superpowers/plans/2026-12-01-scrum-34-36.md). BE đã triển khai và kiểm qua HTTP/PGlite. [SCRUM-34](https://phaman0301.atlassian.net/browse/SCRUM-34) · [SCRUM-36](https://phaman0301.atlassian.net/browse/SCRUM-36) · [SCRUM-35](https://phaman0301.atlassian.net/browse/SCRUM-35) · [SCRUM-37](https://phaman0301.atlassian.net/browse/SCRUM-37).
+
+- `GET /api/projects/{id}` giữ `ProjectDetail` và quyền SCRUM-20. Khi vào từ hàng chờ, FE dùng `?view=verification` với Bearer verifier. `200` là `ProjectDetail` cộng `payoutBankName: string | null` theo mã ngân hàng hiện tại và `submissionHistory`. `payout` là `null` hoặc `{bankCode, accountName, accountNumber}` với ba chuỗi. Trong chế độ xác minh, dự án ẩn, nháp hoặc đã xóa trả `404 PROJECT_NOT_FOUND`. Nếu hồ sơ hiện và ngoài nháp, verifier là chủ nhận `403 CONFLICT_OF_INTEREST`. Verifier khác mở hồ sơ đã công khai nhận `409 PROJECT_NOT_PENDING`. `treasurerId` cũ vẫn đọc được và không ảnh hưởng xung đột.
+- `GET /api/projects/{id}/submissions` nhận UUID và Bearer. Chủ đọc được hồ sơ của mình, kể cả đang ẩn. Verifier khác đọc khi dự án đang chờ hoặc công khai (`published`, `in_progress`, `completed`, `cancelled`) và hiện. Admin không phải chủ giữ quyền ở API quản trị riêng. Guest nhận `401 AUTH_REQUIRED`. Caller đăng nhập ngoài phạm vi nhận `404 PROJECT_NOT_FOUND`. Các đường đọc dùng `Cache-Control: no-store`.
+- `VerificationSubmissionHistory` có bốn key bắt buộc. `items` chứa `{id, submissionNo, submittedAt, submittedBy, schemaVersion, snapshot, status, decision}` theo `submissionNo` giảm dần. ID dạng UUID, thời điểm ISO UTC, người dùng là `{id,name}`. `snapshot` giữ nội dung, nhu cầu, tài khoản và tên ngân hàng lúc gửi. `status` nhận `pending`, `approved`, `rejected`, `unknown`. `decision` là `null` hoặc `{decision:"approve"|"reject",reason:string|null,reviewedBy:{id,name},reviewedAt:string}`. `activeSubmissionNo` là số lần đang chờ có snapshot hoặc `null`. `legacyRejectionReason` đọc `rejection_reason` khi mảng trống. `legacyDecision` là quyết định đã lưu cho hồ sơ cũ đang chờ vốn thiếu bản chụp, hoặc `null`. Bản chụp đã qua xử lý trước SCRUM-36 mà thiếu quyết định liên kết dùng `unknown`. Kiểu đầy đủ tại [verification.ts](../packages/domain/src/verification.ts).
+- `POST /review` và `POST /ai-assessment` giữ body cũ. FE-35 gửi thêm `expectedSubmissionNo` bằng `submissionHistory.activeSubmissionNo` từ GET xác minh. Giá trị là số nguyên dương đến `2147483647` hoặc `null` nếu đang chờ mà thiếu bản chụp. Lệch lần nộp trả `409 SUBMISSION_CHANGED`. Khi hồ sơ đã công khai hoặc vừa bị trả về nháp, verifier khác gọi POST nhận `409 PROJECT_NOT_PENDING` và chỉ có lỗi. GET chi tiết/lịch sử của verifier khác ở nháp trả `404`. Nháp chưa nộp, dự án ẩn/xóa hoặc UUID sai trả `404` cho verifier. Vai sai nhận `403 NOT_VERIFIER` khi có quyền đọc. Xung đột chủ/verifier trả `403 CONFLICT_OF_INTEREST`. Body/query sai kiểu trả `400 BAD_REQUEST`, reject lý do rỗng trả `422 REASON_REQUIRED`. Approve trả `200 ProjectDetail`, reject trả `200 {id,status:"draft",accessLost:true}`. FE tải lại khi bị lệch lần, quay về hàng chờ khi mất quyền đọc và dùng `legacyRejectionReason` cho banner nếu dữ liệu cũ không có timeline.
+
+```json
+{ "items": [], "activeSubmissionNo": null, "legacyRejectionReason": "Bổ sung giờ phát cơm.", "legacyDecision": null }
+```
+
+```json
+{ "decision": "reject", "reason": "Bổ sung giờ phát cơm.", "expectedSubmissionNo": 2 }
+```
+
+```json
+{ "error": { "code": "PROJECT_NOT_PENDING", "message": "Dự án không ở trạng thái Chờ xác minh." } }
+```
+
+FE-35/37 có thể tích hợp với BE dùng schema 0021. Supabase đã áp dụng `0021_verification_decisions` ngày 01/12/2026. Đã xác nhận journal 22/22 và chạy smoke BE đọc DB. Claim/release/assign và độc quyền xử lý thuộc SCRUM-38/80. FE và Postman có phiên chờ nghiệm thu. [Kết quả kiểm và triển khai](evidence/scrum-34-36-verification.md) · [Hướng dẫn Postman](postman-scrum-34-36.md).
 
 ### SCRUM-41 / FE-42 — phần SSE đã triển khai, sẵn sàng tích hợp local
 
@@ -528,8 +553,8 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | [SCRUM-28](https://phaman0301.atlassian.net/browse/SCRUM-28) [SCRUM-29](https://phaman0301.atlassian.net/browse/SCRUM-29) | `POST /api/projects/{id}/complete` | Chủ dự án, body hiện tại `{ report }`. | Chặn khi còn khoản tiền chờ xác nhận hoặc cần bổ sung và còn khoản chi cũ thuộc diện chờ xử lý. Thành công đóng nhận đóng góp mới và phát sự kiện sau commit. | Mã lỗi và chi tiết khoản còn mở để FE hiển thị. |
 | [SCRUM-30](https://phaman0301.atlassian.net/browse/SCRUM-30) [SCRUM-31](https://phaman0301.atlassian.net/browse/SCRUM-31) | `POST /api/projects/{id}/cancel` | Chủ dự án gửi lý do. Phương án xử lý dài 10–1000 ký tự và bắt buộc nếu đã có tiền hoặc hiện vật được xác nhận. | Thiếu phương án trong trường hợp bắt buộc → `422`. Dự án đã hủy hiển thị lý do và phương án công khai, giữ khoản đã xác nhận và chặn góp hoặc nộp minh chứng mới. | Tên field gửi/trả và mã lỗi nghiệp vụ. Xem mẫu đề xuất bên dưới. |
 | [SCRUM-32](https://phaman0301.atlassian.net/browse/SCRUM-32) [SCRUM-33](https://phaman0301.atlassian.net/browse/SCRUM-33) | Đề nghị sửa dự án công khai và duyệt/trả yêu cầu. | Chủ dự án chỉ sửa mục tiêu, chỉ tiêu nhu cầu và tài khoản nhận tiền. Verifier độc lập duyệt/trả có lý do. | Trường ngoài phạm vi `400`. Đã có yêu cầu chờ `409`. Chỉ tiêu mới thấp hơn số đã xác nhận `422`. Bản công khai chỉ đổi sau khi duyệt. Khoản đã chuyển vào tài khoản cũ vẫn hợp lệ, banner đổi tài khoản hiện 30 ngày. | Method/path, DTO so sánh trước/sau, trạng thái và ngày đổi tài khoản. |
-| [SCRUM-34](https://phaman0301.atlassian.net/browse/SCRUM-34) [SCRUM-35](https://phaman0301.atlassian.net/browse/SCRUM-35) | `GET /api/projects/{id}`, `POST /api/projects/{id}/review`, `POST /api/projects/{id}/ai-assessment` | Verifier. Kiểm xung đột lợi ích theo người điều phối. | Trả thông tin nhận tiền và lịch sử nộp cho người có quyền. Xung đột → `403 CONFLICT_OF_INTEREST`. Hồ sơ đã xử lý → `409 PROJECT_NOT_PENDING`. | DTO lịch sử đính kèm và phối hợp quyền với 38. |
-| [SCRUM-36](https://phaman0301.atlassian.net/browse/SCRUM-36) [SCRUM-37](https://phaman0301.atlassian.net/browse/SCRUM-37) | `GET /api/projects/{id}/submissions` | Chủ dự án và verifier có quyền. | Số lần nộp, bản chụp, người xử lý, kết quả, lý do và thời điểm. Dự án cũ có fallback lý do trả gần nhất. | Tên trường và wrapper, thứ tự, hình dạng fallback. |
+| [SCRUM-34](https://phaman0301.atlassian.net/browse/SCRUM-34) [SCRUM-35](https://phaman0301.atlassian.net/browse/SCRUM-35) | `GET /api/projects/{id}?view=verification`, `POST /api/projects/{id}/review`, `POST /api/projects/{id}/ai-assessment` | Verifier khác chủ; `treasurerId` cũ không chặn. | Trả `payoutBankName` và `submissionHistory`; lỗi 403 xung đột, 409 hồ sơ đã xử lý hoặc lệch lần nộp. | FE-35 nối view và gửi `expectedSubmissionNo`; độc quyền xử lý ở 38. |
+| [SCRUM-36](https://phaman0301.atlassian.net/browse/SCRUM-36) [SCRUM-37](https://phaman0301.atlassian.net/browse/SCRUM-37) | `GET /api/projects/{id}/submissions` | Chủ hoặc verifier ở pending/công khai không ẩn. | `VerificationSubmissionHistory` mới nhất trước; dữ liệu cũ dùng fallback lý do và `legacyDecision` nếu có. | FE-37 nối timeline và banner. |
 | [SCRUM-38](https://phaman0301.atlassian.net/browse/SCRUM-38) [SCRUM-80](https://phaman0301.atlassian.net/browse/SCRUM-80) | `GET /api/verification-queue`, `POST /api/projects/{id}/claim`, `POST /api/projects/{id}/release`, `POST /api/admin/projects/{id}/assign` | Verifier nhận/nhả. Admin giao lại cho verifier khác kèm lý do theo ticket FE và ghi nhật ký. | Hàng chờ trả người nhận và thời điểm. Chỉ người nhận duyệt, trả, gọi AI/Agent. Người khác thao tác → `403`. Xung đột lợi ích → `403 CONFLICT_OF_INTEREST`. Đã có người nhận → `409`, FE tải lại hàng chờ. Tự nhả sau 24 giờ. | Body giao lại, mã tranh chấp, trường thời điểm hết hạn và response sau thao tác. |
 
 **Đề xuất tên trường cho 22/23.** Mẫu sau minh họa phần thay đổi trong request tạo/sửa và chi tiết nháp trả về. Các trường khác của request giữ theo schema dự án đã thống nhất.

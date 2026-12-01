@@ -1,17 +1,16 @@
 import { assessProject, mergeAiAssessment } from '@gomnang/domain/assess.ts'
-import { canCommit, canEditProject, canRequestAiAssessment, canReviewProject, canSubmitProject, canTransitionContribution, canViewProject } from '@gomnang/domain/rules.ts'
-import { PUBLIC_PROJECT_STATUSES, type ProjectInput, type UserRow, type ReviewInput, type ReviewProjectResult, type CommitInput, type TransitionTarget } from '@gomnang/domain/types.ts'
-import { validateProject } from '@gomnang/domain/validate-project.ts'
-import type { Exec } from '../../infrastructure/database/client.ts'
+import { findBank } from '@gomnang/domain/banks.ts'
+import { canRequestAiAssessment, canReviewProject, canSubmitProject, canViewProject, canViewSubmissionHistory } from '@gomnang/domain/rules.ts'
+import type { ProjectRow, ReviewInput, ReviewProjectResult, UserRow } from '@gomnang/domain/types.ts'
+import type { VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
+import { checkProjectRules } from '../projects/projects.validation.ts'
 import type { VerificationDeps } from './verification.types.ts'
 import { runAiAssessment } from './verification.ai.ts'
 import type { AiAssessmentInput } from './verification.schema.ts'
+
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
-const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
-import { checkProjectRules } from '../projects/projects.validation.ts'
-import { findBank } from '@gomnang/domain/banks.ts'
 
 async function visibleDetail(deps: VerificationDeps, id: string, user: UserRow) {
   const detail = await deps.projects.loadVisibleDetail(deps.db, id, user)
@@ -25,6 +24,30 @@ export async function getQueue(deps: VerificationDeps, user: UserRow) {
       throw new HttpError(403, 'NOT_VERIFIER', 'Chỉ người xác minh mới xem được hàng chờ xác minh.')
     }
     return (await deps.verification.listQueue(db, user))
+}
+
+export async function getSubmissionHistory(deps: VerificationDeps, id: string, user: UserRow): Promise<VerificationSubmissionHistory> {
+  return deps.db.transaction(async (tx) => {
+    const project = await deps.projects.findProject(tx, id, { lock: true })
+    if (!project || !canViewSubmissionHistory(project, user)) throw projectNotFound()
+    return deps.verification.loadSubmissionHistory(tx, project)
+  })
+}
+
+function assertVerificationTarget(project: ProjectRow | null, user: UserRow): asserts project is ProjectRow {
+  if (!project) throw projectNotFound()
+  if (user.role === 'verifier') {
+    // Với nháp đã trả, luật xác minh trả lỗi trạng thái. Đường GET vẫn kiểm quyền đọc riêng.
+    if (project.hiddenAt || (project.status === 'draft' && !project.rejectionReason?.trim())) throw projectNotFound()
+    return
+  }
+  if (!canViewProject(project, user)) throw projectNotFound()
+}
+
+function ensureSameSubmission(expected: number | null | undefined, current: number | null) {
+  if (expected !== undefined && expected !== current) {
+    throw new HttpError(409, 'SUBMISSION_CHANGED', 'Hồ sơ đã được nộp lại. Hãy tải lại trước khi xử lý.')
+  }
 }
 
 export async function submitProject(deps: VerificationDeps, id: string, user: UserRow) {
@@ -53,6 +76,8 @@ export async function submitProject(deps: VerificationDeps, id: string, user: Us
         submittedBy: user.id,
         snapshot: {
           ...input,
+          treasurerId: input.treasurerId ?? null,
+          payout: input.payout ?? null,
           bankName: input.payout ? findBank(input.payout.bankCode)?.name ?? null : null,
           needItems: needs.map((need) => ({
             id: need.id, position: need.position, label: need.label, unit: need.unit,
@@ -84,11 +109,14 @@ export async function reviewProject(deps: VerificationDeps, id: string, input: R
 
     const to = await db.transaction(async (tx) => {
       const project = await deps.projects.findProject(tx, id, { lock: true })
-      if (!project || !canViewProject(project, user)) throw projectNotFound()
+      assertVerificationTarget(project, user)
       ensure(canReviewProject(project, user, input))
+      const submissionNo = await deps.verification.findLatestSubmissionNo(tx, project.id)
+      ensureSameSubmission(input.expectedSubmissionNo, submissionNo)
 
       const next = input.decision === 'approve' ? 'published' : 'draft'
       const reason = input.reason?.trim() || null
+      await deps.verification.insertDecision(tx, { projectId: project.id, submissionNo, decision: input.decision, reason, reviewedBy: user.id })
       await deps.projects.setProjectStatus(tx, id, next, input.decision === 'reject' ? reason : null)
       await deps.audit.appendAudit(tx, {
         projectId: id,
@@ -113,17 +141,24 @@ export async function reviewProject(deps: VerificationDeps, id: string, input: R
  */
 export async function requestAiAssessment(deps: VerificationDeps, id: string, input: AiAssessmentInput, user: UserRow) {
   const { db } = deps
-  const project = await deps.projects.findProject(db, id)
-  if (!project || !canViewProject(project, user)) throw projectNotFound()
-  ensure(canRequestAiAssessment(project, user))
-
   const { name, client } = deps.chatModel
-  if (!client) throw new HttpError(503, 'AI_MODEL_UNAVAILABLE', 'Model này chưa được cấu hình trên máy chủ. Kết quả kiểm theo quy tắc vẫn dùng được.')
-
-  const projectInput = await deps.projects.loadProjectInput(db, project)
-  const rules = assessProject(projectInput, await deps.projects.activeProjectNames(db, id))
+  const { projectInput, activeProjectNames, currentSubmissionNo, model } = await db.transaction(async (tx) => {
+    const project = await deps.projects.findProject(tx, id, { lock: true })
+    assertVerificationTarget(project, user)
+    ensure(canRequestAiAssessment(project, user))
+    const currentSubmissionNo = await deps.verification.findLatestSubmissionNo(tx, project.id)
+    ensureSameSubmission(input.expectedSubmissionNo, currentSubmissionNo)
+    if (!client) throw new HttpError(503, 'AI_MODEL_UNAVAILABLE', 'Model này chưa được cấu hình trên máy chủ. Kết quả kiểm theo quy tắc vẫn dùng được.')
+    return {
+      projectInput: await deps.projects.loadProjectInput(tx, project),
+      activeProjectNames: await deps.projects.activeProjectNames(tx, project.id),
+      currentSubmissionNo,
+      model: client,
+    }
+  })
+  const rules = assessProject(projectInput, activeProjectNames)
   // Gọi model NGOÀI transaction: có thể mất cả phút, không giữ khoá dòng trong lúc chờ.
-  const run = await runAiAssessment(client, projectInput, rules, {
+  const run = await runAiAssessment(model, projectInput, rules, {
     modelName: name,
     record: (entry) => deps.verification.insertAiRequest(db, { ...entry, feature: 'assessment', projectId: id, userId: user.id }),
   })
@@ -132,8 +167,9 @@ export async function requestAiAssessment(deps: VerificationDeps, id: string, in
   await db.transaction(async (tx) => {
     // Trong lúc chờ AI, dự án có thể đã được duyệt hoặc trả lại: kiểm lại trước khi ghi.
     const current = await deps.projects.findProject(tx, id, { lock: true })
-    if (!current || !canViewProject(current, user)) throw projectNotFound()
+    assertVerificationTarget(current, user)
     ensure(canRequestAiAssessment(current, user))
+    ensureSameSubmission(currentSubmissionNo, await deps.verification.findLatestSubmissionNo(tx, current.id))
     await deps.verification.insertAssessment(tx, id, merged, 'ai', run.requestId)
   })
   log('info', 'ai assessment saved', { projectId: id, userId: user.id, verdict: merged.verdict, attempts: run.info.attempts })

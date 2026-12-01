@@ -318,7 +318,10 @@ export type ProjectInput = {
   needItems: NeedItemInput[]
 }
 
-export type ReviewInput = { decision: 'approve' | 'reject'; reason?: string }
+export type ReviewInput = import('./verification.ts').VerificationRoundInput & {
+  decision: import('./verification.ts').VerificationDecision['decision']
+  reason?: string
+}
 export type CommitInput = { needItemId: string; quantity: number }
 export type TransitionTarget = 'delivered' | 'confirmed' | 'cancelled'
 /** `note`: ghi chú khi bàn giao hoặc lý do huỷ — lưu vào sổ ghi vết. */

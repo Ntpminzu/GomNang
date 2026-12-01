@@ -1,30 +1,66 @@
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, getTableColumns, inArray, isNull } from 'drizzle-orm'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
-import type { AssessmentRow, AuditRow, ContributionRow, ContributionStatus, NeedItem, NeedRow, ProjectDetail, ProjectInput, ProjectRow, ProjectStatus, ProjectSummary, QueueItem, UserRow } from '@gomnang/domain/types.ts'
-import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
+import type { ProjectRow, QueueItem, UserRow } from '@gomnang/domain/types.ts'
+import type { VerificationDecision, VerificationSubmissionHistory, VerificationSubmissionItem } from '@gomnang/domain/verification.ts'
+import { latestAssessment, toSummary, userRef } from '@gomnang/domain/views.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { aiRequests, assessments, auditLog, contributions, needItems, projects, users } from '../../infrastructure/database/schema.ts'
-import { toUserRow } from '../users/users.mapper.ts'
+import { aiRequests, assessments, projects, verificationDecisions, verificationSubmissions } from '../../infrastructure/database/schema.ts'
 import { toProjectRow } from '../projects/projects.mapper.ts'
-import { toNeedRow } from '../projects/projects.mapper.ts'
-import { toContributionRow } from '../contributions/contributions.mapper.ts'
-import { toAuditRow } from '../../infrastructure/audit/audit.mapper.ts'
-import { toAssessmentRow } from '../verification/verification.mapper.ts'
-
+import { toAssessmentRow } from './verification.mapper.ts'
 import { loadChildren } from '../projects/projects.repository.ts'
 import { usersById } from '../users/users.repository.ts'
-import { verificationSubmissions } from '../../infrastructure/database/schema.ts'
 import { visibleAssessmentReferences } from './verification.visibility.ts'
+
+export async function findLatestSubmissionNo(exec: Exec, projectId: string): Promise<number | null> {
+  const [latest] = await exec.select({ submissionNo: verificationSubmissions.submissionNo })
+    .from(verificationSubmissions).where(eq(verificationSubmissions.projectId, projectId))
+    .orderBy(desc(verificationSubmissions.submissionNo)).limit(1)
+  return latest?.submissionNo ?? null
+}
 
 export async function insertSubmission(
   exec: Exec,
   values: Omit<typeof verificationSubmissions.$inferInsert, 'id' | 'submissionNo' | 'submittedAt' | 'schemaVersion'>,
 ) {
   // Caller giữ khóa project trong cùng transaction, nên số lần gửi được cấp tuần tự.
-  const [last] = await exec.select({ value: sql<number>`coalesce(max(${verificationSubmissions.submissionNo}), 0)::integer` })
-    .from(verificationSubmissions).where(eq(verificationSubmissions.projectId, values.projectId))
-  await exec.insert(verificationSubmissions).values({ ...values, submissionNo: last.value + 1 })
+  const latest = await findLatestSubmissionNo(exec, values.projectId)
+  await exec.insert(verificationSubmissions).values({ ...values, submissionNo: (latest ?? 0) + 1 })
 }
+
+export async function insertDecision(exec: Exec, values: Omit<typeof verificationDecisions.$inferInsert, 'id' | 'reviewedAt'>): Promise<void> {
+  await exec.insert(verificationDecisions).values(values)
+}
+
+/** Caller checks access while holding the project lock. */
+export async function loadSubmissionHistory(exec: Exec, project: ProjectRow): Promise<VerificationSubmissionHistory> {
+  const { ruleAssessment: _ruleAssessment, ...submissionColumns } = getTableColumns(verificationSubmissions)
+  const submissions = await exec.select(submissionColumns).from(verificationSubmissions)
+    .where(eq(verificationSubmissions.projectId, project.id)).orderBy(desc(verificationSubmissions.submissionNo))
+  const decisions = await exec.select().from(verificationDecisions).where(eq(verificationDecisions.projectId, project.id))
+  const people = await usersById(exec, [...submissions.map((row) => row.submittedBy), ...decisions.map((row) => row.reviewedBy)])
+  const decisionsBySubmission = new Map<number | null, VerificationDecision>()
+  for (const row of decisions) {
+    decisionsBySubmission.set(row.submissionNo, {
+      decision: row.decision, reason: row.reason, reviewedBy: userRef(people, row.reviewedBy), reviewedAt: row.reviewedAt.toISOString(),
+    })
+  }
+  const activeSubmissionNo = project.status === 'pending_verification' ? submissions[0]?.submissionNo ?? null : null
+  const items = submissions.map((row): VerificationSubmissionItem => {
+    const decision = decisionsBySubmission.get(row.submissionNo) ?? null
+    let status: VerificationSubmissionItem['status'] = row.submissionNo === activeSubmissionNo ? 'pending' : 'unknown'
+    if (decision) status = decision.decision === 'approve' ? 'approved' : 'rejected'
+    return {
+      id: row.id, submissionNo: row.submissionNo, submittedAt: row.submittedAt.toISOString(),
+      submittedBy: userRef(people, row.submittedBy), schemaVersion: row.schemaVersion, snapshot: row.snapshot, status, decision,
+    }
+  })
+  return {
+    items, activeSubmissionNo,
+    legacyRejectionReason: items.length === 0 ? project.rejectionReason : null,
+    legacyDecision: decisionsBySubmission.get(null) ?? null,
+  }
+}
+
 export async function listQueue(exec: Exec, viewer: UserRow): Promise<QueueItem[]> {
   const rows = (
     await exec.select().from(projects).where(and(eq(projects.status, 'pending_verification'), isNull(projects.hiddenAt), isNull(projects.deletedAt))).orderBy(asc(projects.updatedAt))
