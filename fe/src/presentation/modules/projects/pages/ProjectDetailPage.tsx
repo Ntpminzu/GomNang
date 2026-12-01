@@ -46,14 +46,12 @@ const tabFromUrl = (): Tab => {
 }
 
 function ProjectView(props: PanelProps) {
-  const { project, user, mode } = props
-  const hasMoney = project.needs.some((n) => n.kind === 'money')
-  // Dự án không có hạng mục tiền thì không có tab Thu chi — link ?tab=ledger rơi về tab Nhu cầu.
-  const [tab, setTab] = useState<Tab>(() => (tabFromUrl() === 'ledger' && !hasMoney ? 'needs' : tabFromUrl()))
+  const { project } = props
+  // Tab và khối riêng theo quyền máy chủ trả về (SCRUM-20/21); link ?tab=… tới tab không được mở thì rơi về Nhu cầu.
+  const shown = project.permissions.tabs
+  const [tab, setTab] = useState<Tab>(() => (shown[tabFromUrl()] ? tabFromUrl() : 'needs'))
   const tabsRef = useRef<HTMLDivElement>(null)
-  const isInsider = !!user && ((user.role === 'verifier') || user.id === project.coordinator.id || user.id === project.treasurer?.id)
-  const showAssessment =
-    isInsider && project.latestAssessment && (project.status === 'draft' || project.status === 'pending_verification')
+  const showAssessment = project.permissions.view.assessment && project.latestAssessment
 
   // Vào bằng link ?tab=…: cuộn tới khu tab và đưa tab đang chọn vào tầm nhìn (thanh tab cuộn ngang trên điện thoại).
   useEffect(() => {
@@ -103,7 +101,7 @@ function ProjectView(props: PanelProps) {
           </div>
         </header>
 
-        <ProjectNotices project={project} user={user} />
+        <ProjectNotices project={project} user={props.user} />
         <ProjectOutcome project={project} />
         <DraftPanel {...props} />
         {/* Người xác minh quyết định trước; người gác cổng chỉ là công cụ hỗ trợ đặt bên dưới. */}
@@ -116,34 +114,42 @@ function ProjectView(props: PanelProps) {
             {/* Năm tab không vừa màn 375px: cho cuộn ngang trong thanh tab, trang thì không cuộn ngang. */}
             <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
               <TabsList className="w-max">
-                <TabsTrigger value="needs">Nhu cầu ({project.needs.length})</TabsTrigger>
-                <TabsTrigger value="updates">Bảng tin ({project.updates.length})</TabsTrigger>
-                <TabsTrigger value="contributions">Đóng góp ({project.contributions.length})</TabsTrigger>
-                {hasMoney && <TabsTrigger value="ledger">Thu chi</TabsTrigger>}
-                <TabsTrigger value="history">Sổ ghi vết</TabsTrigger>
+                {shown.needs && <TabsTrigger value="needs">Nhu cầu ({project.needs.length})</TabsTrigger>}
+                {shown.updates && <TabsTrigger value="updates">Bảng tin ({project.updates.length})</TabsTrigger>}
+                {shown.contributions && <TabsTrigger value="contributions">Đóng góp ({project.contributions.length})</TabsTrigger>}
+                {shown.ledger && <TabsTrigger value="ledger">Thu chi</TabsTrigger>}
+                {shown.history && <TabsTrigger value="history">Sổ ghi vết</TabsTrigger>}
               </TabsList>
             </div>
-            <TabsContent value="needs">
-              <NeedsList {...props} />
-            </TabsContent>
+            {shown.needs && (
+              <TabsContent value="needs">
+                <NeedsList {...props} />
+              </TabsContent>
+            )}
             {/* Giữ ô đăng tin trong DOM khi đổi tab để bản nháp chưa gửi không mất. */}
-            <TabsContent value="updates" forceMount className="data-[state=inactive]:hidden">
-              <UpdatesFeed {...props} />
-            </TabsContent>
-            <TabsContent value="contributions">
-              <ContributionsTable {...props} />
-            </TabsContent>
-            {hasMoney && (
+            {shown.updates && (
+              <TabsContent value="updates" forceMount className="data-[state=inactive]:hidden">
+                <UpdatesFeed {...props} />
+              </TabsContent>
+            )}
+            {shown.contributions && (
+              <TabsContent value="contributions">
+                <ContributionsTable {...props} />
+              </TabsContent>
+            )}
+            {shown.ledger && (
               <TabsContent value="ledger">
                 <Ledger {...props} />
               </TabsContent>
             )}
-            <TabsContent value="history" className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Mọi thay đổi trạng thái đều được ghi lại và không sửa được. Đây là cách hệ thống chứng minh tính minh bạch.
-              </p>
-              <AuditTable entries={project.auditLog} />
-            </TabsContent>
+            {shown.history && (
+              <TabsContent value="history" className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Mọi thay đổi trạng thái đều được ghi lại và không sửa được. Đây là cách hệ thống chứng minh tính minh bạch.
+                </p>
+                <AuditTable entries={project.auditLog} />
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       </div>

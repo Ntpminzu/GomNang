@@ -3,11 +3,9 @@
 import Link from 'next/link'
 import { AlertTriangle, Bot, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
-import { canRequestAiAssessment } from '@gomnang/domain/rules.ts'
 import type { AiRunInfo } from '@gomnang/domain/types.ts'
 import { requestAiAssessment, withDemoMode } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
-import { projectRef } from '@/libs/utils/project.ts'
 import { ErrorAlert, linkClass, Panel } from '@/presentation/components/index.ts'
 import { Badge } from '@/presentation/components/ui/badge.tsx'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -20,7 +18,7 @@ export function AssessmentPanel(props: PanelProps) {
   const { project, user, mode } = props
   const assessment = project.latestAssessment
   if (!assessment) return null
-  const canAskAi = !!user && canRequestAiAssessment(projectRef(project), user).ok
+  const canAskAi = !!user && project.permissions.actions.requestAi
 
   return (
     <Panel

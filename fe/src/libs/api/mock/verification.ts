@@ -1,4 +1,5 @@
-import { assessProject } from '@gomnang/domain/assess.ts'
+import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
+import type { ReviewProjectResult } from '@gomnang/domain/types.ts'
 import {
   DEMO_ASSESSMENTS,
   DEMO_AUDIT,
@@ -54,13 +55,15 @@ export async function getVerificationQueue(mode: DemoMode = 'normal'): Promise<Q
   if (mode === 'empty') return []
 
   const users = usersMap(store)
+  const visibleReferenceIds = new Set(store.projects.filter((p) => !p.hiddenAt && canViewProject(p, user)).map((p) => p.id))
+  const visibleAssessments = store.assessments.map((row) => redactAssessmentReferences(row, visibleReferenceIds))
   return store.projects
-    .filter((p) => p.status === 'pending_verification')
+    .filter((p) => p.status === 'pending_verification' && !p.hiddenAt)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((p) => ({
       ...toSummary(p, store.needs, store.contributions),
       coordinator: userRef(users, p.coordinatorId),
-      latestAssessment: latestAssessment(store.assessments, p.id),
+      latestAssessment: latestAssessment(visibleAssessments, p.id),
     }))
 }
 
@@ -97,7 +100,7 @@ export async function submitProject(id: string, mode: DemoMode = 'normal'): Prom
   return detailOf(store, project)
 }
 
-export async function reviewProject(id: string, input: ReviewInput, mode: DemoMode = 'normal'): Promise<ProjectDetail> {
+export async function reviewProject(id: string, input: ReviewInput, mode: DemoMode = 'normal'): Promise<ReviewProjectResult> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
@@ -118,6 +121,7 @@ export async function reviewProject(id: string, input: ReviewInput, mode: DemoMo
     reason,
   })
   writeStore(store)
+  if (next === 'draft') return { id, status: 'draft', accessLost: true }
   return detailOf(store, project)
 }
 

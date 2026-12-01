@@ -527,6 +527,104 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Modifications:** Ghi thao tác tự xóa hội thoại vào SCRUM-62 để khớp phạm vi API SCRUM-61. Ghi điều kiện quyền Agent khi luồng nhận hồ sơ có hiệu lực và giữ thứ tự phát hành ở mục cần chốt.
 - **Human review:** Người dùng đã xác nhận áp dụng đề xuất rà soát. Thứ tự phát hành Agent và luồng nhận hồ sơ cần BE/FE thống nhất trước khi tích hợp.
 
+### 50. Làm rõ yêu cầu và lập kế hoạch cập nhật hồ sơ — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Rà SCRUM-79/14, chốt hành vi PATCH và chuẩn bị kế hoạch BE để An duyệt.
+- **Prompt key:** An chọn 1A–6A sau vòng hỏi đáp về cập nhật từng field, bio rỗng, field lạ, xuống dòng, tên dùng chung và phạm vi BE.
+- **AI Output:** [Kế hoạch SCRUM-79](docs/superpowers/plans/2026-11-30-scrum-79.md) và contract yêu cầu, có migration bio, PATCH theo phiên và tái sử dụng DTO Profile.
+- **Verification:** Đối chiếu route/service/repository, DTO hồ sơ, middleware lỗi và luồng Google hiện tại. Đã kiểm diff tài liệu, chưa thực hiện kiểm thử chức năng mới.
+- **Modifications:** Ghi lựa chọn kỹ thuật về response Profile, chuẩn hóa CRLF, giới hạn chuỗi và refreshSession cho FE14. Điều kiện tài khoản khóa phụ thuộc SCRUM-67.
+- **Human review:** An đã chốt nghiệp vụ, kế hoạch kỹ thuật chờ duyệt trước khi triển khai BE.
+
+### 51. Triển khai API cập nhật hồ sơ SCRUM-79 — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Thực hiện kế hoạch 79 đã được An duyệt, bàn giao contract cho FE14.
+- **Prompt key:** Cập nhật từng trường tên/giới thiệu, cấm field ngoài phạm vi và bảo toàn dữ liệu không gửi.
+- **AI Output:** PATCH /api/me/profile theo tài khoản trong phiên, chuẩn hóa bio và trả DTO Profile, migration 0018 thêm users.bio, runner db:deploy:profile và request Postman. Tên mới có hiệu lực ở nguồn đọc hiện tại, Google đăng nhập lại giữ tên đã sửa.
+- **Verification:** Quan sát test schema/API thất bại trước triển khai rồi qua sau sửa. npm test đạt 227/227 (domain57, BE140, FE30), typecheck/build đạt. HTTP thật trên PGlite kiểm cập nhật từng field, hai request đồng thời, bảo mật dữ liệu và Google fixture. Kiểm nâng cấp DB có user cũ, bio mặc định rỗng và journal chạy lại.
+- **Modifications:** Cập nhật fixture auth-migration để kiểm runtime hiện tại sau phần assert migration lịch sử. Runner projects giới hạn áp dụng 0016/17 khi journal có thêm 0018. Review độc lập bị giới hạn sử dụng công cụ, đã tự rà diff và các đường gọi.
+- **Human review:** An đã duyệt 1A–6A và kế hoạch. Supabase thật cần áp dụng 0018 riêng. FE14 và kiểm tài khoản khóa theo 67 còn chờ tích hợp.
+
+### 52. Áp dụng migration hồ sơ lên Supabase — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Triển khai migration 0018 của SCRUM-79 sau khi An đồng ý.
+- **Prompt key:** Backup, áp dụng migration và kiểm tra lại database/API.
+- **AI Output:** Backup public/drizzle, áp dụng users.bio qua runner db:deploy:profile và khởi động BE.
+- **Verification:** Commit 0018, giữ 11 user, bio không null. Preview lại pending rỗng. GET /health trả 200/db ok, GET hồ sơ công khai trả bio string, PATCH thiếu token trả 401 AUTH_REQUIRED.
+- **Modifications:** Backup tại be/.data/project-migration-2026-11-30T07-34-09-255Z, 271242 byte, đã kiểm danh mục archive, chưa diễn tập restore.
+- **Human review:** An đã đồng ý migration. PATCH hợp lệ đã kiểm HTTP trên DB cô lập ở mục 51, thao tác sửa hồ sơ thật chờ An test Postman.
+
+### 53. Chốt phạm vi và lập kế hoạch nhật ký, ẩn dự án — 30/11/2026
+
+- **AI Tool:** Codex.
+- **Task:** Rà SCRUM-71/69 và FE72/70, làm rõ quyền và lập kế hoạch.
+- **Prompt key:** An chọn1A–5A về mọi trạng thái, quyền chủ/admin, hạn chế ghi mới, lý do/thao tác lặp và RAG.
+- **AI Output:** [Kế hoạch71/69](docs/superpowers/plans/2026-11-30-scrum-71-69.md), contract đề xuất và ma trận quyền. Tái sử dụng SSE, kiểm RAG index cũ, log cùng transaction và trigger chỉ ghi thêm.
+- **Verification:** Đối chiếu Jira và source admin cấp verifier, canViewProject, đường file, SSE và truy xuất RAG. Kiểm diff tài liệu, chưa triển khai/kiểm thử chức năng mới.
+- **Modifications:** Ghi phần nền ảnh hưởng15/18/20/41 và tiêu chí chờ47/49/56. Đề xuất endpoint quản trị, query/pagination, mã lỗi và log cấp verifier giữ request hiện có.
+- **Human review:** Nghiệp vụ đã chốt qua1A–5A. Phạm vi kỹ thuật và kế hoạch chờ An duyệt.
+
+### 54. Triển khai nhật ký quản trị và ẩn/khôi phục SCRUM-71/69 — 30/11/2026
+
+- **AI Tool:** Codex, reviewer độc lập, Graphify.
+- **Task:** Thực hiện kế hoạch71/69 sau khi An duyệt1A–5A; thống nhất schema/DTO/API contract trước BE.
+- **AI Output:** API log/tìm/detail/ẩn/khôi phục; log cùng transaction khi cấp verifier, trigger chỉ ghi thêm; lọc quyền detail/file/SSE/RAG/profile/dashboard, giữ xử lý khoản cũ; migration0019/0020 và runner riêng; 5 request và kịch bản Postman.
+- **Verification:** npm test246/246 (domain60/BE156/FE30), typecheck/build đạt; migration DB0018 có dữ liệu chạy lại an toàn; parse58 YAML; diff check và graph update. Chi tiết và giới hạn tại [evidence](docs/evidence/scrum-71-69-verification.md).
+- **Modifications:** Reviewer phát hiện hai đường lộ dữ liệu: assessment cũ tham chiếu tên dự án ẩn và kiểm quyền khác snapshot detail. Agent sửa projection lúc đọc, kiểm viewer trên row trả về, thêm regression; reviewer kiểm lại không còn lỗi Critical/Important. Thống nhất đếm lý do theo Unicode code point như DB.
+- **Human review:** An quyết định phạm vi/quyền/lý do/RAG qua1A–5A và duyệt triển khai. Chưa nghiệm thu Postman/FE/provider thật, chưa áp dụng Supabase; nhiều kết nối PostgreSQL và các luồng47/49/51/56 cần kiểm tiếp, không ghi hoàn tất thay người dùng.
+
+### 55. Triển khai Supabase cho nhật ký và ẩn dự án — 30/11/2026
+
+- **AI Tool:** Codex, pg_dump/pg_restore18 và runner migration của dự án.
+- **Task:** An yêu cầu cập nhật Supabase ngay sau khi duyệt implementation71/69.
+- **AI Output:** Sao lưu public/drizzle qua TLS verify-full, áp dụng0019/0020 cùng transaction, cập nhật trạng thái triển khai trong contract/Postman/evidence.
+- **Verification:** Archive271333 bytes có SHA256 và pg_restore --list hợp lệ, chưa diễn tập restore. Journal21/21, ba cột ẩn và RLS/hai trigger đúng; giữ nguyên số dòng15 bảng cũ. Repository admin đọc PostgreSQL thật đạt; smoke HTTP health200/db ok, public projects200 và admin thiếu token401. Không seed, không tạo phiên/role hoặc thay đổi nghiệp vụ thật để test. [Evidence](docs/evidence/scrum-71-69-verification.md#triển-khai-supabase-ngày30112026).
+- **Human review:** An cho phép triển khai trực tiếp; Postman có phiên admin, FE và provider thật vẫn cần thành viên kiểm. Server smoke dùng cổng tạm và đã đóng, không thay terminal dev của người dùng.
+
+### 56. Chốt kế hoạch và triển khai quyền đọc SCRUM-20 — 30/11/2026
+
+- **AI Tool:** Codex, Superpowers brainstorming/writing-plans/executing-plans, Graphify, Jira và reviewer độc lập.
+- **Task:** An chốt1A/2A/3A và yêu cầu từ nay kế hoạch phải giải thích dùng gì, luồng xử lý, file/hàm sửa và hoạt động của biến chính.
+- **AI Output:** [Thiết kế20](docs/superpowers/specs/2026-11-30-scrum-20-design.md), [kế hoạch chi tiết](docs/superpowers/plans/2026-11-30-scrum-20.md), shared DTO permissions và projection lọc hồ sơ riêng ở BE/mock. Ghi quy ước kế hoạch vào AGENTS.md cục bộ; cập nhật contract, hai request và [kịch bản Postman](docs/postman-scrum-20.md), Jira20 sang In Progress.
+- **Verification:** Đối chiếu ticket20/FE21, DA-03/QT-08/claim38 và các caller thật. Quan sát test đỏ trước thay đổi tương ứng, full npm test261/261 (domain66/BE162/FE33), typecheck/build đạt; parse60 YAML và diff check đạt. Reviewer độc lập không phát hiện Critical/Important, tự chạy54 test mới/regression đạt. [Evidence](docs/evidence/scrum-20-verification.md).
+- **Modifications:** Tách raw ProjectDetailData khỏi HTTP ProjectDetail để tránh lộ field qua response POST/PUT; reuse domain rules, giữ COI/69/payout22/24; tách quyền/trạng thái khỏi validate payload để tính permissions. Rà thêm assessmentB tham chiếu draftA để lọc quyền từng project ởdetail/queue. Reject vềdraft làm verifier mất quyền nên trả ack200/accessLost và shared union thay vì lộdraft hoặc báo404 sau commit.
+- **Human review:** An chốt1A/2A/3A và duyệt kế hoạch trước code. FE21 doKhanh, claim38/luồng tiền khác không tự mở rộng. Không migration hay sửa dữ liệu Supabase ở20; Postman có phiên, FEUI/cache/redirect và provider thật chưa nghiệm thu thay thành viên.
+
+### 57. Chốt kế hoạch và triển khai danh sách/hồ sơ công khai SCRUM-18/15 — 30/11/2026
+
+- **AI Tool:** Codex, Superpowers brainstorming/writing-plans/executing-plans, Jira, Graphify; reviewer độc lập được gọi nhưng bị giới hạn sử dụng trước khi hoàn tất.
+- **Task:** An chọn1A/2A: stats trên mọi dự án đủ điều kiện công khai, trang vượt phạm vi về trang cuối; yêu cầu kế hoạch giải thích dùng gì, file/hàm và biến.
+- **AI Output:** [Thiết kế18/15](docs/superpowers/specs/2026-11-30-scrum-18-15-design.md), [kế hoạch chi tiết](docs/superpowers/plans/2026-11-30-scrum-18-15.md), helper raw/SQL chung, nguồn public-profile riêng và testmatrix. Cập nhật contract/Postman, Jira18/15 sang In Progress trên nhánh An_feature_scrum18_15.
+- **Verification:** Quan sát đỏ ở helper chưa có, public-source chưa có và lỗi mock tính deleted vào stats/page. npm test273/273 (domain69/BE168/FE36), typecheck/build đạt; parse60 YAML và diff check đạt. HTTP/PGlite kiểm hide/restore thật, whitelist/profile/PATCH và dashboard riêng. Reviewer rà source bước đầu chưa thấy lỗi nghiêm trọng nhưng chưa kết luận full review vì quota; agent chính tự đối chiếu diff/callsite/test tiếp. [Evidence](docs/evidence/scrum-18-15-verification.md).
+- **Modifications:** Phân biệt public DTO với raw flags trước map; thêm deletedAt tùy chọn ở raw row và mapper/seed; PATCH79 cùng nguồn GETpublic, giữ dashboard riêng để đối soát. Phần lọc đã có69 được giữ và kiểm, không ghi toàn bộ là mới. Không thay công thức confirmedUnits/cancelled/query/sort hiện có.
+- **Human review:** An đã quyết định1A/2A và duyệt kế hoạch trước code. Review độc lập đầy đủ, FE19, Postman và PR/human acceptance còn chờ. Không migration, kết nối hoặc ghi dữ liệu Supabase ở nhóm này; chưa commit/merge thay người dùng.
+
+### 58. Kế hoạch và triển khai phần SSE của SCRUM-41 — 01/12/2026
+
+- **AI Tool:** Codex, Superpowers brainstorming/writing-plans/executing-plans, Jira, Graphify và một reviewer độc lập.
+- **Task:** An chọn1A làm SSE trước/ảnh chờ51 và2A giữ lần ẩn để stream người ngoài vẫn đóng dù restore nhanh; yêu cầu kế hoạch file/hàm/biến trước code.
+- **AI Output:** [Thiết kế41](docs/superpowers/specs/2026-12-01-scrum-41-design.md), [kế hoạch chi tiết](docs/superpowers/plans/2026-12-01-scrum-41.md), contract/type trước logic BE; typed bus project-hidden sau commit, pendingHide/hideVersion, listener trước auth, kiểm quyền tuần tự và cleanup. Thêm test, request guest và [Postman](docs/postman-scrum-41.md).
+- **Verification:** Test mới tái hiện lỗi trước sửa; full suite cuối290/290 (domain69/BE185/FE36), typecheck/build đạt. Reviewer phát hiện UUID hoa/thường, quyền admin cũ và auth trước listener; đã thêm test RED rồi sửa GREEN, không re-review sau fix. YAML61 file parse được; [evidence](docs/evidence/scrum-41-verification.md) ghi giới hạn Graphify và nghiệm thu còn chờ.
+- **Modifications:** Giữ sáu frame/data chỉprojectId; chuẩn hóa khóa UUID nội bộ, xác thực lại nếu hide chen trong await. Bỏ optionalAuth trùng của SSE, UUID sai ưu tiên404 trước token sai; rotation chờ kiểm quyền đang chạy. Không gộp51 hoặc thêm publicImage giả.
+- **Human review:** An quyết định1A/2A và duyệt kế hoạch trước code. Jira41 In Progress; FE42, ảnh51, Postman và An nghiệm thu còn chờ, chưa hoàn tất DoD41. Không migration/Supabase hoặc commit/merge thay người dùng.
+
+### 59. Phân nhóm backlog và đưa đợt 1 lên board — 01/12/2026
+
+- **AI Tool:** Codex và Jira connector.
+- **Task / Human decision:** An duyệt chia 51 ticket còn lại thành hai đợt; sau khi xem board, làm rõ cần 31 ticket đợt 1 hiện trong cột To Do của Sprint 0 đang chạy.
+- **AI Output:** Đối chiếu phụ thuộc và chia 7 nhóm: hồ sơ/xác minh, sửa dự án công khai, đối soát tiền, thu chi/điều hành thuộc đợt 1; quản trị, Agent/hội thoại và giám sát AI thuộc đợt 2. Ban đầu đưa đợt 1 vào Sprint 1; sau yêu cầu làm rõ đã chuyển đúng31 ticket sang SCRUM Sprint 0 (ID 2), giữ To Do.
+- **Verification:** Đọc lại dữ liệu board: cột To Do của Sprint 0 có đúng31 ticket đợt 1, không thiếu/thừa; không còn ticket đợt 1 trong Sprint 1. Danh sách gồm16 BE/15 FE, đợt 2 giữ nguyên. Đây là kiểm chứng sắp xếp công việc, không phải nghiệm thu chức năng.
+
+### 60. Hồ sơ xác minh và lịch sử nộp SCRUM-34/36 — 01/12/2026
+
+- **Công cụ và yêu cầu** · Codex, Jira, Graphify, Superpowers và reviewer độc lập. Làm BE cho màn xác minh và lịch sử của SCRUM-35/37.
+- **Đóng góp** · Cập nhật contract, schema và DTO trước logic BE. Thêm chế độ xác minh, API lịch sử, migration 0021 và quyết định ghi cùng transaction với trạng thái và audit. Giữ bản chụp bất biến và chặn kết quả AI ghi sang lần nộp mới. [Kế hoạch](docs/superpowers/plans/2026-12-01-scrum-34-36.md) · [Postman](docs/postman-scrum-34-36.md).
+- **Quyết định của An** · Giữ GET thường theo quyền chủ, dùng view riêng để kiểm xung đột, trả 409 cho POST trên hồ sơ vừa bị trả và cho verifier đọc lịch sử sau công khai. An duyệt kế hoạch trước code.
+- **Kiểm chứng** · Kiểm qua HTTP/PGlite quyền, hai lần nộp, quyết định đồng thời, rollback, AI trả trễ và migration từ 0020. Reviewer giúp siết ràng buộc lý do khi ghi SQL và sửa hai điểm trong tài liệu tích hợp. Theo yêu cầu tiếp theo của An, đã sao lưu và áp dụng 0021 lên Supabase. Đọc lại xác nhận journal 22/22, giữ số dòng 16 bảng và BE smoke qua. FE/Postman có phiên chờ nghiệm thu. [Kết quả chạy và triển khai](docs/evidence/scrum-34-36-verification.md).
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

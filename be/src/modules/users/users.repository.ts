@@ -5,6 +5,15 @@ import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@go
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { assessments, auditLog, contributions, needItems, projects, users } from '../../infrastructure/database/schema.ts'
 import { toUserRow } from '../users/users.mapper.ts'
+import type { UpdateProfileInput } from '@gomnang/domain/types.ts'
+
+export async function updateProfile(exec: Exec, userId: string, input: UpdateProfileInput): Promise<UserRow | null> {
+  const changes: UpdateProfileInput = {}
+  if (input.displayName !== undefined) changes.displayName = input.displayName
+  if (input.bio !== undefined) changes.bio = input.bio
+  const [row] = await exec.update(users).set(changes).where(eq(users.id, userId)).returning()
+  return row ? toUserRow(row) : null
+}
 import { toProjectRow } from '../projects/projects.mapper.ts'
 import { toNeedRow } from '../projects/projects.mapper.ts'
 import { toContributionRow } from '../contributions/contributions.mapper.ts'

@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/presentation/components/u
 
 /**
  * Thông báo đầu trang chi tiết (SCRUM-21).
- * - `hidden` chỉ về tới chủ dự án và admin (người khác nhận 404), nên có là hiện.
+ * - Dự án bị admin ẩn: chỉ chủ dự án và admin mở được (người khác nhận 404); quyền lấy từ `permissions.view.moderation`.
  * - Dự án cũ thiếu tài khoản nhận tiền hoặc đơn vị chưa chuẩn bị chặn khoản tiền mới (409 PROJECT_NOT_ACCEPTING): báo chủ dự án sửa.
  */
 export function ProjectNotices({ project, user }: { project: ProjectDetail; user: SessionUser | null }) {
@@ -16,13 +16,13 @@ export function ProjectNotices({ project, user }: { project: ProjectDetail; user
 
   return (
     <>
-      {project.hidden && (
+      {project.permissions.view.moderation && project.moderation && (
         <Alert variant="destructive" className="border-destructive/40 bg-destructive/5">
           <EyeOff aria-hidden="true" />
           <AlertTitle>Dự án đang bị ẩn khỏi trang công khai</AlertTitle>
           <AlertDescription>
             <p>
-              Quản trị viên ẩn lúc {formatTime(project.hidden.at)}. Lý do: <span className="whitespace-pre-wrap">{project.hidden.reason}</span>
+              Quản trị viên ẩn lúc {formatTime(project.moderation.hiddenAt)}. Lý do: <span className="whitespace-pre-wrap">{project.moderation.reason}</span>
             </p>
             <p>Bạn vẫn đối soát được các khoản đã nhận trước đó. Người ngoài không mở được trang này.</p>
             <p>

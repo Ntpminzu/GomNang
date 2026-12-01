@@ -2,13 +2,14 @@ import { canCommit, canTransitionContribution, canViewProject } from '@gomnang/d
 import type { CommitInput, TransitionInput, UserRow } from '@gomnang/domain/types.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
-import type { ContributionsDeps } from './contributions.types.ts'
+import type { ContributionsDeps, ContributionStreamAccess } from './contributions.types.ts'
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 
-export async function assertCanViewContributions(deps: ContributionsDeps, projectId: string, user: UserRow | null) {
+export async function assertCanViewContributions(deps: ContributionsDeps, projectId: string, user: UserRow | null): Promise<ContributionStreamAccess> {
   const project = await deps.projects.findProject(deps.db, projectId)
   if (!project || !canViewProject(project, user)) throw projectNotFound()
+  return { canRetainOnHide: !!user && (user.id === project.coordinatorId || user.role === 'admin') }
 }
 
 export async function commitContribution(deps: ContributionsDeps, id: string, input: CommitInput, user: UserRow) {
@@ -54,11 +55,15 @@ export async function transitionContribution(deps: ContributionsDeps, id: string
   const { db } = deps
 
     const projectId = await db.transaction(async (tx) => {
+      const initial = await deps.contributions.findContribution(tx, id)
+      if (!initial) throw contributionNotFound()
+      const project = await deps.projects.findProject(tx, initial.projectId, { lock: true })
       const contribution = await deps.contributions.findContribution(tx, id, { lock: true })
       if (!contribution) throw contributionNotFound()
-      const project = await deps.projects.findProject(tx, contribution.projectId)
       const need = await deps.contributions.findNeed(tx, contribution.needItemId)
       if (!project || !need) throw contributionNotFound()
+      const ownWithdrawal = user.id === contribution.contributorId && contribution.status === 'committed' && to === 'cancelled'
+      if (project.hiddenAt && !canViewProject(project, user) && !ownWithdrawal) throw contributionNotFound()
 
       ensure(canTransitionContribution(contribution, to, project, need.kind, user))
       await deps.contributions.setContributionStatus(tx, id, to)

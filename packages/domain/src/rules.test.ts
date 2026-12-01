@@ -40,24 +40,15 @@ function assertFails(result: RuleResult, code: string) {
   if (!result.ok) assert.equal(result.code, code)
 }
 
-test('bản nháp bị ẩn với người ngoài, hiện với người trong dự án và người xác minh', () => {
+test('bản nháp chỉ chủ/admin; người xác minh chỉ đọc hồ sơ chờ', () => {
   const draft = project('draft')
   assert.equal(canViewProject(draft, null), false)
   assert.equal(canViewProject(draft, STRANGER), false)
   assert.equal(canViewProject(draft, COORDINATOR), true)
-  assert.equal(canViewProject(draft, TREASURER), true)
-  assert.equal(canViewProject(draft, VERIFIER), true)
+  assert.equal(canViewProject(draft, TREASURER), false)
+  assert.equal(canViewProject(draft, VERIFIER), false)
+  assert.equal(canViewProject(project('pending_verification'), VERIFIER), true)
   assert.equal(canViewProject(project('published'), null), true)
-})
-
-test('dự án bị admin ẩn: chỉ đội dự án và admin còn mở được, kể cả khi đã công khai', () => {
-  const hidden = { ...project('published'), hidden: { at: '2026-11-30T00:00:00Z', by: { id: 'admin', name: 'Admin' }, reason: 'Nghi vấn lừa đảo' } }
-  assert.equal(canViewProject(hidden, null), false)
-  assert.equal(canViewProject(hidden, STRANGER), false)
-  assert.equal(canViewProject(hidden, VERIFIER), false)
-  assert.equal(canViewProject(hidden, COORDINATOR), true)
-  assert.equal(canViewProject(hidden, TREASURER), true)
-  assert.equal(canViewProject(hidden, { id: 'admin', role: 'admin' }), true)
 })
 
 test('chỉ người điều phối sửa được, và chỉ khi còn là bản nháp', () => {
@@ -85,11 +76,14 @@ test('duyệt dự án: phải là người xác minh, không xung đột lợi 
   assertFails(canReviewProject(project('draft'), VERIFIER, { decision: 'approve' }), 'PROJECT_NOT_PENDING')
   assertFails(canReviewProject(pending, VERIFIER, { decision: 'reject', reason: '   ' }), 'REASON_REQUIRED')
   assert.equal(canReviewProject(pending, VERIFIER, { decision: 'approve' }).ok, true)
+  const legacyTreasurer = { id: 'mai', role: 'verifier' as const }
+  assert.equal(canReviewProject(pending, legacyTreasurer, { decision: 'approve' }).ok, true)
+  assert.equal(canRequestAiAssessment(pending, legacyTreasurer).ok, true)
 })
 
-test('admin role does not grant verifier authority or visibility into unrelated drafts', () => {
+test('admin can read drafts for moderation but does not gain verifier authority', () => {
   const admin = { id: 'admin', role: 'admin' as const }
-  assert.equal(canViewProject(project('draft'), admin), false)
+  assert.equal(canViewProject(project('draft'), admin), true)
   assertFails(canReviewProject(project('pending_verification'), admin, { decision: 'approve' }), 'NOT_VERIFIER')
 })
 

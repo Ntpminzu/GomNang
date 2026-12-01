@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Megaphone, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { MIN_UPDATE_LENGTH } from '@gomnang/domain/rules.ts'
-import { PUBLIC_PROJECT_STATUSES, type ProjectDetail, type UserRef } from '@gomnang/domain/types.ts'
+import type { ProjectDetail, UserRef } from '@gomnang/domain/types.ts'
 import { postUpdate } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { EmptyState, ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
@@ -21,8 +21,7 @@ const roleOf = (project: ProjectDetail, author: UserRef) =>
 
 /** Bảng tin tiến độ kiểu "Kabar terbaru" (Kitabisa): nhóm dự án kể lại đã làm gì, người góp sức theo dõi ở một chỗ. */
 export function UpdatesFeed({ project, user, mode, onChanged }: PanelProps) {
-  const canPost =
-    !!user && (user.id === project.coordinator.id || user.id === project.treasurer?.id) && PUBLIC_PROJECT_STATUSES.includes(project.status)
+  const canPost = !!user && project.permissions.actions.postUpdate
 
   return (
     <div className="space-y-4">

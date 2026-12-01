@@ -62,6 +62,8 @@ test('0011 revokes old restricted sessions, preserves full sessions and removes 
     assert.equal((await client.query("select column_name from information_schema.columns where table_name='auth_sessions' and column_name='purpose'")).rows.length, 0)
     assert.equal((await client.query("select typname from pg_type where typname='session_purpose'")).rows.length, 0)
     assert.ok((await client.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class where relname in ('auth_sessions','oauth_identities')")).rows.every((row) => row.relrowsecurity))
+    // Kiểm runtime bằng schema hiện tại sau khi đã xác nhận hành vi migration 0011.
+    await client.exec(readFileSync(new URL('0018_slow_ultimates.sql', dir), 'utf8'))
     const deps = { db: drizzle(client), auth, secret } as unknown as AuthDeps
     const token = (sid: string, extra: Record<string, unknown>) => new SignJWT({ sid, ...extra }).setProtectedHeader({ alg: 'HS256' }).setSubject(userId).setIssuer('gomnang-api').setExpirationTime('1h').sign(secret)
     for (const purpose of [undefined, 'full']) {

@@ -2,16 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Eye, EyeOff, Lock, LockOpen, UserPlus, type LucideIcon } from 'lucide-react'
-import {
-  ADMIN_ACTION_LABEL,
-  ADMIN_ACTION_TYPES,
-  ADMIN_TARGET_LABEL,
-  type AdminAction,
-  type AdminActionType,
-  type AdminTargetType,
-  type Paged,
-} from '@gomnang/domain/moderation.ts'
+import { Eye, EyeOff, UserPlus, type LucideIcon } from 'lucide-react'
+import { ADMIN_ACTIONS, type AdminAction, type AdminActionEntry, type AdminPage } from '@gomnang/domain/admin.ts'
 import { request } from '@/libs/api/client.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { cn } from '@/libs/utils/cn.ts'
@@ -23,21 +15,21 @@ import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { AdminGate, Pager } from '../components/AdminParts.tsx'
 import { toQuery, useUrlFilters } from '../hooks/use-url-filters.ts'
 
-const ACTION_ICON: Record<AdminActionType, { Icon: LucideIcon; tone: Tone }> = {
-  create_verifier: { Icon: UserPlus, tone: 'primary' },
-  lock_user: { Icon: Lock, tone: 'danger' },
-  unlock_user: { Icon: LockOpen, tone: 'success' },
-  hide_project: { Icon: EyeOff, tone: 'danger' },
-  restore_project: { Icon: Eye, tone: 'success' },
+type TargetType = AdminActionEntry['target']['type']
+const ACTION: Record<AdminAction, { label: string; Icon: LucideIcon; tone: Tone }> = {
+  project_hidden: { label: 'Ẩn dự án', Icon: EyeOff, tone: 'danger' },
+  project_restored: { label: 'Khôi phục dự án', Icon: Eye, tone: 'success' },
+  verifier_created: { label: 'Cấp tài khoản kiểm duyệt', Icon: UserPlus, tone: 'primary' },
 }
-const TARGET_TYPES = Object.keys(ADMIN_TARGET_LABEL) as AdminTargetType[]
+const TARGET_LABEL: Record<TargetType, string> = { project: 'Dự án', user: 'Tài khoản' }
+const TARGET_TYPES = Object.keys(TARGET_LABEL) as TargetType[]
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 type Filters = { action: string; targetType: string; from: string; to: string; page: string }
 const DEFAULTS: Filters = { action: '', targetType: '', from: '', to: '', page: '1' }
 const clean = (f: Filters): Filters => ({
-  action: ADMIN_ACTION_TYPES.includes(f.action as AdminActionType) ? f.action : '',
-  targetType: TARGET_TYPES.includes(f.targetType as AdminTargetType) ? f.targetType : '',
+  action: ADMIN_ACTIONS.includes(f.action as AdminAction) ? f.action : '',
+  targetType: TARGET_TYPES.includes(f.targetType as TargetType) ? f.targetType : '',
   from: DATE.test(f.from) ? f.from : '',
   to: DATE.test(f.to) ? f.to : '',
   page: /^[1-9]\d*$/.test(f.page) ? f.page : '1',
@@ -54,13 +46,15 @@ export default function AdminActionsPage() {
 /** QT-10 (SCRUM-72): nhật ký thao tác quản trị, chỉ đọc — không có nút sửa hay xoá. */
 function ActionLog() {
   const { filters, change, ready } = useUrlFilters(DEFAULTS, clean)
-  const badRange = Boolean(filters.from && filters.to && filters.from > filters.to)
+  // Máy chủ cần đủ cả from và to, from ≤ to (admin.schema.ts); sai thì báo ngay ở ô, không gọi API.
+  const rangeError = (filters.from === '') !== (filters.to === '') ? 'Chọn đủ cả ngày bắt đầu và ngày kết thúc.' : filters.from > filters.to ? 'Ngày kết thúc phải sau ngày bắt đầu.' : undefined
+  const badRange = !!rangeError
   const { state, reload } = useLoad(
     () =>
-      ready && !badRange ? request<Paged<AdminAction>>(`/api/admin/actions${toQuery(filters)}`) : new Promise<never>(() => {}),
+      ready && !badRange ? request<AdminPage<AdminActionEntry>>(`/api/admin/actions${toQuery(filters)}`) : new Promise<never>(() => {}),
     [ready, badRange, filters],
   )
-  const [last, setLast] = useState<Paged<AdminAction> | null>(null)
+  const [last, setLast] = useState<AdminPage<AdminActionEntry> | null>(null)
   useEffect(() => {
     if (state.status === 'ok') setLast(state.data)
   }, [state])
@@ -77,9 +71,9 @@ function ActionLog() {
         <Field id="filter-action" label="Thao tác">
           <NativeSelect id="filter-action" className="h-10 w-full" value={filters.action} onChange={(e) => change({ action: e.target.value })}>
             <NativeSelectOption value="">Mọi thao tác</NativeSelectOption>
-            {ADMIN_ACTION_TYPES.map((a) => (
+            {ADMIN_ACTIONS.map((a) => (
               <NativeSelectOption key={a} value={a}>
-                {ADMIN_ACTION_LABEL[a]}
+                {ACTION[a].label}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -89,7 +83,7 @@ function ActionLog() {
             <NativeSelectOption value="">Mọi đối tượng</NativeSelectOption>
             {TARGET_TYPES.map((t) => (
               <NativeSelectOption key={t} value={t}>
-                {ADMIN_TARGET_LABEL[t]}
+                {TARGET_LABEL[t]}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -97,7 +91,7 @@ function ActionLog() {
         <Field id="filter-from" label="Từ ngày">
           <Input id="filter-from" type="date" className="h-10" value={filters.from} max={filters.to || undefined} onChange={(e) => change({ from: e.target.value })} />
         </Field>
-        <Field id="filter-to" label="Đến ngày" error={badRange ? 'Ngày kết thúc phải sau ngày bắt đầu.' : undefined}>
+        <Field id="filter-to" label="Đến ngày" error={rangeError}>
           <Input id="filter-to" type="date" className="h-10" aria-invalid={badRange || undefined} value={filters.to} min={filters.from || undefined} onChange={(e) => change({ to: e.target.value })} />
         </Field>
       </div>
@@ -128,8 +122,8 @@ function ActionLog() {
   )
 }
 
-function ActionRow({ action: a }: { action: AdminAction }) {
-  const { Icon, tone } = ACTION_ICON[a.action]
+function ActionRow({ action: a }: { action: AdminActionEntry }) {
+  const { label, Icon, tone } = ACTION[a.action]
   const changed = a.before || a.after
   return (
     <li className="flex gap-3 p-4">
@@ -138,11 +132,11 @@ function ActionRow({ action: a }: { action: AdminAction }) {
       </span>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm">
-          <span className="font-medium">{ADMIN_ACTION_LABEL[a.action]}</span>
+          <span className="font-medium">{label}</span>
           {' · '}
-          {ADMIN_TARGET_LABEL[a.targetType]}{' '}
-          <Link href={a.targetType === 'project' ? `/projects/${encodeURIComponent(a.targetId)}` : `/u/${encodeURIComponent(a.targetId)}`} className={cn(linkClass, 'break-words')}>
-            {a.targetLabel}
+          {TARGET_LABEL[a.target.type]}{' '}
+          <Link href={a.target.type === 'project' ? `/projects/${encodeURIComponent(a.target.id)}` : `/u/${encodeURIComponent(a.target.id)}`} className={cn(linkClass, 'break-words')}>
+            {a.target.name}
           </Link>
         </p>
         {a.reason && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">Lý do: {a.reason}</p>}

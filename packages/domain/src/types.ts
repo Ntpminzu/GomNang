@@ -3,7 +3,6 @@
  * Đổi một kiểu ở đây thì cả hai phía cùng báo lỗi biên dịch — đó chính là mục đích.
  * Mô tả đầy đủ từng endpoint: docs/api-contract.md
  */
-import type { ProjectModeration } from './moderation.ts'
 
 export const PROJECT_STATUSES = ['draft', 'pending_verification', 'published', 'in_progress', 'completed', 'cancelled'] as const
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
@@ -39,15 +38,16 @@ export type AuditEntityType = 'project' | 'contribution' | 'expense'
 export const ROLES = ['user', 'admin', 'verifier'] as const
 export type Role = (typeof ROLES)[number]
 
+export type UpdateProfileInput = { displayName?: string; bio?: string }
+
 export type UserRow = {
   id: string
   email: string
   displayName: string
   phone?: string | null
+  bio?: string
   identityVerified: boolean
   role: Role
-  /** Giới thiệu trên hồ sơ công khai (TK-05). Optional để đọc được dữ liệu cũ. */
-  bio?: string | null
 }
 
 export type ProjectRow = {
@@ -61,10 +61,13 @@ export type ProjectRow = {
   status: ProjectStatus
   coordinatorId: string
   treasurerId: string | null
+  hiddenAt?: string | null
+  hiddenBy?: string | null
+  hiddenReason?: string | null
+  /** Cờ xóa mềm nội bộ; optional cho dữ liệu mock cũ. Không đưa vào public DTO. */
+  deletedAt?: string | null
   /** Optional để đọc được dữ liệu mock cũ. */
   payout?: PayoutInput | null
-  /** Admin đang ẩn dự án (QT-08); độc lập với status. */
-  hidden?: ProjectModeration | null
   rejectionReason: string | null
   /** Báo cáo tổng kết, có khi dự án hoàn thành. */
   report: string | null
@@ -265,10 +268,10 @@ export type Expense = {
 
 export type Assessment = Omit<AssessmentRow, 'projectId'>
 
-export type ProjectDetail = ProjectSummary & {
+/** Dữ liệu nội bộ chưa lọc theo viewer; không trả trực tiếp qua HTTP. */
+export type ProjectDetailData = ProjectSummary & {
+  moderation?: import('./admin.ts').Moderation | null
   payout: PayoutInput | null
-  /** Chỉ chủ dự án và admin mở được dự án đang ẩn, nên chỉ họ thấy giá trị khác null. */
-  hidden: ProjectModeration | null
   goal: string
   coordinator: UserRef
   treasurer: UserRef | null
@@ -282,6 +285,9 @@ export type ProjectDetail = ProjectSummary & {
   /** Cũ nhất ở trên, như sổ sách. */
   expenses: Expense[]
 }
+export type ProjectDetail = ProjectDetailData & { permissions: import('./project-permissions.ts').ProjectDetailPermissions }
+/** Sau trả hồ sơ, verifier không được đọc bản nháp mới. */
+export type ReviewProjectResult = ProjectDetail | { id: string; status: 'draft'; accessLost: true }
 
 export type QueueItem = ProjectSummary & {
   coordinator: UserRef
@@ -312,7 +318,10 @@ export type ProjectInput = {
   needItems: NeedItemInput[]
 }
 
-export type ReviewInput = { decision: 'approve' | 'reject'; reason?: string }
+export type ReviewInput = import('./verification.ts').VerificationRoundInput & {
+  decision: import('./verification.ts').VerificationDecision['decision']
+  reason?: string
+}
 export type CommitInput = { needItemId: string; quantity: number }
 export type TransitionTarget = 'delivered' | 'confirmed' | 'cancelled'
 /** `note`: ghi chú khi bàn giao hoặc lý do huỷ — lưu vào sổ ghi vết. */

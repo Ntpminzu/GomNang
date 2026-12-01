@@ -1,0 +1,21 @@
+import { PUBLIC_PROJECT_STATUSES, type AuditEntry, type ProjectDetail, type ProjectDetailData } from './types.ts'
+import { canViewProject, type Actor } from './rules.ts'
+import { buildProjectPermissions, projectRefFromDetail, type ProjectDetailContext } from './project-permissions.ts'
+
+export function filterPublicProjectAudit(entries: readonly AuditEntry[]): AuditEntry[] {
+  return entries.filter((entry) => entry.entityType !== 'project' ||
+    PUBLIC_PROJECT_STATUSES.includes(entry.toState as typeof PUBLIC_PROJECT_STATUSES[number]))
+    .map((entry) => ({ ...entry, reason: entry.entityType === 'project' && entry.toState !== 'cancelled' ? null : entry.reason }))
+}
+
+/** Clone projection; raw rows/audit/snapshots remain available internally. */
+export function projectDetailForViewer(data: ProjectDetailData, viewer: Actor | null, context: ProjectDetailContext = 'project'): ProjectDetail | null {
+  if ((context === 'admin' && viewer?.role !== 'admin') || !canViewProject(projectRefFromDetail(data), viewer)) return null
+  const permissions = buildProjectPermissions(data, viewer, context)
+  return { ...data, moderation: data.moderation ?? null, permissions,
+    payout: permissions.view.payout ? data.payout : null,
+    latestAssessment: permissions.view.assessment ? data.latestAssessment : null,
+    rejectionReason: permissions.view.privateDossier ? data.rejectionReason : null,
+    auditLog: permissions.view.privateDossier ? data.auditLog.map((entry) => ({ ...entry })) : filterPublicProjectAudit(data.auditLog),
+  }
+}

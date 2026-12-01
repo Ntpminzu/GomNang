@@ -4,9 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Pencil, Send, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { canEditProject } from '@gomnang/domain/rules.ts'
 import { deleteProject, submitProject, withDemoMode } from '@/libs/api/index.ts'
-import { projectRef } from '@/libs/utils/project.ts'
 import { ErrorAlert, Panel } from '@/presentation/components/index.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/presentation/components/ui/alert.tsx'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -26,7 +24,8 @@ import type { PanelProps } from '@/presentation/types/project-panels.ts'
 /** Khối cho người điều phối khi dự án còn là bản nháp: sửa, gửi đi xác minh, hoặc xoá bản nháp. */
 export function DraftPanel({ project, user, mode, onChanged }: PanelProps) {
   const { busy, error, run } = useAction()
-  if (!user || !canEditProject(projectRef(project), user).ok) return null
+  const can = project.permissions.actions
+  if (!user || (!can.editDraft && !can.submit && !can.deleteDraft)) return null
 
   return (
     <Panel title="Bản nháp — chưa công khai" titleId="draft-panel-title" tone="cta">
@@ -43,25 +42,29 @@ export function DraftPanel({ project, user, mode, onChanged }: PanelProps) {
       <ErrorAlert error={error} />
       {error?.status === 422 && <p className="text-sm text-muted-foreground">Bấm “Sửa dự án” để bổ sung các mục trên rồi gửi lại.</p>}
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button asChild variant="outline" size="lg">
-          <Link href={withDemoMode(`/projects/${project.id}/edit`, mode)}>
-            <Pencil aria-hidden="true" />
-            Sửa dự án
-          </Link>
-        </Button>
-        <Button variant="cta" size="lg" disabled={busy} onClick={() =>
-            run(
-              () => submitProject(project.id, mode),
-              () => {
-                toast.success('Đã gửi xác minh. Người xác minh sẽ xem hồ sơ của bạn.')
-                return onChanged()
-              },
-            )
-          }>
-          <Send aria-hidden="true" />
-          {busy ? 'Đang gửi…' : 'Gửi xác minh'}
-        </Button>
-        <DeleteDraft project={project} mode={mode} />
+        {can.editDraft && (
+          <Button asChild variant="outline" size="lg">
+            <Link href={withDemoMode(`/projects/${project.id}/edit`, mode)}>
+              <Pencil aria-hidden="true" />
+              Sửa dự án
+            </Link>
+          </Button>
+        )}
+        {can.submit && (
+          <Button variant="cta" size="lg" disabled={busy} onClick={() =>
+              run(
+                () => submitProject(project.id, mode),
+                () => {
+                  toast.success('Đã gửi xác minh. Người xác minh sẽ xem hồ sơ của bạn.')
+                  return onChanged()
+                },
+              )
+            }>
+            <Send aria-hidden="true" />
+            {busy ? 'Đang gửi…' : 'Gửi xác minh'}
+          </Button>
+        )}
+        {can.deleteDraft && <DeleteDraft project={project} mode={mode} />}
       </div>
     </Panel>
   )

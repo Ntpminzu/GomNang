@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'Restore Project — SCRUM-69'
+method: POST
+url: '{{base_url}}/api/admin/projects/{{project_id}}/restore'
+order: 8000
+auth:
+  type: bearer
+  credentials:
+    token: '{{admin_token}}'
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Đã kiểm tra và bổ sung đủ thông tin cần thiết."
+    }

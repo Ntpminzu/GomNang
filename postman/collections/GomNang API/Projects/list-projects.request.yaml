@@ -1,5 +1,10 @@
 $kind: http-request
 name: 'List Projects'
+description: |-
+  SCRUM-18: only public lifecycle projects without hidden/deleted flags.
+  Stats cover all eligible public projects, independent of filters/pages.
+  Cancelled is excluded by default; use status=cancelled to include it.
+  Out-of-range pages clamp to the last page; empty results use page=1,totalPages=1.
 method: GET
 url: '{{base_url}}/api/projects'
 order: 2000
@@ -16,7 +21,7 @@ queryParams:
     disabled: true
   - key: kind
     value: money
-    description: 'Filter by need kind: money, goods, volunteer'
+    description: 'Filter by need kind: money, goods, labor, skill, venue'
     disabled: true
   - key: sort
     value: soon
@@ -24,7 +29,7 @@ queryParams:
     disabled: true
   - key: page
     value: '1'
-    description: 'Page number (min 1)'
+    description: 'Page number (1–10000); beyond the last page returns the last page'
     disabled: true
   - key: pageSize
     value: '9'

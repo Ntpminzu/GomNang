@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Eye, EyeOff, Search } from 'lucide-react'
-import { MODERATION_REASON, type AdminProjectRow, type Paged } from '@gomnang/domain/moderation.ts'
+import type { AdminPage, AdminProjectItem } from '@gomnang/domain/admin.ts'
 import { PROJECT_STATUSES, STATUS_LABEL, type ProjectStatus } from '@gomnang/domain/types.ts'
 import { request } from '@/libs/api/client.ts'
 import { formatTime } from '@/libs/utils/date.ts'
@@ -17,6 +17,9 @@ import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { StatusBadge } from '@/presentation/modules/projects/components/status.tsx'
 import { AdminGate, Pager } from '../components/AdminParts.tsx'
 import { toQuery, useUrlFilters } from '../hooks/use-url-filters.ts'
+
+/** Khớp moderationBody ở be/src/modules/admin/admin.schema.ts. */
+const MODERATION_REASON = { min: 10, max: 1000 } as const
 
 type Filters = { q: string; status: string; hidden: string; page: string }
 const DEFAULTS: Filters = { q: '', status: '', hidden: '', page: '1' }
@@ -40,11 +43,11 @@ function ProjectModeration() {
   const { filters, change, ready } = useUrlFilters(DEFAULTS, clean)
   const [typed, setTyped] = useState('')
   const { state, reload } = useLoad(
-    () => (ready ? request<Paged<AdminProjectRow>>(`/api/admin/projects${toQuery(filters)}`) : new Promise<never>(() => {})),
+    () => (ready ? request<AdminPage<AdminProjectItem>>(`/api/admin/projects${toQuery(filters)}`) : new Promise<never>(() => {})),
     [ready, filters],
   )
   // Giữ kết quả cũ khi đang tải trang mới, tránh nháy bảng.
-  const [last, setLast] = useState<Paged<AdminProjectRow> | null>(null)
+  const [last, setLast] = useState<AdminPage<AdminProjectItem> | null>(null)
   useEffect(() => {
     if (state.status === 'ok') setLast(state.data)
   }, [state])
@@ -133,22 +136,23 @@ function ProjectModeration() {
   )
 }
 
-function ProjectRow({ project: p, onChanged }: { project: AdminProjectRow; onChanged: () => Promise<void> }) {
-  const hide = !p.hidden
+function ProjectRow({ project: p, onChanged }: { project: AdminProjectItem; onChanged: () => Promise<void> }) {
+  const hide = !p.moderation
   return (
-    <li className={cn('grid gap-3 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_140px] md:items-center md:gap-4', p.hidden && 'bg-destructive/5')}>
+    <li className={cn('grid gap-3 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_140px] md:items-center md:gap-4', p.moderation && 'bg-destructive/5')}>
       <div className="min-w-0">
         <Link href={`/projects/${p.id}`} className={cn(linkClass, 'line-clamp-2 break-words')}>
           {p.name}
         </Link>
         <p className="truncate font-mono text-xs text-muted-foreground" title={p.id}>
-          {p.id} · tạo {formatTime(p.createdAt)}
+          {p.id}
         </p>
-        {p.hidden && (
+        {p.moderation && (
           <p className="mt-1 text-xs break-words text-destructive">
-            Ẩn lúc {formatTime(p.hidden.at)} bởi {p.hidden.by.name}: {p.hidden.reason}
+            Ẩn lúc {formatTime(p.moderation.hiddenAt)}: {p.moderation.reason}
           </p>
         )}
+        {p.pendingMoneyCount > 0 && <p className="mt-1 text-xs text-muted-foreground">{p.pendingMoneyCount} khoản tiền đang chờ xử lý</p>}
       </div>
       <p className="min-w-0 truncate text-sm">
         <span className="text-muted-foreground md:hidden">Điều phối: </span>
@@ -156,7 +160,7 @@ function ProjectRow({ project: p, onChanged }: { project: AdminProjectRow; onCha
       </p>
       <div className="flex flex-wrap gap-1.5">
         <StatusBadge status={p.status} />
-        {p.hidden && (
+        {p.moderation && (
           <Badge className={cn('gap-1', toneClass.danger)}>
             <EyeOff aria-hidden="true" />
             Đang bị ẩn

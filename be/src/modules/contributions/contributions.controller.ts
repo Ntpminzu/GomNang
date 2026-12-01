@@ -11,7 +11,7 @@ import { contributionEvents } from './contributions.events.ts'
 export const streamContributionEvents = (deps: ContributionsDeps, auth: AuthDeps): RequestHandler =>
   contributionEvents(deps, async (header, projectId) => {
     const context = await authenticate(header, auth)
-    await service.assertCanViewContributions(deps, projectId, context?.user ?? null)
+    return service.assertCanViewContributions(deps, projectId, context?.user ?? null)
   })
 
 export const commitContribution = (deps: ContributionsDeps): RequestHandler => async (_req, res) => {

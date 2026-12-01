@@ -15,6 +15,18 @@ export type AssessmentResult = {
   similarProjects: SimilarProject[]
 }
 
+/** Chỉ đổi projection đọc, giữ nguyên snapshot/verdict gốc để giải trình. */
+export function redactAssessmentReferences<T extends AssessmentResult>(assessment: T, visibleIds: ReadonlySet<string>): T {
+  const removed = assessment.similarProjects.filter((project) => !visibleIds.has(project.id))
+  if (!removed.length) return assessment
+  return { ...assessment,
+    similarProjects: assessment.similarProjects.filter((project) => visibleIds.has(project.id)),
+    signals: assessment.signals.map((signal) => signal.code === 'POSSIBLE_DUPLICATE' ||
+      removed.some((project) => signal.message.includes(project.name) || signal.message.includes(project.id))
+      ? { ...signal, message: 'Có tham chiếu dự án không còn được hiển thị. Người xác minh cần đối chiếu theo quyền hiện tại.' } : signal),
+  }
+}
+
 /** Từ cho thấy địa điểm đã tới mức đủ cụ thể để người đóng góp tìm được. */
 const LOCATION_HINTS = ['phuong', 'xa', 'thi tran', 'khu pho', 'ap', 'thon', 'to dan pho', 'so nha', 'duong', 'hem']
 

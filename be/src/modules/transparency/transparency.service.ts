@@ -11,7 +11,7 @@ const fileNotFound = () => new HttpError(404, 'FILE_NOT_FOUND', 'Không tìm th�
 
 export async function postUpdate(deps: TransparencyDeps, projectId: string, input: UpdateInput, user: UserRow) {
   const id = await deps.db.transaction(async (tx) => {
-    const project = await deps.projects.findProject(tx, projectId)
+    const project = await deps.projects.findProject(tx, projectId, { lock: true })
     if (!project || !canViewProject(project, user)) throw projectNotFound()
     ensure(canPostUpdate(project, user, input))
     return deps.transparency.insertUpdate(tx, { projectId, authorId: user.id, body: input.body.trim() })
@@ -64,20 +64,22 @@ export async function recordExpense(deps: TransparencyDeps, projectId: string, i
 
 /** Tải chứng từ lên trước, rồi gắn vào khoản chi bằng `receiptFileId` khi ghi chi. */
 export async function uploadReceipt(deps: TransparencyDeps, projectId: string, upload: { bytes: Uint8Array; name: string }, user: UserRow) {
-  const project = await deps.projects.findProject(deps.db, projectId)
-  if (!project || !canViewProject(project, user)) throw projectNotFound()
-  ensure(canUploadReceipt(project, user))
   if (upload.bytes.length === 0) throw new HttpError(400, 'EMPTY_FILE', 'Chưa có nội dung file. Hãy chọn lại file.')
   if (upload.bytes.length > RECEIPT_MAX_BYTES) throw new HttpError(413, 'FILE_TOO_LARGE', 'File vượt quá 3 MB. Hãy chụp lại ảnh nhỏ hơn hoặc nén file PDF.')
   const mime = sniffReceiptType(upload.bytes)
   if (!mime) throw new HttpError(415, 'UNSUPPORTED_FILE_TYPE', 'Chỉ nhận ảnh JPG, PNG, WebP hoặc file PDF.')
-  const meta = await deps.transparency.insertFile(deps.db, {
+  const meta = await deps.db.transaction(async (tx) => {
+    const project = await deps.projects.findProject(tx, projectId, { lock: true })
+    if (!project || !canViewProject(project, user)) throw projectNotFound()
+    ensure(canUploadReceipt(project, user))
+    return deps.transparency.insertFile(tx, {
     projectId,
     uploadedBy: user.id,
     name: safeFileName(upload.name),
     mime,
     size: upload.bytes.length,
     data: upload.bytes,
+    })
   })
   log('info', 'receipt uploaded', { projectId, fileId: meta.id, userId: user.id, mime, size: meta.size })
   return meta
@@ -94,9 +96,11 @@ export async function readReceipt(deps: TransparencyDeps, id: string, user: User
 
 export async function reviewExpense(deps: TransparencyDeps, id: string, input: ExpenseReviewInput, user: UserRow) {
   const projectId = await deps.db.transaction(async (tx) => {
+    const initial = await deps.transparency.findExpense(tx, id)
+    if (!initial) throw expenseNotFound()
+    const project = await deps.projects.findProject(tx, initial.projectId, { lock: true })
     const expense = await deps.transparency.findExpense(tx, id, { lock: true })
     if (!expense) throw expenseNotFound()
-    const project = await deps.projects.findProject(tx, expense.projectId)
     if (!project || !canViewProject(project, user)) throw expenseNotFound()
     ensure(canReviewExpense(project, user, expense, input))
 

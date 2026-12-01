@@ -20,6 +20,7 @@ export const toUserRow = (u: typeof users.$inferSelect): UserRow => ({
   id: u.id,
   email: u.email,
   displayName: u.displayName,
+  bio: u.bio,
   phone: u.phone,
   identityVerified: u.identityVerified,
   role: u.role,

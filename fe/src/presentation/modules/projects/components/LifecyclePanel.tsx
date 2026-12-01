@@ -28,8 +28,11 @@ export function LifecyclePanel({
   onShowTab,
 }: PanelProps & { onShowTab: (tab: 'contributions' | 'ledger') => void }) {
   const { busy, error, run } = useAction()
+  // Quyền lấy từ API (SCRUM-20): dự án đang bị ẩn thì máy chủ tắt start/complete, nút không hiện.
+  const can = project.permissions.actions
   if (!user || user.id !== project.coordinator.id) return null
   if (project.status !== 'published' && project.status !== 'in_progress') return null
+  if (!can.start && !can.complete && !can.cancel) return null
 
   const open = project.contributions.filter((c) => c.status === 'committed' || c.status === 'delivered')
   const waiting = open.filter((c) => c.status === 'delivered').length
@@ -79,23 +82,25 @@ export function LifecyclePanel({
         </p>
         <ErrorAlert error={error} />
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button
-            size="lg"
-            disabled={busy}
-            onClick={() =>
-              run(
-                () => startProject(project.id, mode),
-                () => {
-                  toast.success('Dự án đã chuyển sang "Đang thực hiện".')
-                  return onChanged()
-                },
-              )
-            }
-          >
-            <Play aria-hidden="true" />
-            {busy ? 'Đang cập nhật…' : 'Bắt đầu thực hiện'}
-          </Button>
-          {cancel}
+          {can.start && (
+            <Button
+              size="lg"
+              disabled={busy}
+              onClick={() =>
+                run(
+                  () => startProject(project.id, mode),
+                  () => {
+                    toast.success('Dự án đã chuyển sang "Đang thực hiện".')
+                    return onChanged()
+                  },
+                )
+              }
+            >
+              <Play aria-hidden="true" />
+              {busy ? 'Đang cập nhật…' : 'Bắt đầu thực hiện'}
+            </Button>
+          )}
+          {can.cancel && cancel}
         </div>
       </Panel>
     )
@@ -146,27 +151,29 @@ export function LifecyclePanel({
         </li>
       </ul>
       <div className="mt-4 flex flex-wrap gap-2">
-        <TextDialog
-          id="complete-report"
-          title="Chốt sổ và công bố báo cáo"
-          description={<p>Báo cáo hiện công khai trên trang dự án và không sửa được sau khi chốt. Viết cụ thể, có số liệu.</p>}
-          label="Báo cáo tổng kết"
-          placeholder="Ví dụ: Ngày 20/9 đã trao 100 suất cơm và 50 hộp sữa cho 40 em ở mái ấm. Dư 5 hộp sữa, đã gửi lại bếp ăn phường. Biên nhận có chữ ký của mái ấm."
-          minLength={MIN_REPORT_LENGTH}
-          maxLength={5000}
-          rows={6}
-          submitLabel="Chốt sổ dự án"
-          variant="cta"
-          success="Dự án đã hoàn thành. Cảm ơn bạn đã điều phối!"
-          onSubmit={(report) => completeProject(project.id, { report }, mode)}
-          onDone={onChanged}
-        >
-          <Button variant="cta" size="lg" disabled={!ready}>
-            <Flag aria-hidden="true" />
-            Hoàn thành dự án
-          </Button>
-        </TextDialog>
-        {cancel}
+        {(can.complete || !ready) && (
+          <TextDialog
+            id="complete-report"
+            title="Chốt sổ và công bố báo cáo"
+            description={<p>Báo cáo hiện công khai trên trang dự án và không sửa được sau khi chốt. Viết cụ thể, có số liệu.</p>}
+            label="Báo cáo tổng kết"
+            placeholder="Ví dụ: Ngày 20/9 đã trao 100 suất cơm và 50 hộp sữa cho 40 em ở mái ấm. Dư 5 hộp sữa, đã gửi lại bếp ăn phường. Biên nhận có chữ ký của mái ấm."
+            minLength={MIN_REPORT_LENGTH}
+            maxLength={5000}
+            rows={6}
+            submitLabel="Chốt sổ dự án"
+            variant="cta"
+            success="Dự án đã hoàn thành. Cảm ơn bạn đã điều phối!"
+            onSubmit={(report) => completeProject(project.id, { report }, mode)}
+            onDone={onChanged}
+          >
+            <Button variant="cta" size="lg" disabled={!ready}>
+              <Flag aria-hidden="true" />
+              Hoàn thành dự án
+            </Button>
+          </TextDialog>
+        )}
+        {can.cancel && cancel}
       </div>
     </Panel>
   )

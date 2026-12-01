@@ -1,0 +1,9 @@
+$kind: http-request
+name: 'List Admin Projects — SCRUM-69'
+method: GET
+url: '{{base_url}}/api/admin/projects?page=1&pageSize=20'
+order: 5000
+auth:
+  type: bearer
+  credentials:
+    token: '{{admin_token}}'

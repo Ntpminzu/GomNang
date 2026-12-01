@@ -8,13 +8,14 @@ import type {
   Member,
   NeedItem,
   NeedRow,
-  ProjectDetail,
+  ProjectDetailData,
   ProjectRow,
   ProjectSummary,
   UpdateRow,
   UserRef,
   UserRow,
 } from './types.ts'
+import { isPublicProject } from './public-projects.ts'
 
 /**
  * Ghép các dòng dữ liệu thô thành đúng hình dạng API trả về.
@@ -66,6 +67,10 @@ export function toSummary(project: ProjectRow, needs: NeedRow[], contributions: 
   }
 }
 
+export function toPublicSummaries(projects: readonly ProjectRow[], needs: NeedRow[], contributions: ContributionRow[]): ProjectSummary[] {
+  return projects.filter(isPublicProject).map((project) => toSummary(project, needs, contributions))
+}
+
 export function toMember(user: UserRow): Member {
   return {
     id: user.id,
@@ -99,7 +104,7 @@ export type DetailSource = {
   users: ReadonlyMap<string, UserRow>
 }
 
-export function toDetail(src: DetailSource): ProjectDetail {
+export function toDetail(src: DetailSource): ProjectDetailData {
   const { project, users } = src
   const needs = src.needs.filter((n) => n.projectId === project.id)
   const contributions = src.contributions.filter((c) => c.projectId === project.id)
@@ -111,7 +116,7 @@ export function toDetail(src: DetailSource): ProjectDetail {
     coordinator: userRef(users, project.coordinatorId),
     treasurer: project.treasurerId ? userRef(users, project.treasurerId) : null,
     payout: project.payout ?? null,
-    hidden: project.hidden ?? null,
+    moderation: project.hiddenAt ? { hiddenAt: project.hiddenAt, reason: project.hiddenReason ?? '' } : null,
     rejectionReason: project.rejectionReason,
     report: project.report,
     contributions: [...contributions].sort(byTime((c) => c.createdAt)).map((c) => {

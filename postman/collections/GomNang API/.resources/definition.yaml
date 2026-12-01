@@ -6,6 +6,7 @@ description: |-
 variables:
   base_url: http://localhost:4000
   token: ""
+  admin_token: ""
   project_id: ""
   contribution_id: ""
   expense_id: ""

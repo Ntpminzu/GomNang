@@ -180,3 +180,55 @@ Các mã AI/NFR/DOC được định nghĩa trong requirements §4–6. Đây l�
 5. Khi đổi code/contract/AC, cập nhật cả requirements, đường truy vết, test liên quan và evidence; An/Khanh kiểm chéo trước khi đóng story.
 
 Trước khi chạy E2E, đọc [config](../fe/playwright.config.ts), [local server helper](../fe/e2e/local-servers.ts) và [backend fixture](../fe/e2e/backend.ts). Dùng DB test cô lập; không reset/migrate/seed dữ liệu đang sử dụng để hoàn thiện bảng tài liệu.
+
+## 8. Bổ sung Jira71/69 ngày30/11/2026
+
+Phạm vi quản trị mới được An duyệt tại [kế hoạch](superpowers/plans/2026-11-30-scrum-71-69.md), contract và ma trận quyền tại [API contract](api-contract.md). Source chính: admin.route/schema/actions.repository/projects.repository/moderation.service, domain rules/dashboard/assess, kiểm viewer tại projects.repository, verification.visibility và query/output chat.
+
+| Tiêu chí | Kiểm tự động | Giới hạn |
+| --- | --- | --- |
+| 71, tìm log/role/filter/trang/ngày Việt Nam/bất biến | admin-moderation.test.ts, admin-moderation-schema.test.ts | Action khóa tài khoản chờ67, FE72 chưa nghiệm thu. |
+| 69, tìm/ẩn/khôi phục mọi trạng thái, lý do, lặp, atomic | admin-moderation.test.ts, moderation.test.ts | Hai HTTP request qua PGlite, chưa chứng minh đa kết nối PostgreSQL. |
+| 69, hiệu lực quyền file/SSE/RAG/hồ sơ và đánh giá cũ | admin-moderation.test.ts, moderation-rag.test.ts, moderation.test.ts | Fixture AI kiểm wiring/quyền, không xác nhận chất lượng provider hay cache màn FE. |
+| Dữ liệu cũ và migration | moderation-migration.test.ts; kiểm đọc và smoke HTTP Supabase sau triển khai | Nâng từ0018 có user/project, chạy journal lại, kiểm constraint/RLS; Supabase đã áp dụng0019/0020 theo yêu cầu An, kiểm Postman có phiên admin còn chờ. |
+
+Chi tiết [evidence](evidence/scrum-71-69-verification.md), [kịch bản Postman](postman-scrum-71-69.md). Phần nền liên quan15/18/20/41 không đủ để đóng toàn bộ các ticket đó; luồng mới47/49/51/56 phải kiểm lại cờ ẩn khi triển khai. Những ca thủ công chưa thực hiện không được gán Pass.
+
+## 9. SCRUM-20 — quyền đọc chi tiết, ngày30/11/2026
+
+An duyệt1A/2A/3A và [kế hoạch giải thích file/hàm/biến](superpowers/plans/2026-11-30-scrum-20.md). Quyền draft chỉ chủ/admin, verifier đọc private pending, hidden giữ69; public mask assessment/rejection/audit nội bộ. Shared ProjectDetail có permissions, raw ProjectDetailData tách riêng. POST review reject trả acknowledgement accessLost, không trả draft cho verifier.
+
+| Tiêu chí | Source và test |
+| --- | --- |
+| Ai được mở project,404 và COI | domain rules.ts; project-visibility.test.ts, project-permissions.test.ts; HTTP project-detail-visibility.test.ts. |
+| Lọc private field/audit/reference và trả permissions | domain project-visibility/project-permissions; projects.loadVisibleDetail; verification.visibility và queue; testdomain/HTTP sentinel và quyền reference. |
+| Response sau mutation, reject và admin payout | projects/verification service, admin.moderation.service; HTTP mới, regression api/admin-moderation/project-submissions. |
+| Mock khớp contract | mock store/verification và APIadapter ReviewProjectResult; fe/tests/project-visibility.test.ts. |
+
+Kết quả261/261, typecheck/build, independent review và giới hạn tại [evidence](evidence/scrum-20-verification.md). [Postman](postman-scrum-20.md) chưa được người dùng nghiệm thu; FE21 vẫn cần triển khai UI/cache/redirect theo permissions/accessLost. Không migration hoặc thay dữ liệu Supabase ở20.
+
+## 10. SCRUM-18/15 — danh sách và hồ sơ công khai, ngày30/11/2026
+
+An chốt1A/2A và duyệt [kế hoạch](superpowers/plans/2026-11-30-scrum-18-15.md). Domain public-projects.isPublicProject và views.toPublicSummaries lọc raw flags; SQL projects.public.publicProjectCondition kiểm nguồn list/profile. dashboard.sourceForPublicProfile tách nguồn công khai khỏi sourceFor riêng, được GET profile và PATCH79 sử dụng.
+
+| Ticket/tiêu chí | Test và bằng chứng |
+| --- | --- |
+| 18: list/search/filter/sort/stats/page dùng nguồn công khai; globalstats/clamp | public-projects.test.ts tại domain/BE/mock; HTTP assert5kind/6status/3sort và hide/restore qua route thật. |
+| 15: projects/helped/count không có hidden/deleted/private, whitelist dữ liệu | Domain profile counts và HTTP kiểm owner/donor, nhiều vai cùng response, PATCH Profile và bảo toàn dữ liệu gốc. |
+| Không ảnh hưởng dashboard riêng hoặc quyền20/69 | HTTP kiểm chủ đọc projectẩn qua detail/dashboard; regression hiện có chạy cùng fullsuite. |
+
+Kết quả273/273, typecheck/build và [evidence](evidence/scrum-18-15-verification.md). Review độc lập bị dừng do giới hạn sử dụng trước khi hoàn tất; tự rà diff/source và test không được ghi là đã có full independent review. [Postman](postman-scrum-18-15.md)/UI19, PR/merge và human acceptance vẫn chờ; không migration/Supabase update ở nhóm này.
+
+## 11. SCRUM-41 — phần SSE, ngày01/12/2026
+
+An duyệt1A/2A và [kế hoạch](superpowers/plans/2026-12-01-scrum-41.md). Typed notification ở admin.moderation.service sau commit; contributions.events giữ pendingHide/hideVersion, chuẩn hóa khóa UUID, listener trước auth và cleanup. Controller/service kiểm phiên/quyền mới nhất; route không xác thực async trùng trước handler.
+
+| Tiêu chí | Source/test và giới hạn |
+| --- | --- |
+| Outsider mất quyền khi hide, restore nhanh không xóa hide | contributions.events; unit contribution-stream deferred/gate và HTTP project-visibility-events qua admin thật. |
+| Chủ/admin giữ, request mới theo quyền hiện tại | assertCanViewContributions/canViewProject; HTTP nhiều vai và pending/draft/deleted, token sai/thu hồi. |
+| Session/role thay trong lúc await, UUID hoa/thường, mở stream an toàn | authorizeAfterHide/hideVersion, bus lowercase, route; test RED từ review rồi GREEN. |
+| Publish sau commit, repeat/rollback không publish, isolate và cleanup | admin service; bus test/transaction wrapper/trigger test fixture; regression US10/69/20. |
+| Snapshot chỉ ảnh đã che | **Chờ51**, chưa có publicImage/API tiền để xác nhận; không đóng DoD41 bằng phần SSE. |
+
+Kiểm290/290, typecheck và kết quả build/review tại [evidence](evidence/scrum-41-verification.md); [Postman](postman-scrum-41.md) và FE42/human acceptance còn chờ. Không migration hoặc thay Supabase ở41; Jira giữ In Progress.

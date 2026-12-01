@@ -6,6 +6,16 @@ import { contributions, expenses, projects } from '../../infrastructure/database
 import { loadChildren } from '../projects/projects.repository.ts'
 import { toProjectRow } from '../projects/projects.mapper.ts'
 import { toExpenseRow } from '../transparency/transparency.mapper.ts'
+import { publicProjectCondition } from '../projects/projects.public.ts'
+
+/** Public profile is independent of private dashboard roles and never loads expenses. */
+export async function sourceForPublicProfile(exec: Exec, userId: string): Promise<Omit<DashboardSource, 'expenses'>> {
+  const contributed = exec.select({ id: contributions.projectId }).from(contributions).where(eq(contributions.contributorId, userId))
+  const rows = await exec.select().from(projects).where(and(publicProjectCondition(),
+    or(eq(projects.coordinatorId, userId), inArray(projects.id, contributed))))
+  const children = await loadChildren(exec, rows.map((row) => row.id))
+  return { projects: rows.map(toProjectRow), ...children }
+}
 
 /** Mọi dự án dính tới một người: điều phối, giữ tiền, từng góp sức, hoặc (người xác minh) đang chờ duyệt. */
 export async function sourceFor(exec: Exec, user: Pick<UserRow, 'id' | 'role'>): Promise<DashboardSource> {

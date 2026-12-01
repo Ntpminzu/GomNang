@@ -127,6 +127,34 @@
       "when": 1796012183009,
       "tag": "0017_normalize_money_units",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796023470047,
+      "tag": "0018_slow_ultimates",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796025743866,
+      "tag": "0019_majestic_carnage",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796025761815,
+      "tag": "0020_admin_actions_append_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796114204501,
+      "tag": "0021_verification_decisions",
+      "breakpoints": true
     }
   ]
 }

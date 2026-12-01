@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Pencil } from 'lucide-react'
 import type { Profile } from '@gomnang/domain/dashboard.ts'
-import { PROFILE_LIMITS, validateProfile, type ProfileInput } from '@gomnang/domain/profile.ts'
+import { normalizeBio, PROFILE_LIMITS, validateProfile } from '@gomnang/domain/profile.ts'
 import { updateMyProfile, type DemoMode } from '@/libs/api/index.ts'
 import { renameSessionUser } from '@/libs/session/index.ts'
 import { ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
@@ -17,11 +17,11 @@ import { useAction } from '@/presentation/hooks/use-action.ts'
 /** TK-05: chủ hồ sơ sửa tên hiển thị và giới thiệu. Lỗi giữ nguyên nội dung đã gõ. */
 export function ProfileEditDialog({ profile, mode }: { profile: Profile; mode: DemoMode }) {
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState<ProfileInput>({ displayName: profile.name, bio: profile.bio })
+  const [form, setForm] = useState({ displayName: profile.name, bio: profile.bio })
   const [localErrors, setErrors] = useState<Record<string, string>>({})
   const { busy, error, run, clear } = useAction()
-  // Máy chủ trả 422 thì hiện lỗi theo từng ô, giống lỗi bắt ở trình duyệt.
-  const serverErrors = error?.status === 422 ? error.details : undefined
+  // Máy chủ trả 400 kèm details theo tên ô (SCRUM-79): hiện lỗi dưới ô, giống lỗi bắt ở trình duyệt.
+  const serverErrors = error?.status === 400 ? error.details : undefined
   const errors = serverErrors ?? localErrors
 
   function submit(event: React.FormEvent) {
@@ -73,7 +73,7 @@ export function ProfileEditDialog({ profile, mode }: { profile: Profile; mode: D
               onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
             />
           </Field>
-          <Field id="bio" label="Giới thiệu" error={errors.bio} hint={`${form.bio.length}/${PROFILE_LIMITS.bioMax} ký tự · không bắt buộc`}>
+          <Field id="bio" label="Giới thiệu" error={errors.bio} hint={`${normalizeBio(form.bio).length}/${PROFILE_LIMITS.bioMax} ký tự · không bắt buộc`}>
             <Textarea
               {...a11yProps('bio', errors.bio, true)}
               rows={4}

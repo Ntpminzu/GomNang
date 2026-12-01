@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, customType, date, doublePrecision, index, uniqueIndex, integer, bigint, jsonb, pgEnum, pgTable, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core'
-import type { PayoutInput, ProjectInput } from '@gomnang/domain/types.ts'
+import { boolean, check, customType, date, doublePrecision, foreignKey, index, uniqueIndex, integer, bigint, jsonb, pgEnum, pgTable, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core'
+import type { PayoutInput } from '@gomnang/domain/types.ts'
+import type { VerificationDecision, VerificationSubmissionSnapshot } from '@gomnang/domain/verification.ts'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
+import type { AdminAction } from '@gomnang/domain/admin.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -35,6 +37,7 @@ export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: text('email').notNull().unique(),
   displayName: text('display_name').notNull(),
+  bio: text('bio').notNull().default(''),
   phone: text('phone'),
   passwordHash: text('password_hash'),
   identityVerified: boolean('identity_verified').notNull().default(false),
@@ -78,6 +81,9 @@ export const projects = pgTable(
       .references(() => users.id),
     treasurerId: uuid('treasurer_id').references(() => users.id),
     payout: jsonb('payout').$type<PayoutInput>(),
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    hiddenBy: uuid('hidden_by').references(() => users.id),
+    hiddenReason: text('hidden_reason'),
     rejectionReason: text('rejection_reason'),
     // Báo cáo tổng kết, ghi khi người điều phối chốt dự án (Đang thực hiện → Đã hoàn thành).
     report: text('report'),
@@ -91,8 +97,30 @@ export const projects = pgTable(
     check('projects_treasurer_not_coordinator', sql`${t.treasurerId} IS NULL OR ${t.treasurerId} <> ${t.coordinatorId}`),
     check('projects_end_after_start', sql`${t.endDate} >= ${t.startDate}`),
     index('projects_status_idx').on(t.status),
+    check('projects_moderation_consistent', sql`(${t.hiddenAt} IS NULL AND ${t.hiddenBy} IS NULL AND ${t.hiddenReason} IS NULL) OR (${t.hiddenAt} IS NOT NULL AND ${t.hiddenBy} IS NOT NULL AND ${t.hiddenReason} IS NOT NULL AND length(trim(${t.hiddenReason})) BETWEEN 10 AND 1000)`),
   ],
 )
+
+/** Nhật ký quản trị chỉ ghi thêm; tên được chụp tại thời điểm thực hiện. */
+export const adminActions = pgTable('admin_actions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  action: text('action').$type<AdminAction>().notNull(),
+  actorId: uuid('actor_id').notNull().references(() => users.id),
+  actorName: text('actor_name').notNull(),
+  targetType: text('target_type').$type<'project' | 'user'>().notNull(),
+  targetId: uuid('target_id').notNull(),
+  targetName: text('target_name').notNull(),
+  reason: text('reason').notNull(),
+  before: jsonb('before').$type<Record<string, unknown> | null>(),
+  after: jsonb('after').$type<Record<string, unknown> | null>(),
+  at: createdAt(),
+}, (t) => [
+  index('admin_actions_at_idx').on(t.at, t.id),
+  index('admin_actions_target_idx').on(t.targetType, t.targetId),
+  check('admin_actions_action_valid', sql`${t.action} IN ('project_hidden', 'project_restored', 'verifier_created')`),
+  check('admin_actions_target_valid', sql`(${t.action} IN ('project_hidden', 'project_restored') AND ${t.targetType} = 'project') OR (${t.action} = 'verifier_created' AND ${t.targetType} = 'user')`),
+  check('admin_actions_reason_valid', sql`length(trim(${t.reason})) BETWEEN 10 AND 1000`),
+]).enableRLS()
 
 /** Bản chụp hồ sơ gửi xác minh, ghi trong transaction chuyển trạng thái. */
 export const verificationSubmissions = pgTable('verification_submissions', {
@@ -102,14 +130,29 @@ export const verificationSubmissions = pgTable('verification_submissions', {
   submittedBy: uuid('submitted_by').notNull().references(() => users.id),
   submittedAt: createdAt(),
   schemaVersion: integer('schema_version').notNull().default(1),
-  snapshot: jsonb('snapshot').$type<ProjectInput & {
-    bankName: string | null
-    needItems: (ProjectInput['needItems'][number] & { id: string; position: number })[]
-  }>().notNull(),
+  snapshot: jsonb('snapshot').$type<VerificationSubmissionSnapshot>().notNull(),
   ruleAssessment: jsonb('rule_assessment').$type<AssessmentResult>().notNull(),
 }, (t) => [
   uniqueIndex('verification_submissions_project_no').on(t.projectId, t.submissionNo),
   check('verification_submissions_no_positive', sql`${t.submissionNo} > 0`),
+]).enableRLS()
+
+/** Quyết định ghi thêm, liên kết bản chụp bất biến hoặc một lần nộp cũ thiếu bản chụp. */
+export const verificationDecisions = pgTable('verification_decisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => projects.id),
+  submissionNo: integer('submission_no'),
+  decision: text('decision').$type<VerificationDecision['decision']>().notNull(),
+  reason: text('reason'),
+  reviewedBy: uuid('reviewed_by').notNull().references(() => users.id),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+}, (t) => [
+  foreignKey({ name: 'verification_decisions_submission_fk', columns: [t.projectId, t.submissionNo],
+    foreignColumns: [verificationSubmissions.projectId, verificationSubmissions.submissionNo] }),
+  uniqueIndex('verification_decisions_project_no').on(t.projectId, t.submissionNo),
+  uniqueIndex('verification_decisions_project_legacy').on(t.projectId).where(sql`${t.submissionNo} IS NULL`),
+  check('verification_decisions_decision_valid', sql`${t.decision} IN ('approve', 'reject')`),
+  check('verification_decisions_reason_valid', sql`(${t.decision} <> 'reject' OR (${t.reason} IS NOT NULL AND ${t.reason} ~ '[^[:space:]]')) AND (${t.reason} IS NULL OR length(${t.reason}) <= 1000)`),
 ]).enableRLS()
 
 /**

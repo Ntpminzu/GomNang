@@ -1,13 +1,30 @@
 import { Router, type RequestHandler } from 'express'
 import { requireAdmin } from '../auth/auth.middleware.ts'
-import { validateBody } from '../../common/middleware/validation.ts'
-import { createVerifierBody } from './admin.schema.ts'
+import { idOf, inputOf, validateBody, validateId, validateQuery } from '../../common/middleware/validation.ts'
+import { currentUser } from '../auth/auth.middleware.ts'
+import { adminActionsQuery, adminProjectsQuery, createVerifierBody, moderationBody, type AdminActionsQuery, type AdminProjectsQuery } from './admin.schema.ts'
+import { listAdminActions } from './admin.actions.repository.ts'
+import { listAdminProjects } from './admin.projects.repository.ts'
+import { adminProjectDetail, moderateProject } from './admin.moderation.service.ts'
 import { aiUsageController, createVerifierController, listVerifiersController } from './admin.controller.ts'
 import type { AdminDeps } from './admin.types.ts'
 export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
   const router = Router()
   router.use('/api/admin', auth, requireAdmin, (_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
   router.get('/api/admin/verifiers', listVerifiersController(deps))
+  router.get('/api/admin/actions', validateQuery(adminActionsQuery), async (_req, res) => {
+    res.json(await deps.db.transaction((tx) => listAdminActions(tx, inputOf<AdminActionsQuery>(res)), { isolationLevel: 'repeatable read' }))
+  })
+  router.get('/api/admin/projects', validateQuery(adminProjectsQuery), async (_req, res) => {
+    res.json(await deps.db.transaction((tx) => listAdminProjects(tx, inputOf<AdminProjectsQuery>(res)), { isolationLevel: 'repeatable read' }))
+  })
+  const projectId = validateId('PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
+  router.get('/api/admin/projects/:id', projectId, async (_req, res) => { res.json(await adminProjectDetail(deps, idOf(res), currentUser(res))) })
+  for (const operation of ['hide', 'restore'] as const) {
+    router.post(`/api/admin/projects/:id/${operation}`, projectId, validateBody(moderationBody), async (_req, res) => {
+      res.json(await moderateProject(deps, idOf(res), inputOf<{ reason: string }>(res).reason, operation === 'hide', currentUser(res)))
+    })
+  }
   router.get('/api/admin/ai-usage', aiUsageController(deps))
   router.post('/api/admin/verifiers', validateBody(createVerifierBody), createVerifierController(deps))
   return router

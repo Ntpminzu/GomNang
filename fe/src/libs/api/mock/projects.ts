@@ -43,7 +43,7 @@ import {
   type UserRow,
 } from '@gomnang/domain/types.ts'
 import { todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
-import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
+import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, toPublicSummaries, userRef } from '@gomnang/domain/views.ts'
 import { getSessionUser } from './session.ts'
 
 
@@ -53,7 +53,7 @@ import { STORE_KEY, settings, configureMock, seedStore, readStore, writeStore, r
 export async function listProjects(query: ProjectListQuery = {}, mode: DemoMode = 'normal'): Promise<ProjectPage> {
   await network(mode)
   const store = readStore()
-  const summaries = mode === 'empty' ? [] : store.projects.filter((p) => !p.hidden).map((p) => toSummary(p, store.needs, store.contributions))
+  const summaries = mode === 'empty' ? [] : toPublicSummaries(store.projects, store.needs, store.contributions)
   return queryProjects(summaries, query, today())
 }
 

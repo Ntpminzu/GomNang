@@ -2,7 +2,7 @@
 
 import { ArrowDownLeft, ArrowUpRight, Check, ExternalLink, Scale, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { ACCEPTING_STATUSES, EXPENSE_STATUS_LABEL, type Expense, type ExpenseStatus } from '@gomnang/domain/types.ts'
+import { EXPENSE_STATUS_LABEL, type Expense, type ExpenseStatus } from '@gomnang/domain/types.ts'
 import { ledgerLines } from '@gomnang/domain/views.ts'
 import { reviewExpense, type DemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
@@ -26,7 +26,7 @@ type Entry =
  * Sổ thu chi công khai (kiểu Open Collective): mỗi hạng mục tiền là một quỹ.
  * Thu = tiền đã được xác nhận nhận; chi = khoản người phụ trách tài chính ghi và người điều phối đã duyệt.
  */
-export function Ledger({ project, user, mode, onChanged }: PanelProps) {
+export function Ledger({ project, mode, onChanged }: PanelProps) {
   const { busy, error, run } = useAction()
   const lines = ledgerLines(project.needs, project.expenses)
   if (lines.length === 0) {
@@ -37,8 +37,6 @@ export function Ledger({ project, user, mode, onChanged }: PanelProps) {
     )
   }
 
-  const isTreasurer = !!user && user.id === project.treasurer?.id
-  const isCoordinator = !!user && user.id === project.coordinator.id
   const confirmedAt = (id: string) =>
     project.auditLog.filter((e) => e.entityType === 'contribution' && e.entityId === id && e.toState === 'confirmed').at(-1)?.at
   const entries: Entry[] = [
@@ -114,7 +112,7 @@ export function Ledger({ project, user, mode, onChanged }: PanelProps) {
         })}
       </ul>
 
-      {isTreasurer && ACCEPTING_STATUSES.includes(project.status) && (
+      {project.permissions.actions.recordExpense && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed p-4">
           <p className="text-sm text-muted-foreground">Bạn phụ trách tài chính. Ghi mỗi khoản chi ngay khi chi, kèm link ảnh hoá đơn.</p>
           <ExpenseDialog projectId={project.id} lines={lines} mode={mode} onDone={onChanged} />
@@ -147,7 +145,7 @@ export function Ledger({ project, user, mode, onChanged }: PanelProps) {
                 key={entry.id}
                 expense={entry.expense}
                 mode={mode}
-                canReview={isCoordinator && entry.expense.status === 'pending'}
+                canReview={project.permissions.actions.reviewExpenses && entry.expense.status === 'pending'}
                 busy={busy}
                 onApprove={() => approve(entry.expense)}
                 onReject={(reason) => reviewExpense(entry.expense.id, { decision: 'reject', reason }, mode)}

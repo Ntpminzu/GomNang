@@ -1,7 +1,13 @@
 import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
-import { PUBLIC_PROJECT_STATUSES, type AssessmentRow, type AuditRow, type ContributionRow, type ContributionStatus, type ExpenseRow, type NeedItem, type NeedRow, type ProjectDetail, type ProjectInput, type ProjectRow, type ProjectStatus, type ProjectSummary, type QueueItem, type UserRow } from '@gomnang/domain/types.ts'
+import { PUBLIC_PROJECT_STATUSES, type AssessmentRow, type AuditRow, type ContributionRow, type ContributionStatus, type ExpenseRow, type NeedItem, type NeedRow, type ProjectDetail, type ProjectDetailData, type ProjectInput, type ProjectRow, type ProjectStatus, type ProjectSummary, type QueueItem, type UserRow } from '@gomnang/domain/types.ts'
 import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
+import { canViewProject } from '@gomnang/domain/rules.ts'
+import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
+import type { ProjectDetailContext } from '@gomnang/domain/project-permissions.ts'
+import { toPublicSummaries } from '@gomnang/domain/views.ts'
+import { publicProjectCondition } from './projects.public.ts'
+import { visibleAssessmentReferences } from '../verification/verification.visibility.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { aiRequests, assessments, auditLog, contributions, expenses, files, needItems, projectUpdates, projects, users } from '../../infrastructure/database/schema.ts'
 import { toExpenseRow, toUpdateRow } from '../transparency/transparency.mapper.ts'
@@ -41,9 +47,9 @@ export async function listExpenses(exec: Exec, projectId: string): Promise<Expen
   return (await exec.select().from(expenses).where(eq(expenses.projectId, projectId)).orderBy(asc(expenses.createdAt))).map(toExpenseRow)
 }
 
-export async function loadDetail(exec: Exec, id: string): Promise<ProjectDetail | null> {
+export async function loadDetail(exec: Exec, id: string, viewer?: UserRow | null): Promise<ProjectDetailData | null> {
   const project = await findProject(exec, id)
-  if (!project) return null
+  if (!project || (viewer !== undefined && !canViewProject(project, viewer))) return null
 
   const { needs, contributions: contributionRows } = await loadChildren(exec, [id])
   const auditRows = (await exec.select().from(auditLog).where(eq(auditLog.projectId, id)).orderBy(asc(auditLog.at))).map(toAuditRow)
@@ -71,7 +77,7 @@ export async function loadDetail(exec: Exec, id: string): Promise<ProjectDetail 
     needs,
     contributions: contributionRows,
     audit: auditRows,
-    assessments: assessmentRows,
+    assessments: await visibleAssessmentReferences(exec, assessmentRows, viewer ?? null),
     updates: updateRows,
     expenses: expenseRows,
     receipts,
@@ -79,12 +85,19 @@ export async function loadDetail(exec: Exec, id: string): Promise<ProjectDetail 
   })
 }
 
+/** Unfiltered detail is internal only. Every full HTTP response uses this projection. */
+export async function loadVisibleDetail(exec: Exec, id: string, viewer: UserRow | null,
+  context: ProjectDetailContext = 'project'): Promise<ProjectDetail | null> {
+  const data = await loadDetail(exec, id, viewer)
+  return data ? projectDetailForViewer(data, viewer, context) : null
+}
+
 export async function listSummaries(exec: Exec, statuses: readonly ProjectStatus[]): Promise<ProjectSummary[]> {
   const rows = (
-    await exec.select().from(projects).where(inArray(projects.status, [...statuses])).orderBy(desc(projects.createdAt))
+    await exec.select().from(projects).where(and(publicProjectCondition(), inArray(projects.status, [...statuses]))).orderBy(desc(projects.createdAt))
   ).map(toProjectRow)
   const children = await loadChildren(exec, rows.map((p) => p.id))
-  return rows.map((p) => toSummary(p, children.needs, children.contributions))
+  return toPublicSummaries(rows, children.needs, children.contributions)
 }
 
 /** Chỉ các trường đã công khai, phục vụ tìm đoạn nguồn cho chatbot. */
@@ -98,7 +111,7 @@ export async function listPublicChatSources(exec: Exec) {
     location: projects.location,
     startDate: projects.startDate,
     endDate: projects.endDate,
-  }).from(projects).where(inArray(projects.status, [...PUBLIC_PROJECT_STATUSES]))
+  }).from(projects).where(and(inArray(projects.status, [...PUBLIC_PROJECT_STATUSES]), isNull(projects.hiddenAt), isNull(projects.deletedAt)))
   if (rows.length === 0) return []
   const needs = await exec.select({
     projectId: needItems.projectId,
@@ -119,7 +132,7 @@ export async function activeProjectNames(exec: Exec, excludeId: string): Promise
   return exec
     .select({ id: projects.id, name: projects.name })
     .from(projects)
-    .where(and(inArray(projects.status, ['pending_verification', 'published', 'in_progress']), ne(projects.id, excludeId)))
+    .where(and(inArray(projects.status, ['pending_verification', 'published', 'in_progress']), ne(projects.id, excludeId), isNull(projects.hiddenAt), isNull(projects.deletedAt)))
 }
 
 export async function loadProjectInput(exec: Exec, project: ProjectRow): Promise<ProjectInput> {
