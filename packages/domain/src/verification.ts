@@ -2,7 +2,8 @@ import type { NeedItemInput, PayoutInput, ProjectDetail, ProjectInput, Shift, Us
 
 export const MAX_SUBMISSION_NO = 2_147_483_647
 
-export type VerificationRoundInput = { expectedSubmissionNo?: number | null }
+/** claimId: lượt giữ hồ sơ đang dùng (SCRUM-38), gửi kèm duyệt/trả và gọi AI. */
+export type VerificationRoundInput = { expectedSubmissionNo?: number | null; claimId?: string }
 
 export type VerificationSubmissionSnapshot = Omit<ProjectInput, 'treasurerId' | 'payout' | 'needItems'> & {
   treasurerId: string | null

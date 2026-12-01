@@ -2,11 +2,11 @@
 
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
-import type { TransferInfo } from '@gomnang/domain/money.ts'
+import type { TransferInstructions as Transfer } from '@gomnang/domain/money.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 
 /** Thẻ hướng dẫn chuyển khoản (design system 3.3, ref 04): đủ để chép sang app ngân hàng, dùng tốt ở 375px. */
-export function TransferInstructions({ transfer, needLabel, amount }: { transfer: TransferInfo; needLabel: string; amount: number }) {
+export function TransferInstructions({ transfer, needLabel, amount }: { transfer: Transfer; needLabel: string; amount: number }) {
   return (
     <dl className="divide-y rounded-xl border bg-muted/30 text-sm">
       <Row label="Hạng mục" value={needLabel} />
@@ -14,7 +14,7 @@ export function TransferInstructions({ transfer, needLabel, amount }: { transfer
       <Row label="Ngân hàng" value={transfer.bankName} />
       <Row label="Chủ tài khoản" value={transfer.accountName} />
       <Row label="Số tài khoản" value={transfer.accountNumber} copy mono />
-      <Row label="Nội dung chuyển" value={transfer.note} copy mono />
+      <Row label="Nội dung chuyển" value={transfer.suggestedContent} copy mono />
     </dl>
   )
 }

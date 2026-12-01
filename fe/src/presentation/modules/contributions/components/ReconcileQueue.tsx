@@ -60,7 +60,7 @@ export function ReconcileQueue({ project, mode, onChanged }: Pick<PanelProps, 'p
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-lg font-semibold tabular-nums">{m.amount.toLocaleString('vi-VN')} VND</p>
+                <p className="text-lg font-semibold tabular-nums">{m.amountVnd.toLocaleString('vi-VN')} VND</p>
                 <Badge className={toneClass[m.status === 'needs_info' ? 'sun' : 'warning']}>{MONEY_STATUS_LABEL[m.status]}</Badge>
               </div>
             </div>
@@ -146,7 +146,7 @@ function ConfirmDialog({ money: m, mode, onDone }: { money: MoneyContribution; m
         await actOnMoney(m.id, { action: 'confirm', ...(publicImage ? { publicImageFileId: publicImage.id, redactionConfirmed: true } : {}) }, mode)
       },
       async () => {
-        toast.success(`Đã xác nhận ${m.amount.toLocaleString('vi-VN')} VND.`)
+        toast.success(`Đã xác nhận ${m.amountVnd.toLocaleString('vi-VN')} VND.`)
         setOpen(false)
         await onDone()
       },
@@ -168,7 +168,7 @@ function ConfirmDialog({ money: m, mode, onDone }: { money: MoneyContribution; m
       </DialogTrigger>
       <DialogContent className="max-h-dvh overflow-y-auto max-sm:h-dvh max-sm:max-w-none max-sm:rounded-none sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Xác nhận đã nhận {m.amount.toLocaleString('vi-VN')} VND</DialogTitle>
+          <DialogTitle>Xác nhận đã nhận {m.amountVnd.toLocaleString('vi-VN')} VND</DialogTitle>
           <DialogDescription>
             Chỉ xác nhận khi sao kê có giao dịch khớp. Muốn công khai ảnh, tô đen thông tin nhạy cảm rồi tích ô bên dưới; không thì lịch sử ghi “Ảnh đang được chuẩn bị”.
           </DialogDescription>

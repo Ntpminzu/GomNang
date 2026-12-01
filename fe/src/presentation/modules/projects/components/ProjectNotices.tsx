@@ -1,5 +1,5 @@
 import { EyeOff, Landmark, RefreshCw } from 'lucide-react'
-import { PAYOUT_CHANGE_BANNER_DAYS } from '@gomnang/domain/edit-request.ts'
+import { PAYOUT_CHANGE_BANNER_DAYS } from '@gomnang/domain/change-request.ts'
 import type { ProjectDetail, SessionUser } from '@gomnang/domain/types.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { formatDate } from '@/libs/utils/project.ts'

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { Banknote, CalendarClock, CalendarPlus, CheckCircle2, HandHeart, MapPin } from 'lucide-react'
+import { TRANSFER_UNAVAILABLE_LABEL } from '@gomnang/domain/money.ts'
 import { ACCEPTING_STATUSES, NEED_KIND_LABEL, type NeedItem } from '@gomnang/domain/types.ts'
 import { calendarLink, formatDay } from '@/libs/utils/project.ts'
 import { linkClass } from '@/presentation/components/index.ts'
@@ -101,11 +102,15 @@ function NeedAction({ need, project, user, mode, onChanged }: PanelProps & { nee
         <Link href={`/login?next=${encodeURIComponent(`/projects/${project.id}`)}`}>{need.shift ? 'Đăng nhập để đăng ký' : 'Đăng nhập để góp'}</Link>
       </Button>
     )
-  // Luồng chuyển khoản mới khi API có trả `transfer` (SCRUM-43); BE cũ thì giữ cam kết như trước.
-  if (need.kind === 'money' && project.transfer !== undefined) {
-    if (!project.transfer) return <span className="text-xs text-muted-foreground">{project.transferUnavailableReason ?? 'Dự án chưa nhận tiền.'}</span>
+  // Luồng chuyển khoản mới khi API có trả `transferInstructions` (SCRUM-43); BE cũ thì giữ cam kết như trước.
+  const transfer = project.transferInstructions
+  if (need.kind === 'money' && transfer !== undefined) {
+    if (!transfer || !transfer.eligibleNeedItemIds.includes(need.id)) {
+      const reason = project.transferUnavailableReason
+      return <span className="text-xs text-muted-foreground">{reason ? TRANSFER_UNAVAILABLE_LABEL[reason] : 'Hạng mục này hiện không nhận thêm tiền.'}</span>
+    }
     return (
-      <MoneyProofDialog kind="new" projectId={project.id} transfer={project.transfer} needs={moneyNeeds} initialNeedId={need.id} mode={mode} onDone={onChanged}>
+      <MoneyProofDialog kind="new" projectId={project.id} transfer={transfer} needs={moneyNeeds.filter((n) => transfer.eligibleNeedItemIds.includes(n.id))} initialNeedId={need.id} mode={mode} onDone={onChanged}>
         <Button variant="cta" size="lg">
           <Banknote aria-hidden="true" />
           Góp tiền

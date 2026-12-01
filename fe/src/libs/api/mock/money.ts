@@ -9,9 +9,11 @@ import {
   type MoneyContribution,
   type MoneyHistoryItem,
   type MoneyProof,
-  type MoneyResubmitInput,
+  type MoneyReceipt,
+  type MoneyResubmitMetadata,
   type MoneyStatus,
-  type MoneySubmitInput,
+  type MoneySubmitMetadata,
+  type TransferUnavailableReason,
 } from '@gomnang/domain/money.ts'
 import { ACCEPTING_STATUSES, type FileMeta, type ProjectRow } from '@gomnang/domain/types.ts'
 import { userRef } from '@gomnang/domain/views.ts'
@@ -25,7 +27,7 @@ export type MoneyRow = {
   projectId: string
   needItemId: string
   contributorId: string
-  amount: number
+  amountVnd: number
   anonymous: boolean
   status: MoneyStatus
   reason: string | null
@@ -69,7 +71,7 @@ function toView(store: Store, row: MoneyRow, forOwner: boolean): MoneyContributi
     projectName: project?.name ?? '',
     needItemId: row.needItemId,
     needLabel: store.needs.find((n) => n.id === row.needItemId)?.label ?? '',
-    amount: row.amount,
+    amountVnd: row.amountVnd,
     anonymous: row.anonymous,
     status: row.status,
     reason: row.reason,
@@ -88,71 +90,70 @@ function toView(store: Store, row: MoneyRow, forOwner: boolean): MoneyContributi
   }
 }
 
-/** Lý do không nhận tiền, null = đang nhận (SCRUM-43). Dùng chung cho chi tiết dự án và khi khai báo. */
-export function moneyBlockedReason(project: ProjectRow, hasUnitIssue: boolean): string | null {
-  if (project.hiddenAt) return 'Dự án đang tạm ẩn nên ngừng nhận tiền.'
-  if (!ACCEPTING_STATUSES.includes(project.status)) return 'Dự án không còn nhận đóng góp.'
-  if (!project.payout) return 'Dự án chưa có tài khoản nhận tiền.'
-  if (hasUnitIssue) return 'Hạng mục tiền đang chờ chuẩn hoá đơn vị VND.'
+/** Lý do không nhận tiền theo thứ tự trong kế hoạch SCRUM-43; null = người xem này góp được. */
+export function transferReason(project: ProjectRow, viewerId: string | null, eligible: string[]): TransferUnavailableReason | null {
+  if (project.hiddenAt || !ACCEPTING_STATUSES.includes(project.status)) return 'PROJECT_NOT_ACCEPTING'
+  if (viewerId === project.coordinatorId) return 'OWNER_CANNOT_CONTRIBUTE'
+  if (!viewerId) return 'LOGIN_REQUIRED'
+  if (eligible.length === 0) return 'NO_OPEN_MONEY_NEED'
+  if (!project.payout) return 'PAYOUT_NOT_VERIFIED'
   return null
 }
 
-export async function uploadMoneyProof(projectId: string, file: Blob, name: string, mode: DemoMode = 'normal'): Promise<FileMeta> {
-  await network(mode === 'empty' ? 'normal' : mode)
-  const store = readStore()
-  const user = requireUser(store)
-  findVisibleProject(store, projectId, user)
-  return storeImage(file, name, user.id)
-}
+/** Hạng mục tiền VND, còn thiếu, không treo kiểm đơn vị (eligibleNeedItemIds của SCRUM-43). */
+export const eligibleMoneyNeeds = (store: Store, projectId: string) =>
+  store.needs
+    .filter((n) => n.projectId === projectId && n.kind === 'money' && n.unit === 'VND')
+    .filter((n) => n.targetQty > store.contributions.filter((c) => c.needItemId === n.id && c.status === 'confirmed').reduce((sum, c) => sum + c.quantity, 0))
+    .map((n) => n.id)
 
-export async function submitMoney(projectId: string, input: MoneySubmitInput, mode: DemoMode = 'normal'): Promise<MoneyContribution> {
+/** Mock SCRUM-45; shortcut: không lưu Idempotency-Key, mỗi lần gọi là một khoản mới. */
+export async function submitMoney(projectId: string, input: MoneySubmitMetadata, image: { blob: Blob; name: string }, _idempotencyKey: string, mode: DemoMode = 'normal'): Promise<MoneyReceipt> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
   const project = findVisibleProject(store, projectId, user)
   if (project.coordinatorId === user.id) throw new ApiError(403, 'SELF_PLEDGE', 'Bạn là chủ dự án nên không tự khai khoản góp được.')
   const need = store.needs.find((n) => n.id === input.needItemId && n.projectId === projectId && n.kind === 'money')
-  if (!need) throw new ApiError(422, 'VALIDATION_FAILED', 'Chọn hạng mục tiền của dự án.', { needItemId: 'Chọn hạng mục tiền của dự án.' })
-  const blocked = moneyBlockedReason(project, need.unit !== 'VND')
-  if (blocked) throw new ApiError(409, 'PROJECT_NOT_ACCEPTING', blocked)
-  if (!Number.isInteger(input.amount) || input.amount <= 0) throw new ApiError(422, 'VALIDATION_FAILED', 'Số tiền chưa hợp lệ.', { amount: 'Nhập số tiền nguyên dương (VND).' })
-  const file = files.get(input.proofFileId)
-  if (!file || file.ownerId !== user.id) throw new ApiError(422, 'VALIDATION_FAILED', 'Ảnh giao dịch không hợp lệ.', { proofFileId: 'Tải lại ảnh giao dịch.' })
+  if (!need) throw new ApiError(404, 'NEED_ITEM_NOT_FOUND', 'Không tìm thấy hạng mục.')
+  if (transferReason(project, user.id, eligibleMoneyNeeds(store, projectId)) || !eligibleMoneyNeeds(store, projectId).includes(need.id))
+    throw new ApiError(409, 'PROJECT_NOT_ACCEPTING', 'Hiện không thể tiếp nhận khoản khai báo.')
+  if (!Number.isInteger(input.amountVnd) || input.amountVnd <= 0) throw new ApiError(422, 'VALIDATION_FAILED', 'Số tiền chưa hợp lệ.', { amountVnd: 'Nhập số tiền nguyên dương (VND).' })
+  const file = files.get((await storeImage(image.blob, image.name, user.id)).id)!
   const row: MoneyRow = {
     id: crypto.randomUUID(),
     projectId,
     needItemId: need.id,
     contributorId: user.id,
-    amount: input.amount,
-    anonymous: input.anonymous,
+    amountVnd: input.amountVnd,
+    anonymous: !!input.anonymous,
     status: 'submitted',
     reason: null,
-    proofs: [{ attemptNo: 1, submittedAt: now(), transactionCode: input.transactionCode?.trim() || null, transferredAt: input.transferredAt ?? null, image: file.meta, sha256: file.sha256 }],
+    proofs: [{ submissionNo: 1, submittedAt: now(), transactionCode: input.transactionCode?.trim() || null, transferTime: input.transferTime ?? null, image: file.meta, sha256: file.sha256 }],
     createdAt: now(),
     decidedAt: null,
     publicImage: null,
   }
   rowsOf(store).push(row)
   writeStore(store)
-  return toView(store, row, false)
+  return { id: row.id, needItemId: row.needItemId, amountVnd: row.amountVnd, status: row.status, submissionNo: 1, submittedAt: row.createdAt, anonymous: row.anonymous }
 }
 
-export async function resubmitMoney(id: string, input: MoneyResubmitInput, mode: DemoMode = 'normal'): Promise<MoneyContribution> {
+export async function resubmitMoney(id: string, input: MoneyResubmitMetadata, image: { blob: Blob; name: string }, mode: DemoMode = 'normal'): Promise<MoneyContribution> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
   const row = rowsOf(store).find((r) => r.id === id && r.contributorId === user.id)
   if (!row) throw notFound()
   if (row.status !== 'needs_info') throw new ApiError(409, 'INVALID_TRANSITION', 'Khoản này không còn chờ bổ sung.')
-  const file = files.get(input.proofFileId)
-  if (!file || file.ownerId !== user.id) throw new ApiError(422, 'VALIDATION_FAILED', 'Ảnh giao dịch không hợp lệ.', { proofFileId: 'Tải lại ảnh giao dịch.' })
+  const file = files.get((await storeImage(image.blob, image.name, user.id)).id)!
   if (row.proofs.length - 1 >= MAX_RESUBMITS) {
     // C2: lần nộp lại thứ 4 → tự chuyển Bị từ chối.
     row.status = 'rejected'
     row.reason = OVER_RESUBMIT_REASON
     row.decidedAt = now()
   } else {
-    row.proofs.push({ attemptNo: row.proofs.length + 1, submittedAt: now(), transactionCode: input.transactionCode?.trim() || null, transferredAt: null, image: file.meta, sha256: file.sha256 })
+    row.proofs.push({ submissionNo: row.proofs.length + 1, submittedAt: now(), transactionCode: input.transactionCode?.trim() || null, transferTime: input.transferTime ?? null, image: file.meta, sha256: file.sha256 })
     row.status = 'submitted'
   }
   writeStore(store)
@@ -188,7 +189,7 @@ export async function actOnMoney(id: string, input: MoneyActionInput, mode: Demo
       row.status = 'confirmed'
       if (input.publicImageFileId && input.redactionConfirmed) row.publicImage = files.get(input.publicImageFileId)?.meta ?? null
       // Tổng thu tăng đúng một lần: ghi một đóng góp đã xác nhận vào đúng hạng mục.
-      store.contributions.push({ id: row.id, projectId: row.projectId, needItemId: row.needItemId, contributorId: row.contributorId, quantity: row.amount, status: 'confirmed', createdAt: now() })
+      store.contributions.push({ id: row.id, projectId: row.projectId, needItemId: row.needItemId, contributorId: row.contributorId, quantity: row.amountVnd, status: 'confirmed', createdAt: now() })
     } else {
       const reason = input.reason?.trim()
       if (!reason) throw new ApiError(422, 'REASON_REQUIRED', 'Ghi lý do để người góp biết cần làm gì.')
@@ -245,7 +246,7 @@ export async function getMoneyHistory(projectId: string, mode: DemoMode = 'norma
     .map((r) => ({
       id: r.id,
       donorName: r.anonymous ? ANONYMOUS_DONOR : userRef(users, r.contributorId).name,
-      amount: r.amount,
+      amountVnd: r.amountVnd,
       needLabel: store.needs.find((n) => n.id === r.needItemId)?.label ?? '',
       confirmedAt: r.decidedAt ?? r.createdAt,
       publicImage: r.publicImage,

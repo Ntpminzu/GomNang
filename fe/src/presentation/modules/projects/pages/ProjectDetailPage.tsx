@@ -18,7 +18,7 @@ import { AssessmentPanel, ClaimBar, PayoutInfo, ReviewPanel, SubmissionHistory }
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { AuditTable } from '../components/AuditTable.tsx'
 import { DraftPanel } from '../components/DraftPanel.tsx'
-import { EditRequestPanel } from '../components/EditRequestPanel.tsx'
+import { ChangeRequestPanel } from '../components/ChangeRequestPanel.tsx'
 import { LifecyclePanel, ProjectOutcome } from '../components/LifecyclePanel.tsx'
 import { LifecycleStepper } from '../components/LifecycleStepper.tsx'
 import { NeedsList } from '../components/NeedsList.tsx'
@@ -75,7 +75,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
   const { project, submissions } = props
   // Tab và khối riêng theo quyền máy chủ trả về (SCRUM-20/21); link ?tab=… tới tab không được mở thì rơi về Nhu cầu.
   // Tab Đối soát (SCRUM-48): chủ dự án, dự án có nhu cầu tiền và API đã có luồng khoản tiền (transfer khác undefined).
-  const moneyFlow = project.transfer !== undefined
+  const moneyFlow = project.transferInstructions !== undefined
   const shown = { ...project.permissions.tabs, reconcile: props.user?.id === project.coordinator.id && project.permissions.tabs.ledger && moneyFlow }
   const [tab, setTab] = useState<Tab>(() => (shown[tabFromUrl()] ? tabFromUrl() : 'needs'))
   const tabsRef = useRef<HTMLDivElement>(null)
@@ -145,7 +145,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
         <ReviewPanel {...props} />
         {showAssessment && <AssessmentPanel {...props} />}
         <LifecyclePanel {...props} onShowTab={openTab} />
-        <EditRequestPanel {...props} />
+        <ChangeRequestPanel {...props} />
 
         <div ref={tabsRef} className="scroll-mt-24">
           <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>

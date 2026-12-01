@@ -1,7 +1,7 @@
-import type { EditRequest } from '@gomnang/domain/edit-request.ts'
-import { transferNote } from '@gomnang/domain/money.ts'
+import type { ChangeRequestDetail } from '@gomnang/domain/change-request.ts'
+import { suggestedContent } from '@gomnang/domain/money.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
-import { moneyBlockedReason, type MoneyRow } from './money.ts'
+import { eligibleMoneyNeeds, transferReason, type MoneyRow } from './money.ts'
 import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
 import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
 import {
@@ -61,7 +61,7 @@ export type Store = {
   updates: UpdateRow[]
   expenses: ExpenseRow[]
   /** Đề nghị sửa dự án công khai (SCRUM-32/33). Optional để đọc được dữ liệu mock cũ. */
-  editRequests?: EditRequest[]
+  changeRequests?: ChangeRequestDetail[]
   /** Khoản tiền khai báo kèm ảnh (SCRUM-45…51). Optional để đọc được dữ liệu mock cũ. */
   money?: MoneyRow[]
 }
@@ -183,15 +183,14 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
   })
   const visible = projectDetailForViewer(detail, user)
   if (!visible) throw projectNotFound()
-  // Đề nghị sửa mới nhất chỉ chủ dự án và verifier thấy (đề xuất contract SCRUM-32).
-  const insider = !!user && (user.id === project.coordinatorId || user.role === 'verifier')
-  visible.editRequest = insider ? ((store.editRequests ?? []).filter((r) => r.projectId === project.id).at(-1) ?? null) : null
   // SCRUM-43: hướng dẫn chuyển khoản khi dự án có nhu cầu tiền và đang nhận; không thì kèm lý do.
   if (visible.needs.some((n) => n.kind === 'money')) {
-    const blocked = moneyBlockedReason(project, visible.needs.some((n) => n.kind === 'money' && n.moneyUnitReviewRequired))
+    const eligible = eligibleMoneyNeeds(store, project.id)
+    const reason = transferReason(project, user?.id ?? null, eligible)
     const payout = project.payout
-    visible.transfer = blocked || !payout ? null : { ...payout, bankName: findBank(payout.bankCode)?.name ?? payout.bankCode, note: transferNote(project.id, user?.id) }
-    visible.transferUnavailableReason = blocked
+    visible.transferInstructions =
+      reason || !payout || !user ? null : { ...payout, bankName: findBank(payout.bankCode)?.name ?? payout.bankCode, eligibleNeedItemIds: eligible, suggestedContent: suggestedContent(project.id, user.id) }
+    visible.transferUnavailableReason = reason
   }
   return visible
 }

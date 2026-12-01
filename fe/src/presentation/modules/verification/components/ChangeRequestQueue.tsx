@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Check, FilePen, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { editRequestChanges, type EditRequestQueueItem } from '@gomnang/domain/edit-request.ts'
+import type { ChangeRequestQueueItem, ChangeSet } from '@gomnang/domain/change-request.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
-import type { PayoutInput } from '@gomnang/domain/types.ts'
-import { listEditRequests, reviewEditRequest, withDemoMode, type DemoMode } from '@/libs/api/index.ts'
+import type { ProjectDetail } from '@gomnang/domain/types.ts'
+import { getProject, listPendingChangeRequests, reviewChangeRequest, withDemoMode, type DemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { ErrorAlert, Field, SectionHeading, a11yProps, linkClass } from '@/presentation/components/index.ts'
@@ -17,17 +17,17 @@ import { Textarea } from '@/presentation/components/ui/textarea.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 
 /** Hàng chờ đề nghị sửa dự án công khai (SCRUM-33). API chưa có (BE 32) thì không hiện gì. */
-export function EditRequestQueue({ mode }: { mode: DemoMode }) {
-  const [items, setItems] = useState<EditRequestQueueItem[] | null>(null)
-  const load = () => listEditRequests(mode).then(setItems, () => setItems(null))
+export function ChangeRequestQueue({ mode }: { mode: DemoMode }) {
+  const [items, setItems] = useState<ChangeRequestQueueItem[] | null>(null)
+  const load = () => listPendingChangeRequests(mode).then((r) => setItems(r.items), () => setItems(null))
   useEffect(() => {
     void load()
-  }, [mode])
+  }, [mode]) // load đổi mỗi render; chỉ tải lại khi đổi chế độ
   if (!items || items.length === 0) return null
 
   return (
-    <section aria-labelledby="edit-requests-title" className="mt-10 space-y-3">
-      <SectionHeading id="edit-requests-title">Đề nghị sửa chờ duyệt ({items.length})</SectionHeading>
+    <section aria-labelledby="change-requests-title" className="mt-10 space-y-3">
+      <SectionHeading id="change-requests-title">Đề nghị sửa chờ duyệt ({items.length})</SectionHeading>
       <ul className="grid gap-3 md:grid-cols-2">
         {items.map((r) => (
           <li key={r.id} className="flex flex-col gap-2 rounded-2xl border bg-card p-4">
@@ -35,7 +35,7 @@ export function EditRequestQueue({ mode }: { mode: DemoMode }) {
               {r.projectName}
             </Link>
             <p className="text-xs text-muted-foreground">
-              {r.coordinator.name} gửi lúc {formatTime(r.submittedAt)}
+              {r.coordinator.name} gửi lúc {formatTime(r.createdAt)}
             </p>
             <CompareDialog request={r} mode={mode} onDone={load} />
           </li>
@@ -45,30 +45,35 @@ export function EditRequestQueue({ mode }: { mode: DemoMode }) {
   )
 }
 
-const payoutText = (p: PayoutInput | null) => (p ? `${findBank(p.bankCode)?.name ?? p.bankCode} · ${p.accountName} · ${p.accountNumber}` : '—')
+const payoutText = (p: ChangeSet['payout']) => (p ? `${findBank(p.bankCode)?.name ?? p.bankCode} · ${p.accountName} · ${p.accountNumber}` : '—')
 
-function CompareDialog({ request: r, mode, onDone }: { request: EditRequestQueueItem; mode: DemoMode; onDone: () => Promise<unknown> }) {
+/** Bản đang công khai và bản đề nghị đặt cạnh nhau; chỉ những nhóm được đề nghị (đều là trường đổi) nên tô nổi cả dòng. */
+function CompareDialog({ request: r, mode, onDone }: { request: ChangeRequestQueueItem; mode: DemoMode; onDone: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const [project, setProject] = useState<ProjectDetail | null>(null)
   const { busy, error, run, clear } = useAction()
-  const changes = editRequestChanges(r.proposed, r.current)
-  const rows: { label: string; before: string; after: string; changed: boolean }[] = [
-    { label: 'Mục tiêu', before: r.current.goal, after: r.proposed.goal, changed: changes.goal },
-    ...r.current.needs.map((n) => {
-      const after = r.proposed.needTargets.find((t) => t.needItemId === n.needItemId)?.targetQty ?? n.targetQty
+  useEffect(() => {
+    // Nhãn và số đã xác nhận của từng nhu cầu lấy từ trang dự án công khai.
+    if (open && !project) getProject(r.projectId, mode).then(setProject, () => undefined)
+  }, [open, project, r.projectId, mode])
+  const need = (id: string) => project?.needs.find((n) => n.id === id)
+  const rows = [
+    ...(r.proposed.goal !== undefined ? [{ label: 'Mục tiêu', before: r.before.goal ?? '—', after: r.proposed.goal }] : []),
+    ...(r.proposed.needItems ?? []).map((item) => {
+      const n = need(item.id)
       return {
-        label: `${n.label} (${n.unit})`,
-        before: n.targetQty.toLocaleString('vi-VN'),
-        after: `${after.toLocaleString('vi-VN')} · đã xác nhận ${n.confirmedQty.toLocaleString('vi-VN')}`,
-        changed: changes.needs.has(n.needItemId),
+        label: n ? `${n.label} (${n.unit})` : 'Nhu cầu',
+        before: (r.before.needItems?.find((b) => b.id === item.id)?.targetQty ?? 0).toLocaleString('vi-VN'),
+        after: `${item.targetQty.toLocaleString('vi-VN')}${n ? ` · đã xác nhận ${n.confirmedQty.toLocaleString('vi-VN')}` : ''}`,
       }
     }),
-    ...(r.current.payout || r.proposed.payout ? [{ label: 'Tài khoản nhận tiền', before: payoutText(r.current.payout), after: payoutText(r.proposed.payout), changed: changes.payout }] : []),
+    ...(r.proposed.payout ? [{ label: 'Tài khoản nhận tiền', before: payoutText(r.before.payout), after: payoutText(r.proposed.payout) }] : []),
   ]
 
   const decide = (decision: 'approve' | 'reject') =>
     run(
-      () => reviewEditRequest(r.id, { decision, ...(reason.trim() ? { reason: reason.trim() } : {}) }, mode),
+      () => reviewChangeRequest(r.projectId, r.id, { decision, ...(reason.trim() ? { reason: reason.trim() } : {}) }, mode),
       async () => {
         toast.success(decision === 'approve' ? 'Đã duyệt, trang dự án đã cập nhật.' : 'Đã trả đề nghị cho chủ dự án.')
         setOpen(false)
@@ -93,7 +98,7 @@ function CompareDialog({ request: r, mode, onDone }: { request: EditRequestQueue
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Đề nghị sửa “{r.projectName}”</DialogTitle>
-          <DialogDescription>Trường được đổi tô màu. Duyệt thì bản đề nghị thay bản đang công khai ngay.</DialogDescription>
+          <DialogDescription>Chỉ những phần được đề nghị đổi. Duyệt thì bản đề nghị thay bản đang công khai ngay.</DialogDescription>
         </DialogHeader>
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
@@ -106,21 +111,18 @@ function CompareDialog({ request: r, mode, onDone }: { request: EditRequestQueue
             </thead>
             <tbody className="divide-y">
               {rows.map((row) => (
-                <tr key={row.label} className={cn(row.changed && 'bg-warning/8')}>
-                  <th scope="row" className="p-3 text-left align-top font-medium">
-                    {row.label}
-                    {row.changed && <span className="ml-1 text-xs font-normal text-warning">· đổi</span>}
-                  </th>
+                <tr key={row.label} className="bg-warning/8">
+                  <th scope="row" className="p-3 text-left align-top font-medium">{row.label}</th>
                   <td className="p-3 align-top break-words whitespace-pre-line text-muted-foreground">{row.before}</td>
-                  <td className={cn('p-3 align-top break-words whitespace-pre-line', row.changed && 'font-medium')}>{row.after}</td>
+                  <td className="p-3 align-top font-medium break-words whitespace-pre-line">{row.after}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <ErrorAlert error={error} />
-        <Field id={`edit-review-${r.id}`} label="Lý do trả lại" hint="Bắt buộc khi trả lại. Chủ dự án sẽ đọc được.">
-          <Textarea {...a11yProps(`edit-review-${r.id}`, undefined, true)} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Field id={`change-review-${r.id}`} label="Lý do trả lại" hint="Bắt buộc khi trả lại. Chủ dự án sẽ đọc được.">
+          <Textarea {...a11yProps(`change-review-${r.id}`, undefined, true)} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         <DialogFooter>
           <Button variant="outline" disabled={busy || !reason.trim()} onClick={() => decide('reject')}>

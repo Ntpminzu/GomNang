@@ -220,7 +220,8 @@ export function ledgerLines(
 }
 
 /** Hồ sơ đang được giữ (SCRUM-38): quá 24 giờ thì coi như đã nhả. */
-export function claimOf(users: ReadonlyMap<string, UserRow>, project: Pick<ProjectRow, 'claimedBy' | 'claimedAt'>, now = Date.now()): VerificationClaim | null {
-  if (!project.claimedBy || !project.claimedAt) return null
-  return activeClaim({ by: userRef(users, project.claimedBy), at: project.claimedAt, expiresAt: new Date(Date.parse(project.claimedAt) + CLAIM_TTL_MS).toISOString() }, now)
+export function claimOf(users: ReadonlyMap<string, UserRow>, project: Pick<ProjectRow, 'claimedBy' | 'claimedAt' | 'claimId'>, now = Date.now()): VerificationClaim | null {
+  if (!project.claimedBy || !project.claimedAt || !project.claimId) return null
+  const expiresAt = new Date(Date.parse(project.claimedAt) + CLAIM_TTL_MS).toISOString()
+  return activeClaim({ claimId: project.claimId, claimedBy: userRef(users, project.claimedBy), claimedAt: project.claimedAt, expiresAt }, now)
 }

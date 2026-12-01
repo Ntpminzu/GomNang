@@ -1,9 +1,9 @@
 import type { ProjectListQuery, ProjectPage } from '@gomnang/domain/catalog.ts'
 import type { Dashboard, Profile } from '@gomnang/domain/dashboard.ts'
 import type { CancelInput, CommitInput, CompleteInput, Contribution, Expense, ExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
-import type { VerificationClaim } from '@gomnang/domain/claim.ts'
-import type { MoneyActionInput, MoneyContribution, MoneyHistoryItem, MoneyResubmitInput, MoneySubmitInput } from '@gomnang/domain/money.ts'
-import type { EditRequest, EditRequestInput, EditRequestQueueItem, EditReviewInput } from '@gomnang/domain/edit-request.ts'
+import type { ClaimResponse, ReleaseInput } from '@gomnang/domain/claim.ts'
+import type { MoneyActionInput, MoneyContribution, MoneyHistoryItem, MoneyReceipt, MoneyResubmitMetadata, MoneySubmitMetadata } from '@gomnang/domain/money.ts'
+import type { ChangeRequestDetail, ChangeRequestQueueItem, ChangeReviewInput, ChangeSet } from '@gomnang/domain/change-request.ts'
 import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
 import type { DemoMode } from './demo.ts'
 import type { ReviewProjectResult, UpdateProfileInput } from '@gomnang/domain/types.ts'
@@ -25,16 +25,17 @@ export interface ApiAdapter {
   /** Các lần nộp và kết quả xử lý (SCRUM-36/37): chủ dự án và verifier có quyền. */
   getSubmissionHistory(id: string, mode?: DemoMode): Promise<VerificationSubmissionHistory>
   /** Verifier nhận hồ sơ để xử lý độc quyền (SCRUM-38/80); người khác vừa nhận → 409. */
-  claimProject(id: string, mode?: DemoMode): Promise<VerificationClaim>
-  releaseProject(id: string, mode?: DemoMode): Promise<void>
-  /** Đề nghị sửa dự án đã công khai (SCRUM-32/33). */
-  submitEditRequest(projectId: string, input: EditRequestInput, mode?: DemoMode): Promise<EditRequest>
-  listEditRequests(mode?: DemoMode): Promise<EditRequestQueueItem[]>
-  reviewEditRequest(id: string, input: EditReviewInput, mode?: DemoMode): Promise<EditRequest>
-  /** Khoản tiền (SCRUM-43…52): tải ảnh giao dịch trước, rồi khai báo tham chiếu proofFileId. */
-  uploadMoneyProof(projectId: string, file: Blob, name: string, mode?: DemoMode): Promise<FileMeta>
-  submitMoney(projectId: string, input: MoneySubmitInput, mode?: DemoMode): Promise<MoneyContribution>
-  resubmitMoney(id: string, input: MoneyResubmitInput, mode?: DemoMode): Promise<MoneyContribution>
+  claimProject(id: string, input: { expectedSubmissionNo: number | null }, mode?: DemoMode): Promise<ClaimResponse>
+  releaseProject(id: string, input: ReleaseInput, mode?: DemoMode): Promise<ClaimResponse>
+  /** Đề nghị sửa dự án đã công khai (SCRUM-32/33, kế hoạch của An). */
+  submitChangeRequest(projectId: string, input: ChangeSet, mode?: DemoMode): Promise<ChangeRequestDetail>
+  listChangeRequests(projectId: string, mode?: DemoMode): Promise<{ items: ChangeRequestDetail[] }>
+  withdrawChangeRequest(projectId: string, requestId: string, mode?: DemoMode): Promise<ChangeRequestDetail>
+  listPendingChangeRequests(mode?: DemoMode): Promise<{ items: ChangeRequestQueueItem[] }>
+  reviewChangeRequest(projectId: string, requestId: string, input: ChangeReviewInput, mode?: DemoMode): Promise<ChangeRequestDetail>
+  /** Khai báo khoản tiền (SCRUM-45): multipart metadata + ảnh, idempotencyKey giữ nguyên khi thử lại cùng một lần bấm. */
+  submitMoney(projectId: string, metadata: MoneySubmitMetadata, image: { blob: Blob; name: string }, idempotencyKey: string, mode?: DemoMode): Promise<MoneyReceipt>
+  resubmitMoney(id: string, metadata: MoneyResubmitMetadata, image: { blob: Blob; name: string }, mode?: DemoMode): Promise<MoneyContribution>
   /** Chủ dự án lưu bản ảnh đã che trước khi xác nhận (C3). */
   uploadPublicImage(id: string, file: Blob, name: string, mode?: DemoMode): Promise<FileMeta>
   actOnMoney(id: string, input: MoneyActionInput, mode?: DemoMode): Promise<MoneyContribution>

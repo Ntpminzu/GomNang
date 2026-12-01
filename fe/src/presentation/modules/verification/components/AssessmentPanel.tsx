@@ -115,7 +115,7 @@ function AskAi({ project, mode, onChanged, submissions }: PanelProps) {
           disabled={busy}
           onClick={() =>
             run(
-              () => requestAiAssessment(project.id, submissions ? { expectedSubmissionNo: submissions.activeSubmissionNo } : {}, mode),
+              () => requestAiAssessment(project.id, { ...(submissions ? { expectedSubmissionNo: submissions.activeSubmissionNo } : {}), ...(project.claim ? { claimId: project.claim.claimId } : {}) }, mode),
               () => {
                 toast.success('Đã thêm đánh giá của AI. Hãy đọc kỹ trước khi quyết định.')
                 return onChanged()

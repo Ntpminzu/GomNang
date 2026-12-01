@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ImageUp, Send } from 'lucide-react'
 import { toast } from 'sonner'
-import { PROOF_MAX_BYTES, PROOF_TYPES, type MoneyContribution, type TransferInfo } from '@gomnang/domain/money.ts'
-import type { FileMeta, NeedItem } from '@gomnang/domain/types.ts'
-import { resubmitMoney, submitMoney, toApiError, uploadMoneyProof, type DemoMode } from '@/libs/api/index.ts'
+import { PROOF_MAX_BYTES, PROOF_TYPES, type MoneyContribution, type TransferInstructions as Transfer } from '@gomnang/domain/money.ts'
+import type { NeedItem } from '@gomnang/domain/types.ts'
+import { resubmitMoney, submitMoney, type DemoMode } from '@/libs/api/index.ts'
 import { jpgName, shrinkImage } from '@/libs/utils/image.ts'
 import { ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -21,7 +21,7 @@ type Props = {
   onDone: () => unknown
   children: React.ReactNode
 } & (
-  | { kind: 'new'; transfer: TransferInfo; needs: NeedItem[]; initialNeedId?: string }
+  | { kind: 'new'; transfer: Transfer; needs: NeedItem[]; initialNeedId?: string }
   /** Nộp lại ảnh cho khoản Cần bổ sung: mở thẳng bước tải ảnh. */
   | { kind: 'resubmit'; contribution: MoneyContribution }
 )
@@ -40,9 +40,11 @@ export function MoneyProofDialog(props: Props) {
   const [needId, setNeedId] = useState(props.kind === 'new' ? (props.initialNeedId ?? props.needs[0]?.id ?? '') : '')
   const [amount, setAmount] = useState('')
   const [anonymous, setAnonymous] = useState(false)
-  const [proof, setProof] = useState<FileMeta | null>(null)
+  const [image, setImage] = useState<{ blob: Blob; name: string } | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  const [uploading, setUploading] = useState(false)
+  const [preparing, setPreparing] = useState(false)
+  // Một khoá cho một lần gửi, giữ nguyên khi thử lại sau lỗi mạng để máy chủ không tạo khoản trùng (SCRUM-45).
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const [transactionCode, setTransactionCode] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const { busy, error, run, clear } = useAction()
@@ -51,21 +53,21 @@ export function MoneyProofDialog(props: Props) {
   const value = Number(amount)
 
   async function pick(file: File | undefined) {
-    setProof(null)
-    setLocal((e) => ({ ...e, proofFileId: '' }))
+    setImage(null)
+    setLocal((e) => ({ ...e, image: '' }))
     if (!file) return
-    if (!(PROOF_TYPES as readonly string[]).includes(file.type)) return setLocal((e) => ({ ...e, proofFileId: 'Chỉ nhận ảnh JPG, PNG hoặc WebP.' }))
-    setUploading(true)
+    if (!(PROOF_TYPES as readonly string[]).includes(file.type)) return setLocal((e) => ({ ...e, image: 'Chỉ nhận ảnh JPG, PNG hoặc WebP.' }))
+    setPreparing(true)
     try {
       // Ảnh lớn hơn 3 MB được nén trước khi gửi (TC-02).
       const blob = file.size > PROOF_MAX_BYTES ? await shrinkImage(file) : file
       if (blob.size > PROOF_MAX_BYTES) throw new Error('Ảnh vẫn lớn hơn 3 MB sau khi nén. Hãy chụp lại màn hình giao dịch.')
       setPreview(URL.createObjectURL(blob))
-      setProof(await uploadMoneyProof(props.projectId, blob, blob === file ? file.name : jpgName(file.name), props.mode))
+      setImage({ blob, name: blob === file ? file.name : jpgName(file.name) })
     } catch (err) {
-      setLocal((e) => ({ ...e, proofFileId: toApiError(err).message }))
+      setLocal((e) => ({ ...e, image: (err as Error).message }))
     } finally {
-      setUploading(false)
+      setPreparing(false)
     }
   }
 
@@ -73,7 +75,7 @@ export function MoneyProofDialog(props: Props) {
     if (step === 0) {
       const found: Record<string, string> = {}
       if (!need) found.needItemId = 'Chọn hạng mục tiền.'
-      if (!Number.isInteger(value) || value <= 0) found.amount = 'Nhập số tiền đã (hoặc sẽ) chuyển, đơn vị VND.'
+      if (!Number.isInteger(value) || value <= 0) found.amountVnd = 'Nhập số tiền đã (hoặc sẽ) chuyển, đơn vị VND.'
       setLocal(found)
       if (Object.keys(found).length > 0) return
     }
@@ -81,15 +83,16 @@ export function MoneyProofDialog(props: Props) {
   }
 
   function submit() {
-    if (!proof) return setLocal((e) => ({ ...e, proofFileId: 'Tải ảnh giao dịch trước khi gửi.' }))
+    if (!image) return setLocal((e) => ({ ...e, image: 'Chọn ảnh giao dịch trước khi gửi.' }))
     const code = transactionCode.trim() || undefined
     run(
       () =>
         props.kind === 'resubmit'
-          ? resubmitMoney(props.contribution.id, { proofFileId: proof.id, transactionCode: code }, props.mode)
-          : submitMoney(props.projectId, { needItemId: needId, amount: value, anonymous, proofFileId: proof.id, transactionCode: code }, props.mode),
+          ? resubmitMoney(props.contribution.id, { transactionCode: code }, image, props.mode)
+          : submitMoney(props.projectId, { needItemId: needId, amountVnd: value, anonymous, transactionCode: code }, image, idempotencyKey, props.mode),
       async () => {
         toast.success('Đã gửi, chờ chủ dự án xác nhận.')
+        setIdempotencyKey(crypto.randomUUID())
         setOpen(false)
         await props.onDone()
       },
@@ -139,9 +142,9 @@ export function MoneyProofDialog(props: Props) {
                 ))}
               </NativeSelect>
             </Field>
-            <Field id="amount" label="Số tiền (VND)" required error={errors.amount}>
+            <Field id="amountVnd" label="Số tiền (VND)" required error={errors.amountVnd}>
               <Input
-                {...a11yProps('amount', errors.amount)}
+                {...a11yProps('amountVnd', errors.amountVnd)}
                 inputMode="numeric"
                 className="h-12 text-lg tabular-nums"
                 placeholder="200.000"
@@ -164,18 +167,18 @@ export function MoneyProofDialog(props: Props) {
 
         {step === 2 && (
           <div className="space-y-4">
-            <Field id="proofFileId" label="Ảnh giao dịch" required error={errors.proofFileId || undefined} hint="Ảnh chụp màn hình app ngân hàng: JPG, PNG hoặc WebP. Ảnh lớn được tự nén. Chỉ bạn và chủ dự án xem được ảnh gốc.">
+            <Field id="image" label="Ảnh giao dịch" required error={errors.image || undefined} hint="Ảnh chụp màn hình app ngân hàng: JPG, PNG hoặc WebP. Ảnh lớn được tự nén. Chỉ bạn và chủ dự án xem được ảnh gốc.">
               <Input
-                {...a11yProps('proofFileId', errors.proofFileId || undefined, true)}
+                {...a11yProps('image', errors.image || undefined, true)}
                 type="file"
                 accept={PROOF_TYPES.join(',')}
                 className="h-11 cursor-pointer file:mr-3 file:cursor-pointer"
-                disabled={uploading || busy}
+                disabled={preparing || busy}
                 onChange={(e) => pick(e.target.files?.[0])}
               />
             </Field>
-            {uploading && <p role="status" className="text-sm text-muted-foreground">Đang tải ảnh lên…</p>}
-            {preview && proof && (
+            {preparing && <p role="status" className="text-sm text-muted-foreground">Đang chuẩn bị ảnh…</p>}
+            {preview && image && (
               <img src={preview} alt="Ảnh giao dịch vừa chọn" className="max-h-56 rounded-lg border object-contain" />
             )}
             <Field id="transactionCode" label="Mã giao dịch" hint="Không bắt buộc. Giúp chủ dự án đối chiếu sao kê nhanh hơn.">
@@ -197,7 +200,7 @@ export function MoneyProofDialog(props: Props) {
               {step === 1 ? <ImageUp aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
             </Button>
           ) : (
-            <Button type="button" size="lg" disabled={busy || uploading} onClick={submit}>
+            <Button type="button" size="lg" disabled={busy || preparing} onClick={submit}>
               <Send aria-hidden="true" />
               {busy ? 'Đang gửi…' : 'Gửi cho chủ dự án'}
             </Button>

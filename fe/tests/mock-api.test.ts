@@ -23,11 +23,11 @@ import {
   recordExpense,
   reviewExpense,
   uploadReceipt,
-  uploadMoneyProof,
   submitMoney,
   resubmitMoney,
   actOnMoney,
   listProjectMoney,
+  listMyMoney,
   getMoneyHistory,
 } from '../src/libs/api/mock/index.ts'
 import { setSessionUser, getSessionUser, DEMO_ACCOUNTS } from '../src/libs/api/mock/session.ts'
@@ -272,19 +272,25 @@ test('khoản tiền: chặn chủ dự án tự khai, cảnh báo trùng chỉ 
   // Dự án Hoa Mai nhận tiền: có tài khoản và hạng mục tiền đã chuẩn VND.
   const store = readStore()
   store.projects.find((p) => p.id === P.hoaMai)!.payout = { bankCode: 'VCB', accountName: 'VO TUAN KHANH', accountNumber: '001' }
-  store.needs.find((n) => n.id === gas)!.unit = 'VND'
+  const gasNeed = store.needs.find((n) => n.id === gas)!
+  gasNeed.unit = 'VND'
+  gasNeed.targetQty = 5_000_000
   writeStore(store)
-  const png = () => new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' })
+  const png = (name = 'a.png') => ({ blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' }), name })
+  const key = () => crypto.randomUUID()
 
   setSessionUser(U.khanh)
-  assert.ok((await getProject(P.hoaMai)).transfer, 'chi tiết dự án có hướng dẫn chuyển khoản')
-  const own = await uploadMoneyProof(P.hoaMai, png(), 'a.png')
-  await rejectsWith(submitMoney(P.hoaMai, { needItemId: gas, amount: 100_000, anonymous: false, proofFileId: own.id }), 403, 'SELF_PLEDGE')
+  const owner = await getProject(P.hoaMai)
+  assert.equal(owner.transferInstructions, null)
+  assert.equal(owner.transferUnavailableReason, 'OWNER_CANNOT_CONTRIBUTE')
+  await rejectsWith(submitMoney(P.hoaMai, { needItemId: gas, amountVnd: 100_000 }, png(), key()), 403, 'SELF_PLEDGE')
 
   setSessionUser(U.an)
-  const first = await submitMoney(P.hoaMai, { needItemId: gas, amount: 100_000, anonymous: true, proofFileId: (await uploadMoneyProof(P.hoaMai, png(), 'a.png')).id, transactionCode: 'FT1' })
-  const second = await submitMoney(P.hoaMai, { needItemId: gas, amount: 50_000, anonymous: false, proofFileId: (await uploadMoneyProof(P.hoaMai, png(), 'b.png')).id, transactionCode: 'FT1' })
-  assert.equal(second.duplicate, null, 'người góp không thấy cảnh báo trùng')
+  assert.deepEqual((await getProject(P.hoaMai)).transferInstructions?.eligibleNeedItemIds, [gas], 'chỉ hạng mục tiền VND còn thiếu')
+  const first = await submitMoney(P.hoaMai, { needItemId: gas, amountVnd: 100_000, anonymous: true, transactionCode: 'FT1' }, png(), key())
+  assert.equal(first.submissionNo, 1)
+  const second = await submitMoney(P.hoaMai, { needItemId: gas, amountVnd: 50_000, transactionCode: 'FT1' }, png('b.png'), key())
+  assert.equal(((await listMyMoney()).find((m) => m.id === second.id))?.duplicate, null, 'người góp không thấy cảnh báo trùng')
   await rejectsWith(actOnMoney(first.id, { action: 'confirm' }), 403, 'SELF_CONFIRMATION')
 
   setSessionUser(U.khanh)
@@ -299,15 +305,12 @@ test('khoản tiền: chặn chủ dự án tự khai, cảnh báo trùng chỉ 
   await rejectsWith(actOnMoney(second.id, { action: 'request_info', reason: ' ' }), 422, 'REASON_REQUIRED')
   await actOnMoney(second.id, { action: 'request_info', reason: 'Ảnh mờ' })
   setSessionUser(U.an)
-  let current = second
   for (let i = 0; i < 3; i++) {
-    current = await resubmitMoney(second.id, { proofFileId: (await uploadMoneyProof(P.hoaMai, png(), 'c.png')).id })
-    assert.equal(current.status, 'submitted')
+    assert.equal((await resubmitMoney(second.id, {}, png('c.png'))).status, 'submitted')
     setSessionUser(U.khanh)
     await actOnMoney(second.id, { action: 'request_info', reason: 'Vẫn mờ' })
     setSessionUser(U.an)
   }
-  current = await resubmitMoney(second.id, { proofFileId: (await uploadMoneyProof(P.hoaMai, png(), 'd.png')).id })
-  assert.equal(current.status, 'rejected', 'lần nộp lại thứ 4 tự chuyển Bị từ chối')
+  assert.equal((await resubmitMoney(second.id, {}, png('d.png'))).status, 'rejected', 'lần nộp lại thứ 4 tự chuyển Bị từ chối')
   await rejectsWith(actOnMoney(second.id, { action: 'withdraw' }), 409, 'INVALID_TRANSITION')
 })

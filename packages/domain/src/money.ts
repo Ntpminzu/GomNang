@@ -2,7 +2,8 @@ import type { FileMeta, UserRef } from './types.ts'
 
 /**
  * Khoản tiền người góp tự chuyển khoản rồi khai báo kèm ảnh (TC-01 → TC-08, SCRUM-39…52).
- * Đề xuất contract của FE — An chốt khi làm BE 43/45/47/49/51, xem docs/api-contract.md mục "Đề xuất contract nhóm 1–4".
+ * 43/45 theo kế hoạch của An (docs/superpowers/plans/2026-12-01-scrum-43.md, -45.md); 47/49/51 là đề xuất của FE.
+ * Xem docs/api-contract.md mục "Đề xuất contract nhóm 1–4".
  */
 export const MONEY_STATUSES = ['submitted', 'needs_info', 'confirmed', 'rejected', 'withdrawn'] as const
 export type MoneyStatus = (typeof MONEY_STATUSES)[number]
@@ -23,7 +24,7 @@ export const OVER_RESUBMIT_REASON = 'Quá số lần nộp lại'
 export const ANONYMOUS_DONOR = 'Nhà hảo tâm ẩn danh'
 
 /** Một lần nộp ảnh. Ảnh gốc chỉ người góp và chủ dự án đọc được. */
-export type MoneyProof = { attemptNo: number; submittedAt: string; transactionCode: string | null; transferredAt: string | null; image: FileMeta }
+export type MoneyProof = { submissionNo: number; submittedAt: string; transactionCode: string | null; transferTime: string | null; image: FileMeta }
 
 export type MoneyContribution = {
   id: string
@@ -32,7 +33,7 @@ export type MoneyContribution = {
   needItemId: string
   needLabel: string
   /** Số nguyên VND. */
-  amount: number
+  amountVnd: number
   anonymous: boolean
   status: MoneyStatus
   /** Lý do của lần yêu cầu bổ sung / từ chối gần nhất. */
@@ -48,19 +49,24 @@ export type MoneyContribution = {
   publicImage: FileMeta | null
 }
 
-/** POST /api/projects/{id}/money-contributions — proofFileId lấy từ POST /api/projects/{id}/money-proofs. */
-export type MoneySubmitInput = {
+/**
+ * POST /api/projects/{id}/money-contributions (SCRUM-45): multipart gồm part `metadata` (JSON này) và part `image`,
+ * header `Idempotency-Key` sinh một lần cho mỗi lần bấm gửi (giữ nguyên khi thử lại).
+ */
+export type MoneySubmitMetadata = {
   needItemId: string
-  amount: number
-  anonymous: boolean
-  proofFileId: string
+  amountVnd: number
+  anonymous?: boolean
   transactionCode?: string
-  /** ISO, tuỳ chọn. */
-  transferredAt?: string
+  /** ISO 8601 có múi giờ, tuỳ chọn. */
+  transferTime?: string
 }
 
-/** POST /api/money-contributions/{id}/proofs — nộp lại khi Cần bổ sung. */
-export type MoneyResubmitInput = { proofFileId: string; transactionCode?: string }
+/** Response 201 của SCRUM-45: chỉ khoản của chính người góp. */
+export type MoneyReceipt = { id: string; needItemId: string; amountVnd: number; status: MoneyStatus; submissionNo: number; submittedAt: string; anonymous: boolean }
+
+/** POST /api/money-contributions/{id}/proofs — nộp lại khi Cần bổ sung, cùng dạng multipart (đề xuất FE). */
+export type MoneyResubmitMetadata = { transactionCode?: string; transferTime?: string }
 
 /** PATCH /api/money-contributions/{id}. confirm cần publicImageFileId + redactionConfirmed nếu muốn công khai ảnh. */
 export type MoneyActionInput =
@@ -69,15 +75,33 @@ export type MoneyActionInput =
   | { action: 'withdraw' }
 
 /** GET /api/projects/{id}/money-history — chỉ khoản Đã xác nhận, mới nhất trước. */
-export type MoneyHistoryItem = { id: string; donorName: string; amount: number; needLabel: string; confirmedAt: string; publicImage: FileMeta | null }
+export type MoneyHistoryItem = { id: string; donorName: string; amountVnd: number; needLabel: string; confirmedAt: string; publicImage: FileMeta | null }
 
-/** Khối hướng dẫn chuyển khoản trong chi tiết dự án (SCRUM-43). */
-export type TransferInfo = { bankCode: string; bankName: string; accountName: string; accountNumber: string; note: string }
+/** Khối hướng dẫn chuyển khoản trong chi tiết dự án (SCRUM-43, kế hoạch của An). */
+export type TransferInstructions = {
+  bankCode: string
+  bankName: string
+  accountName: string
+  accountNumber: string
+  /** Hạng mục tiền đang nhận được; FE chỉ hiện nút góp tiền ở các hạng mục này. */
+  eligibleNeedItemIds: string[]
+  suggestedContent: string
+}
 
-/** Nội dung chuyển gợi ý: mã dự án (+ mã người góp khi đăng nhập), ngắn để vừa ô nội dung của app ngân hàng. */
-export function transferNote(projectId: string, userId?: string | null): string {
-  const short = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperCase()
-  return userId ? `GOMNANG ${short(projectId)} ${short(userId)}` : `GOMNANG ${short(projectId)}`
+export const TRANSFER_UNAVAILABLE_REASONS = ['LOGIN_REQUIRED', 'OWNER_CANNOT_CONTRIBUTE', 'PROJECT_NOT_ACCEPTING', 'NO_OPEN_MONEY_NEED', 'PAYOUT_NOT_VERIFIED'] as const
+export type TransferUnavailableReason = (typeof TRANSFER_UNAVAILABLE_REASONS)[number]
+export const TRANSFER_UNAVAILABLE_LABEL: Record<TransferUnavailableReason, string> = {
+  LOGIN_REQUIRED: 'Đăng nhập để xem hướng dẫn chuyển khoản.',
+  OWNER_CANNOT_CONTRIBUTE: 'Bạn là chủ dự án nên không tự góp tiền.',
+  PROJECT_NOT_ACCEPTING: 'Dự án hiện không nhận tiền.',
+  NO_OPEN_MONEY_NEED: 'Các hạng mục tiền đã đủ hoặc đang tạm đóng.',
+  PAYOUT_NOT_VERIFIED: 'Tài khoản nhận tiền chưa được xác minh.',
+}
+
+/** Nội dung chuyển gợi ý: mã dự án + mã người góp (An đề xuất mã P/U ổn định; mock rút từ UUID). */
+export function suggestedContent(projectId: string, userId: string): string {
+  const short = (id: string) => id.replace(/-/g, '').slice(-6).toUpperCase()
+  return `GN P${short(projectId)} U${short(userId)}`
 }
 
 /** Người góp còn rút được khi khoản chưa có kết cục (C6). */

@@ -5,6 +5,10 @@ export type RequestOptions = {
   body?: unknown
   /** Gửi nguyên nội dung file thay cho JSON; tên file đi qua header `x-file-name` (mã hoá URI). */
   file?: { blob: Blob; name: string }
+  /** multipart/form-data (vd. metadata + ảnh của SCRUM-45); trình duyệt tự đặt boundary nên không gửi content-type. */
+  form?: FormData
+  /** Header thêm, vd. `Idempotency-Key`. */
+  headers?: Record<string, string>
   /** 'blob' để nhận nội dung file; lỗi vẫn đọc dạng JSON. */
   responseType?: 'json' | 'blob'
   anonymous?: boolean
@@ -44,12 +48,13 @@ export function createHttpClient(options: Options = {}): RequestClient {
           accept: request.responseType === 'blob' ? '*/*' : 'application/json',
           ...(request.file
             ? { 'content-type': request.file.blob.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(request.file.name) }
-            : request.body === undefined
+            : request.body === undefined || request.form
               ? {}
               : { 'content-type': 'application/json' }),
+          ...request.headers,
           ...(sentToken ? { authorization: `Bearer ${started.token}` } : {}),
         },
-        body: request.file ? request.file.blob : request.body === undefined ? undefined : JSON.stringify(request.body),
+        body: request.form ?? (request.file ? request.file.blob : request.body === undefined ? undefined : JSON.stringify(request.body)),
         cache: 'no-store',
         signal: abort.signal,
       })

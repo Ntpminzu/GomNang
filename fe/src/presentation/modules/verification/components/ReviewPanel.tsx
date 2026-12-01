@@ -42,7 +42,7 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
   // Gửi kèm lần nộp đang xem: hồ sơ vừa được nộp lại thì máy chủ trả 409 SUBMISSION_CHANGED thay vì quyết định trên bản cũ.
   const decide = (decision: ReviewInput['decision']) =>
     run(async () => {
-      const round = submissions ? { expectedSubmissionNo: submissions.activeSubmissionNo } : {}
+      const round = { ...(submissions ? { expectedSubmissionNo: submissions.activeSubmissionNo } : {}), ...(project.claim ? { claimId: project.claim.claimId } : {}) }
       const result = await reviewProject(project.id, { decision, reason, ...round }, mode)
       if ('accessLost' in result) {
         // Trả lại thì dự án về nháp, verifier không còn quyền đọc: quay về hàng chờ (SCRUM-20/35).

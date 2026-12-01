@@ -35,7 +35,7 @@ export function MoneyHistory({ projectId, mode }: { projectId: string; mode: Dem
             icon: HandCoins,
             title: (
               <>
-                {h.donorName} góp <span className="tabular-nums">{h.amount.toLocaleString('vi-VN')} VND</span>
+                {h.donorName} góp <span className="tabular-nums">{h.amountVnd.toLocaleString('vi-VN')} VND</span>
               </>
             ),
             description: (

@@ -15,12 +15,15 @@ import { useAction } from '@/presentation/hooks/use-action.ts'
 
 const REASON = { min: 10, max: 1000 } as const
 
-/** Admin giao lại hồ sơ chờ xác minh cho verifier khác (SCRUM-80), bắt buộc lý do; BE ghi nhật ký quản trị. */
+/**
+ * Admin giao lại hồ sơ chờ xác minh cho verifier khác (SCRUM-80), bắt buộc lý do; BE ghi nhật ký quản trị.
+ * shortcut: danh sách admin chưa có số lần nộp nên gửi expectedSubmissionNo = null; khi BE 38 thêm trường này vào AdminProjectItem thì truyền vào.
+ */
 export function AssignDialog({ projectId, projectName, onDone }: { projectId: string; projectName: string; onDone: () => Promise<void> }) {
   const [open, setOpen] = useState(false)
   const [verifiers, setVerifiers] = useState<VerifierAccount[] | null>(null)
-  const [form, setForm] = useState<AssignInput>({ verifierId: '', reason: '' })
-  const [local, setLocal] = useState<Partial<Record<keyof AssignInput, string>>>({})
+  const [form, setForm] = useState<Omit<AssignInput, 'expectedSubmissionNo'>>({ verifierId: '', reason: '' })
+  const [local, setLocal] = useState<Partial<Record<'verifierId' | 'reason', string>>>({})
   const { busy, error, run, clear } = useAction()
   const errors = { ...local, ...(error?.details ?? {}) }
 
@@ -39,7 +42,7 @@ export function AssignDialog({ projectId, projectName, onDone }: { projectId: st
     setLocal(found)
     if (Object.keys(found).length > 0) return
     run(
-      () => request(`/api/admin/projects/${encodeURIComponent(projectId)}/assign`, { method: 'POST', body: { ...form, reason: form.reason.trim() } }),
+      () => request(`/api/admin/projects/${encodeURIComponent(projectId)}/assign`, { method: 'POST', body: { ...form, reason: form.reason.trim(), expectedSubmissionNo: null } satisfies AssignInput }),
       async () => {
         toast.success('Đã giao lại hồ sơ.')
         await onDone()

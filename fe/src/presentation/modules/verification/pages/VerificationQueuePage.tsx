@@ -10,7 +10,7 @@ import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader } from 
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { VerdictBadge } from '@/presentation/modules/verification/index.ts'
-import { EditRequestQueue } from '../components/EditRequestQueue.tsx'
+import { ChangeRequestQueue } from '../components/ChangeRequestQueue.tsx'
 import { useSession } from '@/presentation/providers/SessionProvider.tsx'
 
 export default function VerificationQueuePage() {
@@ -93,8 +93,8 @@ function VerificationQueue() {
                         <Hand className="size-4" aria-hidden="true" />
                         Người nhận:{' '}
                         {p.claim ? (
-                          <span className={cn(p.claim.by.id === user?.id && 'font-medium text-primary')}>
-                            {p.claim.by.id === user?.id ? 'Bạn' : p.claim.by.name} · {claimRemaining(p.claim, Date.now())}
+                          <span className={cn(p.claim.claimedBy.id === user?.id && 'font-medium text-primary')}>
+                            {p.claim.claimedBy.id === user?.id ? 'Bạn' : p.claim.claimedBy.name} · {claimRemaining(p.claim, Date.now())}
                           </span>
                         ) : (
                           'chưa ai nhận'
@@ -128,7 +128,7 @@ function VerificationQueue() {
         </ul>
       )}
 
-      <EditRequestQueue mode={mode} />
+      <ChangeRequestQueue mode={mode} />
     </>
   )
 }

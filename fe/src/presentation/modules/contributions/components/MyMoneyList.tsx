@@ -71,7 +71,7 @@ function MoneyCard({ money: m, mode, onChanged }: { money: MoneyContribution; mo
           </p>
         </div>
         <div className="text-right">
-          <p className="font-semibold tabular-nums">{m.amount.toLocaleString('vi-VN')} VND</p>
+          <p className="font-semibold tabular-nums">{m.amountVnd.toLocaleString('vi-VN')} VND</p>
           <Badge className={toneClass[TONE[m.status]]}>{MONEY_STATUS_LABEL[m.status]}</Badge>
         </div>
       </div>
@@ -87,11 +87,11 @@ function MoneyCard({ money: m, mode, onChanged }: { money: MoneyContribution; mo
           <Timeline
             label="Các lần nộp ảnh"
             items={[...m.proofs].reverse().map((p) => ({
-              id: `${m.id}-${p.attemptNo}`,
+              id: `${m.id}-${p.submissionNo}`,
               at: p.submittedAt,
               tone: 'primary',
               icon: ImageUp,
-              title: `Lần ${p.attemptNo}`,
+              title: `Lần ${p.submissionNo}`,
               description: p.transactionCode ? <span className="font-mono">Mã GD {p.transactionCode}</span> : undefined,
             }))}
           />
@@ -127,7 +127,7 @@ function WithdrawDialog({ money: m, mode, onChanged }: { money: MoneyContributio
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Rút khoản {m.amount.toLocaleString('vi-VN')} VND?</DialogTitle>
+          <DialogTitle>Rút khoản {m.amountVnd.toLocaleString('vi-VN')} VND?</DialogTitle>
           <DialogDescription>Khoản sẽ không được tính vào dự án. Việc hoàn tiền (nếu đã chuyển) bạn liên hệ trực tiếp chủ dự án.</DialogDescription>
         </DialogHeader>
         <ErrorAlert error={error} />

@@ -71,8 +71,9 @@ export type ProjectRow = {
   rejectionReason: string | null
   /** Phương án xử lý tiền/hiện vật khi huỷ (SCRUM-30), công khai. Optional cho dữ liệu cũ. */
   dispositionPlan?: string | null
-  /** Verifier đang giữ hồ sơ và thời điểm nhận (SCRUM-38). */
+  /** Verifier đang giữ hồ sơ, thời điểm và mã lượt nhận (SCRUM-38). */
   claimedBy?: string | null
+  claimId?: string | null
   /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt (SCRUM-32). */
   payoutChangedAt?: string | null
   claimedAt?: string | null
@@ -288,13 +289,11 @@ export type ProjectDetailData = ProjectSummary & {
   dispositionPlan?: string | null
   /** Hồ sơ chờ xác minh đang do ai giữ (SCRUM-38); chỉ verifier/admin/chủ dự án thấy. Optional đến khi BE trả. */
   claim?: import('./claim.ts').VerificationClaim | null
-  /** Đề nghị sửa mới nhất (SCRUM-32/33), chỉ chủ dự án và verifier thấy. Optional đến khi BE trả. */
-  editRequest?: import('./edit-request.ts').EditRequest | null
   /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt; công khai để hiện banner 30 ngày. */
   payoutChangedAt?: string | null
-  /** Hướng dẫn chuyển khoản khi dự án đang nhận tiền (SCRUM-43); null kèm lý do khi ngừng nhận. Optional đến khi BE trả. */
-  transfer?: import('./money.ts').TransferInfo | null
-  transferUnavailableReason?: string | null
+  /** Hướng dẫn chuyển khoản theo người xem (SCRUM-43); null kèm lý do. Optional đến khi BE trả. */
+  transferInstructions?: import('./money.ts').TransferInstructions | null
+  transferUnavailableReason?: import('./money.ts').TransferUnavailableReason | null
   contributions: Contribution[]
   auditLog: AuditEntry[]
   latestAssessment: Assessment | null

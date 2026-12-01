@@ -9,10 +9,10 @@ import { postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile } from
 export { postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile } from './transparency.ts'
 import { getMyDashboard, getProfile, updateMyProfile } from './dashboard.ts'
 export { getMyDashboard, getProfile, updateMyProfile } from './dashboard.ts'
-import { submitEditRequest, listEditRequests, reviewEditRequest } from './edit-requests.ts'
-export { submitEditRequest, listEditRequests, reviewEditRequest } from './edit-requests.ts'
-import { uploadMoneyProof, submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory } from './money.ts'
-export { uploadMoneyProof, submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory } from './money.ts'
+import { submitChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest } from './change-requests.ts'
+export { submitChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest } from './change-requests.ts'
+import { submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory } from './money.ts'
+export { submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory } from './money.ts'
 export { configureMock, resetMockData } from './store.ts'
 export { ApiError } from '../errors.ts'
-export const mockApi = { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, claimProject, releaseProject, submitEditRequest, listEditRequests, reviewEditRequest, uploadMoneyProof, submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } satisfies ApiAdapter
+export const mockApi = { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, claimProject, releaseProject, submitChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest, submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } satisfies ApiAdapter

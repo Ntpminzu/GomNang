@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { activeClaim, claimRemaining } from './claim.ts'
 
-const claim = { by: { id: 'tam', name: 'Tâm' }, at: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-02T00:00:00.000Z' }
+const claim = { claimId: 'c1', claimedBy: { id: 'tam', name: 'Tâm' }, claimedAt: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-02T00:00:00.000Z' }
 
 test('hồ sơ tự nhả khi quá 24 giờ', () => {
   assert.equal(activeClaim(claim, Date.parse('2026-12-01T12:00:00Z')), claim)
