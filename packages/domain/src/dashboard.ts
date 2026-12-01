@@ -46,13 +46,16 @@ export type MyContribution = {
   needLabel: string
   unit: string
   quantity: number
-  status: ContributionStatus
   createdAt: string
-}
+} & (
+  | { kind?: 'pledge'; status: ContributionStatus }
+  | { kind: 'money_declaration'; status: import('./money-contributions.ts').MoneyContributionStatus }
+)
 
 export type Dashboard = { tasks: Task[]; projects: MyProject[]; contributions: MyContribution[] }
 
-export type DashboardSource = { projects: ProjectRow[]; needs: NeedRow[]; contributions: ContributionRow[]; expenses: ExpenseRow[] }
+export type DashboardSource = { projects: ProjectRow[]; needs: NeedRow[]; contributions: ContributionRow[]; expenses: ExpenseRow[];
+  privateMoney?: import('./money-contributions.ts').PrivateMoneyContribution[] }
 
 export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: DashboardSource, today: string): Dashboard {
   const actor = { id: user.id, role: user.role }
@@ -109,7 +112,6 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
   const hiddenIds = new Set(src.projects.filter((p) => p.hiddenAt).map((p) => p.id))
   const contributions = src.contributions
     .filter((c) => c.contributorId === user.id)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((c): MyContribution => {
       const need = needById.get(c.needItemId)
       return {
@@ -124,6 +126,16 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
         createdAt: c.createdAt,
       }
     })
+  for (const row of src.privateMoney ?? []) {
+    if (!needById.has(row.needItemId)) continue
+    contributions.push({
+      id: row.id, projectId: row.projectId, kind: 'money_declaration', status: row.status,
+      projectName: nameOf.get(row.projectId) ?? '', needLabel: needById.get(row.needItemId)?.label ?? '',
+      ...(hiddenIds.has(row.projectId) ? { availability: 'unavailable' as const } : {}),
+      quantity: row.amountVnd, unit: 'VND', createdAt: row.submittedAt,
+    })
+  }
+  contributions.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
   return { tasks, projects, contributions }
 }

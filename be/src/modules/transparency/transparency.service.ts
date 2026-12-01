@@ -33,7 +33,8 @@ export async function recordExpense(deps: TransparencyDeps, projectId: string, i
     if (input.receiptFileId) {
       // Chỉ gắn được file chính mình vừa tải cho đúng dự án này và chưa gắn vào khoản chi nào.
       const file = await deps.transparency.findFile(tx, input.receiptFileId)
-      if (!file || file.projectId !== projectId || file.uploadedBy !== user.id || file.expenseStatus !== null)
+      if (!file || file.projectId !== projectId || file.uploadedBy !== user.id || file.expenseStatus !== null ||
+        file.purpose !== 'expense_receipt' || file.proofContributorId)
         throw new HttpError(422, 'INVALID_RECEIPT_FILE', 'Chứng từ không hợp lệ hoặc đã gắn vào khoản chi khác. Hãy tải lại file.')
     }
 
@@ -90,7 +91,10 @@ export async function readReceipt(deps: TransparencyDeps, id: string, user: User
   const file = await deps.transparency.findFile(deps.db, id)
   if (!file) throw fileNotFound()
   const project = await deps.projects.findProject(deps.db, file.projectId)
-  if (!project || !canViewReceipt(file, project, user)) throw fileNotFound()
+  if (!project) throw fileNotFound()
+  if (file.purpose === 'money_proof_original' || file.proofContributorId) {
+    if (!user || !file.proofContributorId || (user.id !== project.coordinatorId && user.id !== file.proofContributorId)) throw fileNotFound()
+  } else if (!canViewReceipt(file, project, user)) throw fileNotFound()
   return { ...file, data: await deps.transparency.fileData(deps.db, id) }
 }
 

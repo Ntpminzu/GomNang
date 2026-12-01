@@ -5,6 +5,7 @@ import type { VerificationDecision, VerificationSubmissionSnapshot } from '@gomn
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import type { AdminAction } from '@gomnang/domain/admin.ts'
 import type { ChangeProjectInput, ChangeRequestSnapshot, ProjectChangeStatus } from '@gomnang/domain/project-changes.ts'
+import type { MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -274,7 +275,8 @@ export const needItems = pgTable(
     // Ca tình nguyện cho nhu cầu công sức / kỹ năng; null với các loại khác.
     shift: jsonb('shift').$type<Shift>(),
   },
-  (t) => [check('need_items_target_positive', sql`${t.targetQty} > 0 AND ${t.targetQty} <= 9007199254740991`), index('need_items_project_idx').on(t.projectId)],
+  (t) => [check('need_items_target_positive', sql`${t.targetQty} > 0 AND ${t.targetQty} <= 9007199254740991`), index('need_items_project_idx').on(t.projectId),
+    uniqueIndex('need_items_project_id_unique').on(t.projectId, t.id)],
 )
 
 export const contributions = pgTable(
@@ -426,14 +428,62 @@ export const files = pgTable(
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
     data: bytea('data').notNull(),
+    purpose: text('purpose', { enum: ['expense_receipt', 'money_proof_original'] }).notNull().default('expense_receipt'),
     createdAt: createdAt(),
   },
   (t) => [
     check('files_size_limit', sql`${t.size} > 0 AND ${t.size} <= 3145728`),
     check('files_mime_valid', sql`${t.mime} IN ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')`),
+    check('files_purpose_valid', sql`${t.purpose} = 'expense_receipt' OR (${t.purpose} = 'money_proof_original' AND ${t.mime} <> 'application/pdf')`),
     index('files_project_idx').on(t.projectId),
+    uniqueIndex('files_project_id_unique').on(t.projectId, t.id),
   ],
 ).enableRLS()
+
+export const moneyContributions = pgTable('money_contributions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => projects.id),
+  needItemId: uuid('need_item_id').notNull(),
+  contributorId: uuid('contributor_id').notNull().references(() => users.id),
+  amountVnd: bigint('amount_vnd', { mode: 'number' }).notNull(),
+  anonymous: boolean('anonymous').notNull().default(false),
+  status: text('status').$type<MoneyContributionStatus>().notNull().default('submitted'),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  idempotencyKey: uuid('idempotency_key').notNull(),
+  requestFingerprint: text('request_fingerprint').notNull(),
+}, (t) => [
+  uniqueIndex('money_contributions_project_id_unique').on(t.projectId, t.id),
+  uniqueIndex('money_contributions_retry').on(t.projectId, t.contributorId, t.idempotencyKey),
+  index('money_contributions_donor_idx').on(t.contributorId, t.submittedAt),
+  check('money_contributions_amount_valid', sql`${t.amountVnd} between 1 and 9007199254740991`),
+  check('money_contributions_status_valid', sql`${t.status} IN ('submitted','needs_info','rejected','withdrawn','confirmed')`),
+  foreignKey({ name: 'money_contributions_need_same_project', columns: [t.projectId, t.needItemId],
+    foreignColumns: [needItems.projectId, needItems.id] }),
+]).enableRLS()
+
+export const contributionProofs = pgTable('contribution_proofs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull(),
+  contributionId: uuid('contribution_id').notNull(),
+  submissionNo: integer('submission_no').notNull(),
+  originalFileId: uuid('original_file_id').notNull().unique(),
+  sha256: text('sha256').notNull(),
+  transactionCode: text('transaction_code'),
+  transferTime: timestamp('transfer_time', { withTimezone: true }),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull(),
+  duplicateImage: boolean('duplicate_image').notNull().default(false),
+  duplicateTransactionCode: boolean('duplicate_transaction_code').notNull().default(false),
+}, (t) => [
+  uniqueIndex('contribution_proofs_submission_unique').on(t.contributionId, t.submissionNo),
+  index('contribution_proofs_image_idx').on(t.projectId, t.sha256),
+  index('contribution_proofs_transaction_idx').on(t.projectId, t.transactionCode),
+  check('contribution_proofs_submission_positive', sql`${t.submissionNo} > 0`),
+  check('contribution_proofs_sha256_valid', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  foreignKey({ name: 'contribution_proofs_money_same_project', columns: [t.projectId, t.contributionId],
+    foreignColumns: [moneyContributions.projectId, moneyContributions.id] }),
+  foreignKey({ name: 'contribution_proofs_file_same_project', columns: [t.projectId, t.originalFileId],
+    foreignColumns: [files.projectId, files.id] }),
+]).enableRLS()
 
 /**
  * Sổ chi công khai. Mỗi khoản trừ vào một hạng mục tiền; người phụ trách tài chính ghi, người điều phối duyệt.

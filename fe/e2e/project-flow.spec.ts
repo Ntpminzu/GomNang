@@ -11,6 +11,53 @@ type LoginResult = {
   user: { id: string; name: string; role: import('@gomnang/domain/types.ts').Role }
 }
 
+test('người góp gửi số tiền và bill trên màn 375 px, khoản mới chỉ hiện ở dashboard riêng', async ({ page }) => {
+  const apiLogin = async (email: string) => {
+    const result = await page.request.post('/api/auth/login', { data: { email, password: E2E_PASSWORD } })
+    expect(result.status()).toBe(200)
+    return { authorization: `Bearer ${((await result.json()) as LoginResult).token}` }
+  }
+  const owner = await apiLogin('khanh@gomnang.test')
+  const verifier = await apiLogin('tam@gomnang.test')
+  const created = await page.request.post('/api/projects', {
+    headers: owner,
+    data: {
+      name: 'E2E tiền sách cho điểm trường', goal: 'Mua sách cho thư viện điểm trường trong tháng này',
+      location: 'Điểm trường Linh Trung', beneficiaryGroup: 'Học sinh',
+      startDate: '2027-01-01', endDate: '2027-02-01',
+      payout: { bankCode: 'VCB', accountName: 'TEST ONLY', accountNumber: '009008000' },
+      needItems: [{ label: 'Tiền mua sách', unit: 'VND', kind: 'money', targetQty: 100_000 }],
+    },
+  })
+  expect(created.status()).toBe(201)
+  const url = `/api/projects/${(await created.json()).id}`
+  expect((await page.request.post(url + '/submit', { headers: owner })).status()).toBe(200)
+  const claim = await page.request.post(url + '/claim', { headers: verifier, data: { expectedSubmissionNo: 1 } })
+  expect(claim.status()).toBe(200)
+  expect((await page.request.post(url + '/review', { headers: verifier, data: {
+    decision: 'approve', claimId: (await claim.json()).claim.claimId, expectedSubmissionNo: 1,
+  } })).status()).toBe(200)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await loginAs(page, 'an@gomnang.test')
+  await page.goto(url.replace('/api', ''))
+  const card = page.getByRole('listitem').filter({ hasText: 'Tiền mua sách' }).filter({ has: page.getByRole('button', { name: 'Tôi đã góp tiền' }) })
+  await expect(card.getByText(/đã xác nhận\s*0/)).toBeVisible()
+  await card.getByRole('button', { name: 'Tôi đã góp tiền' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tôi đã góp tiền' })
+  await dialog.getByLabel('Số tiền đã chuyển (VND)').fill('125000')
+  await dialog.getByLabel('Ảnh bill').setInputFiles({
+    name: 'bill.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFIcAAAAASUVORK5CYII=', 'base64'),
+  })
+  await dialog.getByRole('button', { name: 'Gửi ảnh bill' }).click()
+  await expect(page.getByText('Đã gửi, chờ chủ dự án xác nhận.')).toBeVisible()
+  await expect(card.getByText(/đã xác nhận\s*0/)).toBeVisible()
+  await page.goto('/me')
+  const myContribution = page.locator('section[aria-labelledby="my-contributions-title"]').getByRole('listitem')
+    .filter({ hasText: 'Tiền mua sách' })
+  await expect(myContribution.getByText('Chờ xác nhận')).toBeVisible()
+})
+
 async function loginAs(page: Page, email: string) {
   await page.goto('/login')
   await page.getByLabel(/^Email/).fill(email)
@@ -260,7 +307,7 @@ test('US-4 người xác minh trả lại có lý do; người điều phối th
   await loginAs(page, 'khanh@gomnang.test')
   await page.goto(projectUrl)
   await expect(page.getByText('Người xác minh đã trả lại dự án')).toBeVisible()
-  await expect(page.getByText(reason)).toBeVisible()
+  await expect(page.getByText(reason, { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Gửi xác minh' }).click()
   await expect(page.getByText('Người xác minh đã trả lại dự án')).toHaveCount(0)
 })

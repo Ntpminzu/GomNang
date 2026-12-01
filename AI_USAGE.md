@@ -657,6 +657,12 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Đóng góp và quyết định.** Dùng sequence riêng cho mã dự án và mã người dùng. Subagent đối chiếu bằng chứng duyệt tài khoản, quyền đọc và quan hệ với nút gửi bill của 45.
 - **Kiểm chứng.** HTTP/PGlite kiểm hai người góp, tài khoản đổi, quyền khi ẩn và hạng mục được phép gửi bill. Workspace 309/309 và typecheck đạt.
 
+## 01/12/2026 · Triển khai SCRUM-45
+
+- **Yêu cầu và công cụ.** An yêu cầu người góp chỉ cần số tiền và bill. Codex nối form với API, kiểm upload, dữ liệu riêng và retry.
+- **Đóng góp và quyết định.** Tái dùng kho file PostgreSQL. Thêm mục đích file để bill gốc không đi qua quyền chứng từ chi. Lưu khoản chờ và ảnh trong cùng giao dịch, chỉ thêm dòng vào dashboard riêng.
+- **Kiểm chứng.** Workspace 310/310, typecheck và Playwright 375 px đạt. Ca HTTP kiểm retry đồng thời, trùng ảnh, 3 MiB, rollback và quyền đọc. [Kế hoạch](docs/superpowers/plans/2026-12-01-scrum-45.md)
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

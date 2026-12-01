@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import type { TaskKind } from '@gomnang/domain/dashboard.ts'
 import { HIDDEN_PARTICIPATION_NOTICE } from '@gomnang/domain/money-transfer.ts'
+import { MONEY_CONTRIBUTION_LABEL } from '@gomnang/domain/money-contributions.ts'
 import { getMyDashboard, withDemoMode } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader, SectionHeading, StatTile, linkClass } from '@/presentation/components/index.ts'
@@ -170,7 +171,8 @@ function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
                     <span className="text-sm font-semibold tabular-nums">
                       {c.quantity.toLocaleString('vi-VN')} {c.unit}
                     </span>
-                    <ContributionStatusBadge status={c.status} />
+                    {c.kind === 'money_declaration' ? <span className="text-sm">{MONEY_CONTRIBUTION_LABEL[c.status]}</span>
+                      : <ContributionStatusBadge status={c.status} />}
                   </li>
                 ))}
               </ul>

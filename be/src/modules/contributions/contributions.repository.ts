@@ -15,8 +15,8 @@ export async function findNeed(exec: Exec, id: string): Promise<NeedRow | null> 
   return row ? toNeedRow(row) : null
 }
 
-export async function lockNeedWithTotals(exec: Exec, needId: string): Promise<{ need: NeedRow; totals: NeedItem } | null> {
-  const [row] = await exec.select().from(needItems).where(eq(needItems.id, needId)).for('update')
+export async function lockNeedWithTotals(exec: Exec, needId: string, projectId: string): Promise<{ need: NeedRow; totals: NeedItem } | null> {
+  const [row] = await exec.select().from(needItems).where(and(eq(needItems.id, needId), eq(needItems.projectId, projectId))).for('update')
   if (!row) return null
   const need = toNeedRow(row)
   const rows = await exec.select().from(contributions).where(eq(contributions.needItemId, needId))

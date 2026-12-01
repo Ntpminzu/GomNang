@@ -9,6 +9,7 @@ import { linkClass } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { OwnerContributionForm } from '@/presentation/modules/contributions/components/OwnerContributionForm.tsx'
 import { CommitDialog } from '@/presentation/modules/contributions/components/CommitDialog.tsx'
+import { MoneyDeclarationDialog } from '@/presentation/modules/contributions/components/MoneyDeclarationDialog.tsx'
 import { MoneyProofDialog } from '@/presentation/modules/contributions/components/MoneyProofDialog.tsx'
 import { TransferInstructionsDialog } from '@/presentation/modules/contributions/components/TransferInstructionsDialog.tsx'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
@@ -27,7 +28,9 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
       <ul className="grid gap-3 sm:grid-cols-2">
         {project.needs.map((need) => {
           const Icon = NEED_KIND_ICON[need.kind]
-          const remaining = Math.max(0, need.targetQty - need.committedQty)
+          const isMoney = need.kind === 'money'
+          const progress = isMoney ? need.confirmedQty : need.committedQty
+          const remaining = Math.max(0, need.targetQty - progress)
           return (
             <li key={need.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
               <div className="flex items-start gap-3">
@@ -39,7 +42,7 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
                   <p className="text-xs text-muted-foreground">{NEED_KIND_LABEL[need.kind]}</p>
                 </div>
                 <p className="shrink-0 text-right text-sm tabular-nums">
-                  <span className="font-semibold">{need.committedQty}</span>
+                  <span className="font-semibold">{progress}</span>
                   <span className="text-muted-foreground">
                     /{need.targetQty} {need.unit}
                   </span>
@@ -67,7 +70,7 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
                   </a>
                 </div>
               )}
-              <NeedBar need={need} />
+              <NeedBar need={isMoney ? { ...need, committedQty: progress, deliveredQty: progress } : need} />
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="text-muted-foreground tabular-nums">
                   {remaining > 0 ? (
@@ -78,7 +81,7 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
                   ) : (
                     <span className="inline-flex items-center gap-1 text-success">
                       <CheckCircle2 className="size-4" aria-hidden="true" />
-                      Đã đủ cam kết
+                      {isMoney ? 'Đã đủ tiền xác nhận' : 'Đã đủ cam kết'}
                     </span>
                   )}
                 </span>
@@ -108,6 +111,11 @@ function NeedAction({ need, project, user, mode, onChanged }: PanelProps & { nee
     )
   // Luồng chuyển khoản mới khi API có trả `transferInstructions` (SCRUM-43); BE cũ thì giữ cam kết như trước.
   const transfer = project.transferInstructions
+  if (need.kind === 'money' && project.moneyContributionNeedIds !== undefined) {
+    return project.moneyContributionNeedIds.includes(need.id)
+      ? <MoneyDeclarationDialog projectId={project.id} need={need} mode={mode} onChanged={onChanged} />
+      : null
+  }
   if (need.kind === 'money' && transfer !== undefined) {
     if (!transfer || !transfer.eligibleNeedItemIds.includes(need.id)) {
       const reason = project.transferUnavailableReason

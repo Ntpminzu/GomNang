@@ -216,7 +216,17 @@ Khanh có thể đối chiếu DTO đề xuất với màn hình tương ứng. 
 | [SCRUM-32 / 33](superpowers/plans/2026-12-01-scrum-32.md) | BE và banner đã kiểm local trên `An_feature_scrum32`. FE-33 có thể tích hợp màn đề nghị và so sánh. |
 | [SCRUM-39 / 40](superpowers/plans/2026-12-01-scrum-39.md) | Đã triển khai local trên `An_feature_scrum39`, chờ review nhánh. |
 | [SCRUM-43 / 44](superpowers/plans/2026-12-01-scrum-43.md) | Hướng dẫn chuyển tiền và thông báo riêng đã kiểm local trên `An_feature_scrum43`. |
-| [SCRUM-45 / 46](superpowers/plans/2026-12-01-scrum-45.md) | “Tôi đã góp tiền” mở form nhập số tiền và gửi ảnh bill. Chủ tự đối chiếu trước khi xác nhận. |
+| [SCRUM-45 / 46](superpowers/plans/2026-12-01-scrum-45.md) | API và form gửi số tiền và ảnh bill đã kiểm local trên `An_feature_scrum45`. |
+
+### SCRUM-45 / FE-46 — khai tiền và gửi ảnh giao dịch
+
+**Sẵn sàng tích hợp local trên nhánh `An_feature_scrum45`.** Migration 0027, workspace 310/310 và typecheck đạt. Playwright đã chạy form 375 px với API thật và PGlite. [Postman](postman-scrum-45.md)
+
+`POST /api/projects/{id}/money-contributions` yêu cầu phiên người góp, header `Idempotency-Key` UUID và `multipart/form-data`. Part `metadata` là JSON UTF-8, tối thiểu `{"needItemId":"UUID","amountVnd":250000}`. `needItemId` do FE lấy từ hạng mục đã bấm. `amountVnd` là số nguyên dương trong miền JSON an toàn. Part `image` là một file JPEG/PNG/WebP tối đa 3 MiB. `anonymous` mặc định false, mã giao dịch và thời điểm chuyển là field tùy chọn dành cho caller có sẵn dữ liệu. Form gửi số tiền và bill, kể cả khi dự án vừa đổi tài khoản.
+
+Trả 201 `{id, needItemId, amountVnd, anonymous, status:"submitted", submissionNo:1, submittedAt}`. Retry cùng key và dữ liệu nhận cùng biên nhận. Cùng key khác dữ liệu trả 409 `IDEMPOTENCY_KEY_REUSED`. Bill hoặc mã giao dịch trùng vẫn nhận, cảnh báo kế thừa cho hàng chờ riêng của chủ ở 47. Gửi ảnh thành công chỉ xuất hiện tại dashboard riêng người góp. Chủ dùng bill đối chiếu rồi xác nhận ở SCRUM-47. Tiến độ, tổng thu và lịch sử công khai chưa đổi.
+
+Lỗi `400 BAD_REQUEST` khi sai part/header, `400 EMPTY_FILE`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `422 VALIDATION_FAILED` khi số tiền không hợp lệ, `409 PROJECT_NOT_ACCEPTING` nếu đã ẩn/dừng nhận, `403 SELF_PLEDGE` nếu chủ nộp cho mình. GET ảnh gốc chỉ người góp và chủ dự án, ngoài quyền trả 404. Tạo cam kết tiền mới qua route cũ trả 409 `MONEY_PROOF_REQUIRED`. Các khoản cũ vẫn đi theo vòng đời cam kết. [DTO và kiểm thử](superpowers/plans/2026-12-01-scrum-45.md)
 
 ### SCRUM-43 / FE-44 — hướng dẫn chuyển khoản và thông báo riêng
 

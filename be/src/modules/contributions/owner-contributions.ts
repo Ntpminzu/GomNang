@@ -52,7 +52,7 @@ export const recordOwnContribution = (deps: ContributionsDeps): RequestHandler =
         throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Khóa này đã được dùng cho nội dung khác.')
       return { id: prior.id, created: false }
     }
-    const locked = await deps.contributions.lockNeedWithTotals(tx, input.needItemId)
+    const locked = await deps.contributions.lockNeedWithTotals(tx, input.needItemId, project.id)
     if (!locked || locked.need.projectId !== project.id) throw new HttpError(404, 'NEED_NOT_FOUND', 'Không tìm thấy hạng mục trong dự án.')
     ensure(canRecordOwnContribution(project, locked.totals, input.quantity, user))
     if (locked.need.kind === 'money' && !bytes) throw new HttpError(422, 'PROOF_REQUIRED', 'Khoản tiền tự góp cần ảnh chứng từ.')

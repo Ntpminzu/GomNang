@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import type { ExpenseRow, FileMeta } from '@gomnang/domain/types.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { expenses, files, projectUpdates } from '../../infrastructure/database/schema.ts'
+import { contributionProofs, expenses, files, moneyContributions, projectUpdates } from '../../infrastructure/database/schema.ts'
 import { toExpenseRow } from './transparency.mapper.ts'
 
 export async function insertUpdate(exec: Exec, values: { projectId: string; authorId: string; body: string }): Promise<string> {
@@ -27,7 +27,7 @@ export async function insertExpense(
 
 export async function insertFile(
   exec: Exec,
-  values: { projectId: string; uploadedBy: string; name: string; mime: string; size: number; data: Uint8Array },
+  values: typeof files.$inferInsert,
 ): Promise<FileMeta> {
   const [row] = await exec.insert(files).values(values).returning({ id: files.id, name: files.name, mime: files.mime, size: files.size })
   return row
@@ -43,10 +43,14 @@ export async function findFile(exec: Exec, id: string) {
       name: files.name,
       mime: files.mime,
       size: files.size,
+      purpose: files.purpose,
+      proofContributorId: moneyContributions.contributorId,
       expenseStatus: expenses.status,
     })
     .from(files)
     .leftJoin(expenses, eq(expenses.receiptFileId, files.id))
+    .leftJoin(contributionProofs, eq(contributionProofs.originalFileId, files.id))
+    .leftJoin(moneyContributions, eq(moneyContributions.id, contributionProofs.contributionId))
     .where(eq(files.id, id))
   return row ?? null
 }
