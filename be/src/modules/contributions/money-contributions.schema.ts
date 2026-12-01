@@ -23,5 +23,9 @@ export function parseMoneyMetadata(metadata: string) {
   if (!Number.isSafeInteger(amountVnd) || amountVnd <= 0) {
     throw new HttpError(422, 'VALIDATION_FAILED', 'Số tiền phải là số nguyên dương tính theo VND.', { amountVnd: 'Số nguyên dương VND.' })
   }
-  return { ...result.data, transferTime: transferTime ? new Date(transferTime) : null }
+  const timestamp = transferTime ? new Date(transferTime) : null
+  if (timestamp && Number.isNaN(timestamp.getTime())) {
+    throw new HttpError(422, 'VALIDATION_FAILED', 'Thời điểm chuyển khoản không hợp lệ.', { transferTime: 'Nhập thời điểm ISO có múi giờ.' })
+  }
+  return { ...result.data, needItemId: result.data.needItemId.toLowerCase(), transferTime: timestamp }
 }

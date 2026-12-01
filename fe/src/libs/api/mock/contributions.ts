@@ -1,5 +1,5 @@
-import { RECEIPT_MAX_BYTES, sniffReceiptType } from '@gomnang/domain/files.ts'
 import { assessProject } from '@gomnang/domain/assess.ts'
+import { isProjectOpenForMoney } from '@gomnang/domain/money-transfer.ts'
 import { RECEIPT_MAX_BYTES, sniffReceiptType } from '@gomnang/domain/files.ts'
 import { canPledgeForProject } from '@gomnang/domain/rules.ts'
 import {
@@ -95,7 +95,7 @@ export async function commitContribution(
 
   const need = store.needs.find((n) => n.id === input.needItemId && n.projectId === projectId)
   if (!need) throw new ApiError(404, 'NEED_NOT_FOUND', 'Không tìm thấy hạng mục nhu cầu này trong dự án.')
-  if (need.kind === 'money') {
+  if (need.kind === 'money' && isProjectOpenForMoney(project.status, !!project.hiddenAt)) {
     ensure(canPledgeForProject(project, user))
     throw new ApiError(409, 'MONEY_PROOF_REQUIRED', 'Hãy dùng “Tôi đã góp tiền” để gửi ảnh giao dịch.')
   }

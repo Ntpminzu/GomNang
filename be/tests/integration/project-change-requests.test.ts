@@ -124,6 +124,10 @@ test('public project changes preserve contributions and recheck confirmed quanti
   const publicAfterReject = (await call<ProjectDetail>('GET', `/api/projects/${project.id}`)).body
   assert.equal(publicAfterReject.goal, project.goal)
   assert.ok(!publicAfterReject.auditLog.some((row) => row.entityId === goalRequest.body.id))
+  const outOfDate = await createRequest({ goal })
+  assert.equal(outOfDate.status, 201)
+  await db.update(projects).set({ goal }).where(eq(projects.id, project.id))
+  assert.equal((await adjudicate(outOfDate.body.id)).body.error.code, 'PROJECT_CONTENT_CHANGED')
 
   // Place the existing fixture at the expiry boundary while preserving the application write rules.
   await db.transaction(async (tx) => {

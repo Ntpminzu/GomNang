@@ -125,7 +125,10 @@ export function canViewSubmissionHistory(project: ProjectRef, actor: Actor): boo
 
 export function canReviewProject(project: ProjectRef, actor: Actor, input: Pick<ReviewInput, 'decision' | 'reason'>): RuleResult {
   const access = canVerifyProject(project, actor)
-  if (!access.ok) return access
+  return access.ok ? validateReviewReason(input) : access
+}
+
+export function validateReviewReason(input: Pick<ReviewInput, 'decision' | 'reason'>): RuleResult {
   if (input.decision === 'reject' && !input.reason?.trim())
     return fail('invalid', 'REASON_REQUIRED', 'Trả lại dự án thì bắt buộc ghi lý do để người điều phối biết cần sửa gì.')
   return OK
@@ -161,8 +164,9 @@ export function canCompleteProject(
   input: CompleteInput,
   contributions: readonly { status: ContributionStatus }[],
   pendingExpenses = 0,
+  pendingMoney = 0,
 ): RuleResult {
-  const state = canCompleteProjectState(project, actor, contributions, pendingExpenses)
+  const state = canCompleteProjectState(project, actor, contributions, pendingExpenses, pendingMoney)
   if (!state.ok) return state
   if (input.report.trim().length < MIN_REPORT_LENGTH)
     return fail('invalid', 'REPORT_TOO_SHORT', `Báo cáo tổng kết cần ít nhất ${MIN_REPORT_LENGTH} ký tự: đã làm được gì, trao cho ai, còn dư hay thiếu gì.`)
@@ -171,7 +175,7 @@ export function canCompleteProject(
 
 /** Quyền mở thao tác hoàn thành, chưa có nội dung report do người dùng nhập. */
 export function canCompleteProjectState(project: ProjectRef, actor: Actor,
-  contributions: readonly { status: ContributionStatus }[], pendingExpenses = 0): RuleResult {
+  contributions: readonly { status: ContributionStatus }[], pendingExpenses = 0, pendingMoney = 0): RuleResult {
   const access = requireProjectUser(actor)
   if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
@@ -179,6 +183,8 @@ export function canCompleteProjectState(project: ProjectRef, actor: Actor,
   if (project.hiddenAt) return canWriteProject(project)
   if (project.status !== 'in_progress')
     return fail('conflict', 'PROJECT_NOT_IN_PROGRESS', 'Chỉ hoàn thành được dự án đang thực hiện.')
+  if (pendingMoney > 0)
+    return fail('conflict', 'PENDING_MONEY_CONTRIBUTIONS', `Còn ${pendingMoney} khoản tiền cần đối soát trước khi chốt sổ.`)
   const open = contributions.filter((c) => c.status === 'committed' || c.status === 'delivered')
   if (open.length > 0) {
     const delivered = open.filter((c) => c.status === 'delivered').length

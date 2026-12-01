@@ -3,7 +3,7 @@ import { normalizeBio, validateProfile } from '@gomnang/domain/profile.ts'
 import type { UpdateProfileInput } from '@gomnang/domain/types.ts'
 import { ApiError } from '../errors.ts'
 import type { DemoMode } from '../demo.ts'
-import { network, readStore, requireUser, today, writeStore } from './store.ts'
+import { mockPendingMoneyCounts, network, readStore, requireUser, today, writeStore } from './store.ts'
 
 export async function getMyDashboard(mode: DemoMode = 'normal'): Promise<Dashboard> {
   await network(mode)

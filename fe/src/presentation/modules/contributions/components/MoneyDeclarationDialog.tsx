@@ -102,3 +102,7 @@ export function MoneyDeclarationDialog({ projectId, need, mode, onChanged }: {
             <Button type="submit" variant="cta" disabled={busy || !image}>{busy ? 'Đang gửi…' : 'Gửi ảnh bill'}</Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

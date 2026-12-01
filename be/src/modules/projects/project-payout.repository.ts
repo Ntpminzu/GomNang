@@ -2,7 +2,7 @@ import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import type { PayoutInput } from '@gomnang/domain/types.ts'
 import { validatePayout } from '@gomnang/domain/validate-project.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { projectPayoutVersions, verificationSubmissions } from '../../infrastructure/database/schema.ts'
+import { projectChangeRequests, projectPayoutVersions, verificationDecisions, verificationSubmissions } from '../../infrastructure/database/schema.ts'
 
 export function samePayout(current: PayoutInput | null | undefined, candidate: PayoutInput) {
   return current?.bankCode === candidate.bankCode && current.accountName === candidate.accountName &&
@@ -10,9 +10,20 @@ export function samePayout(current: PayoutInput | null | undefined, candidate: P
 }
 
 export async function latestPayoutVersion(exec: Exec, projectId: string) {
-  const [row] = await exec.select().from(projectPayoutVersions).where(eq(projectPayoutVersions.projectId, projectId))
+  const [row] = await exec.select({
+    version: projectPayoutVersions,
+    submissionPayout: sql<PayoutInput | null>`${verificationSubmissions.snapshot}->'payout'`,
+    proposed: projectChangeRequests.proposed,
+  }).from(projectPayoutVersions)
+    .leftJoin(verificationDecisions, and(eq(verificationDecisions.id, projectPayoutVersions.verificationDecisionId),
+      eq(verificationDecisions.decision, 'approve')))
+    .leftJoin(verificationSubmissions, and(eq(verificationSubmissions.projectId, verificationDecisions.projectId),
+      eq(verificationSubmissions.submissionNo, verificationDecisions.submissionNo)))
+    .leftJoin(projectChangeRequests, and(eq(projectChangeRequests.id, projectPayoutVersions.changeRequestId),
+      eq(projectChangeRequests.status, 'approved')))
+    .where(eq(projectPayoutVersions.projectId, projectId))
     .orderBy(desc(projectPayoutVersions.approvedAt), desc(projectPayoutVersions.id)).limit(1)
-  return row ?? null
+  return row && samePayout(row.submissionPayout ?? row.proposed?.payout, row.version) ? row.version : null
 }
 
 export async function activePayoutChangeDate(exec: Exec, projectId: string) {

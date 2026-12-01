@@ -12,7 +12,9 @@ export function filterPublicProjectAudit(entries: readonly AuditEntry[]): AuditE
 export function projectDetailForViewer(data: ProjectDetailData, viewer: Actor | null, context: ProjectDetailContext = 'project'): ProjectDetail | null {
   if ((context === 'admin' && viewer?.role !== 'admin') || !canViewProject(projectRefFromDetail(data), viewer)) return null
   const permissions = buildProjectPermissions(data, viewer, context)
-  return { ...data, moderation: data.moderation ?? null, permissions,
+  const { pendingMoneyContributionCount, ...detail } = data
+  return { ...detail, moderation: data.moderation ?? null, permissions,
+    ...(viewer?.id === data.coordinator.id && pendingMoneyContributionCount !== undefined ? { pendingMoneyContributionCount } : {}),
     payout: permissions.view.payout ? data.payout : null,
     latestAssessment: permissions.view.assessment ? data.latestAssessment : null,
     rejectionReason: permissions.view.privateDossier ? data.rejectionReason : null,

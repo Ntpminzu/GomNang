@@ -628,7 +628,7 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 ## 01/12/2026 · Kế hoạch xác minh, sửa dự án công khai và khai báo tiền
 
 - **Yêu cầu và công cụ.** An yêu cầu Codex viết kế hoạch riêng cho SCRUM-38, 32, 39, 43 và 45 để duyệt trước khi làm BE.
-- **Đóng góp.** Codex đối chiếu mô tả của 5 ticket BE và 5 ticket FE với contract và các điểm vào trong source. Năm kế hoạch ghi rõ transaction, DTO, quyền, dữ liệu cũ và ca kiểm thử. [Danh mục kế hoạch](docs/api-contract.md#kế-hoạch-chờ-an-duyệt-ngày-01122026)
+- **Đóng góp.** Codex đối chiếu mô tả của 5 ticket BE và 5 ticket FE với contract và các điểm vào trong source. Năm kế hoạch ghi rõ transaction, DTO, quyền, dữ liệu cũ và ca kiểm thử. [Danh mục kế hoạch](docs/api-contract.md#tiến-độ-triển-khai-ngày-01122026)
 - **Quyết định của An.** Khi dự án bị ẩn, tạm khóa gửi bill và chỉ hiện thông báo cho người đã tham gia. An chốt người góp bấm “Tôi đã góp tiền”, nhập số tiền và gửi ảnh bill. Chủ tự đối chiếu rồi xác nhận. An duyệt các đề xuất về schema, mã lỗi và cách phối hợp phát hành trước khi triển khai.
 - **Kiểm chứng.** Đối chiếu tài liệu với route/service hiện có và kiểm các liên kết kế hoạch trong repo. Kiểm thử API, migration và nghiệm thu FE là các bước triển khai sau khi kế hoạch được duyệt.
 
@@ -662,6 +662,12 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Yêu cầu và công cụ.** An yêu cầu người góp chỉ cần số tiền và bill. Codex nối form với API, kiểm upload, dữ liệu riêng và retry.
 - **Đóng góp và quyết định.** Tái dùng kho file PostgreSQL. Thêm mục đích file để bill gốc không đi qua quyền chứng từ chi. Lưu khoản chờ và ảnh trong cùng giao dịch, chỉ thêm dòng vào dashboard riêng.
 - **Kiểm chứng.** Workspace 310/310, typecheck và Playwright 375 px đạt. Ca HTTP kiểm retry đồng thời, trùng ảnh, 3 MiB, rollback và quyền đọc. [Kế hoạch](docs/superpowers/plans/2026-12-01-scrum-45.md)
+
+## 01/12/2026 · Rà soát tích hợp năm ticket
+
+- **Yêu cầu và công cụ.** An yêu cầu Codex và subagent rà cả năm nhánh rồi sửa các điểm ảnh hưởng nghiệp vụ hoặc việc đọc code.
+- **Đóng góp.** Sửa thứ tự kiểm quyền giữ hồ sơ, vòng đời chốt sổ khi còn bill, nguồn xác minh tài khoản, độ phủ của nhu cầu tiền và quyền trong mock. Ghi file, lý do và ca kiểm trong [ghi chú rà soát](docs/evidence/scrum-38-32-39-43-45-review.md).
+- **Quyết định và kiểm chứng.** An duyệt các quy tắc nghiệp vụ cho năm ticket, gồm form chỉ hỏi số tiền và ảnh bill, sau đó giao rà và sửa tự động. Kiểm tại máy đạt 311/311 test, typecheck và build FE. Playwright qua 13 ca ở lượt chung và ca còn lại khi chạy riêng.
 
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 

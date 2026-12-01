@@ -1,15 +1,11 @@
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm'
-import type { AssessmentResult } from '@gomnang/domain/assess.ts'
-import type { AssessmentRow, AuditRow, ContributionRow, ContributionStatus, NeedItem, NeedRow, ProjectDetail, ProjectInput, ProjectRow, ProjectStatus, ProjectSummary, QueueItem, UserRow } from '@gomnang/domain/types.ts'
-import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
+import { and, eq } from 'drizzle-orm'
+import type { ContributionRow, ContributionStatus, NeedItem, NeedRow } from '@gomnang/domain/types.ts'
+import { toNeedItems } from '@gomnang/domain/views.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { assessments, auditLog, contributions, needItems, projects, users } from '../../infrastructure/database/schema.ts'
-import { toUserRow } from '../users/users.mapper.ts'
-import { toProjectRow } from '../projects/projects.mapper.ts'
+import { contributions, needItems } from '../../infrastructure/database/schema.ts'
 import { toNeedRow } from '../projects/projects.mapper.ts'
-import { toContributionRow } from '../contributions/contributions.mapper.ts'
-import { toAuditRow } from '../../infrastructure/audit/audit.mapper.ts'
-import { toAssessmentRow } from '../verification/verification.mapper.ts'
+import { toContributionRow } from './contributions.mapper.ts'
+
 export async function findNeed(exec: Exec, id: string): Promise<NeedRow | null> {
   const [row] = await exec.select().from(needItems).where(eq(needItems.id, id))
   return row ? toNeedRow(row) : null

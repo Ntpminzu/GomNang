@@ -19,6 +19,8 @@ import { log } from '../../infrastructure/logging/logger.ts'
 import type { ProjectDetailDeps, ProjectsDeps } from './projects.types.ts'
 import { activePayoutChangeDate } from './project-payout.repository.ts'
 import { getTransferState } from './transfer-instructions.ts'
+import { pendingMoneyCounts } from '../contributions/money-contributions.repository.ts'
+import type { Exec } from '../../infrastructure/database/client.ts'
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 import { checkProjectRules } from '../projects/projects.validation.ts'
@@ -124,14 +126,14 @@ async function changeStatus(
   id: string,
   user: UserRow,
   to: ProjectStatus,
-  check: (project: ProjectRow, contributions: ContributionRow[], expenses: ExpenseRow[]) => RuleResult,
+  check: (project: ProjectRow, contributions: ContributionRow[], expenses: ExpenseRow[], exec: Exec) => RuleResult | Promise<RuleResult>,
   extra: { reason?: string; report?: string } = {},
 ) {
   await deps.db.transaction(async (tx) => {
     const project = await deps.projects.findProject(tx, id, { lock: true })
     if (!project || !canViewProject(project, user)) throw projectNotFound()
     const { contributions } = await deps.projects.loadChildren(tx, [id])
-    ensure(check(project, contributions, await deps.projects.listExpenses(tx, id)))
+    ensure(await check(project, contributions, await deps.projects.listExpenses(tx, id), tx))
     await deps.projects.setProjectStatus(tx, id, to, null)
     if (extra.report !== undefined) await deps.projects.setProjectReport(tx, id, extra.report)
     await deps.audit.appendAudit(tx, {
@@ -171,8 +173,9 @@ export const completeProject = (deps: ProjectsDeps, id: string, input: CompleteI
     id,
     user,
     'completed',
-    (project, contributions, expenses) =>
-      canCompleteProject(project, user, input, contributions, expenses.filter((e) => e.status === 'pending').length),
+    async (project, contributions, expenses, exec) =>
+      canCompleteProject(project, user, input, contributions, expenses.filter((e) => e.status === 'pending').length,
+        (await pendingMoneyCounts(exec, [id])).get(id)),
     {
     report: input.report.trim(),
   })

@@ -32,10 +32,9 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
   expect(created.status()).toBe(201)
   const url = `/api/projects/${(await created.json()).id}`
   expect((await page.request.post(url + '/submit', { headers: owner })).status()).toBe(200)
-  const claim = await page.request.post(url + '/claim', { headers: verifier, data: { expectedSubmissionNo: 1 } })
-  expect(claim.status()).toBe(200)
+  expect((await page.request.post(url + '/claim', { headers: verifier, data: { expectedSubmissionNo: 1 } })).status()).toBe(404)
   expect((await page.request.post(url + '/review', { headers: verifier, data: {
-    decision: 'approve', claimId: (await claim.json()).claim.claimId, expectedSubmissionNo: 1,
+    decision: 'approve', expectedSubmissionNo: 1,
   } })).status()).toBe(200)
   await page.setViewportSize({ width: 375, height: 812 })
   await loginAs(page, 'an@gomnang.test')
@@ -52,6 +51,12 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
   await dialog.getByRole('button', { name: 'Gửi ảnh bill' }).click()
   await expect(page.getByText('Đã gửi, chờ chủ dự án xác nhận.')).toBeVisible()
   await expect(card.getByText(/đã xác nhận\s*0/)).toBeVisible()
+  await card.getByRole('button', { name: 'Xem hướng dẫn chuyển khoản' }).click()
+  const instructions = page.getByRole('dialog', { name: 'Hướng dẫn chuyển khoản' })
+  await expect(instructions.getByText('009008000')).toBeVisible()
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await instructions.getByRole('button', { name: 'Sao chép số tài khoản' }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('009008000')
   await page.goto('/me')
   const myContribution = page.locator('section[aria-labelledby="my-contributions-title"]').getByRole('listitem')
     .filter({ hasText: 'Tiền mua sách' })
@@ -142,6 +147,8 @@ test('frontend → backend → database: tạo, duyệt và xác nhận đóng g
   await loginAs(page, 'tam@gomnang.test')
   await page.goto('/verify')
   await page.getByRole('link', { name: new RegExp(projectName) }).click()
+  await tickReviewChecklist(page)
+  await page.getByRole('button', { name: 'Nhả hồ sơ' }).click()
   await tickReviewChecklist(page)
   await page.getByRole('button', { name: 'Duyệt và công khai' }).click()
   await expect(page.getByText('Đang kêu gọi', { exact: true })).toBeVisible()
@@ -331,4 +338,18 @@ test('US-6 việc của tôi đổi theo tài khoản; hồ sơ công khai khôn
   await page.goto(`/u/${DEMO_IDS.users.mai}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Nguyễn Thị Mai' })).toBeVisible()
   await expect(page.getByText('@gomnang.test')).toHaveCount(0)
+})
+
+
+test('owner contribution records completed goods and shows the declared source', async ({ page }) => {
+  await loginAs(page, 'khanh@gomnang.test')
+  await page.goto(`/projects/${DEMO_IDS.projects.hoaMai}`)
+  const card = page.getByRole('listitem').filter({ has: page.getByText('Cơm', { exact: true }) })
+  await card.getByRole('button', { name: 'Chủ dự án tự đóng góp' }).click()
+  await expect(card.getByLabel(/Ảnh chứng từ/)).toHaveCount(0)
+  await card.getByLabel('Số lượng đã thực hiện (phần)').fill('1')
+  await card.getByRole('button', { name: 'Ghi nhận khoản tự góp' }).click()
+  await expect(page.getByText('Đã ghi nhận khoản chủ dự án tự đóng góp.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Đóng góp' }).click()
+  await expect(page.getByText('Chủ dự án tự đóng góp · chủ tự khai', { exact: true })).toBeVisible()
 })

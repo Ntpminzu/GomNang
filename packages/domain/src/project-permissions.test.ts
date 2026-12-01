@@ -41,13 +41,13 @@ test('complete waits for old items; hidden keeps cancellation but blocks new ope
   assert.equal(p.actions.cancel, true); assert.equal(p.tabs.contributions, true); assert.equal(p.view.moderation, true)
 })
 
-test('contribution permissions honor remaining/self/payout/unit; money tabs remain independent', () => {
+test('contribute applies to non-money pledges while money uses separate per-need eligibility', () => {
   const donor = { id: 'donor', role: 'user' as const }
   assert.equal(buildProjectPermissions(base, donor).actions.contribute, true)
   assert.equal(buildProjectPermissions({ ...base, needs: [{ ...base.needs[0], committedQty: 10 }] }, donor).actions.contribute, false)
   const money = { ...base, needs: [{ ...base.needs[0], kind: 'money' as const, unit: 'VND' }],
     payout: { bankCode: 'VCB', accountName: 'OWNER', accountNumber: '00123456789' } }
-  assert.equal(buildProjectPermissions(money, donor).actions.contribute, true)
+  assert.equal(buildProjectPermissions(money, donor).actions.contribute, false)
   assert.equal(buildProjectPermissions(money, owner).actions.contribute, false)
   assert.equal(buildProjectPermissions({ ...money, payout: null }, donor).actions.contribute, false)
   assert.equal(buildProjectPermissions({ ...money, needs: [{ ...money.needs[0], moneyUnitReviewRequired: true }] }, donor).actions.contribute, false)

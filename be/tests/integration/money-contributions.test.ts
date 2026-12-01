@@ -40,7 +40,7 @@ test('only amount and bill are needed to create a private pending contribution',
   const owner = await register('owner'), sender = await register('sender'), other = await register('other'), admin = await register('administrator', 'admin')
   const [project] = await db.insert(projects).values({
     name: 'Community project', goal: 'Fund supplies for local students', location: 'Town hall', beneficiaryGroup: 'Students',
-    startDate: '2026-11-25', endDate: '2026-12-03', status: 'published', coordinatorId: owner.id,
+    startDate: '2026-11-25', endDate: '2026-12-03', status: 'in_progress', coordinatorId: owner.id,
     payout: { bankCode: 'VCB', accountName: 'OWNER', accountNumber: '009876543' },
   }).returning()
   const [need] = await db.insert(needItems).values({
@@ -90,8 +90,21 @@ test('only amount and bill are needed to create a private pending contribution',
   const publicDetail = await (await fetch(base + projectUrl)).json() as ProjectDetail
   assert.equal(publicDetail.needs[0].confirmedQty, 0)
   assert.equal(publicDetail.contributions.length, 0)
+  assert.equal(publicDetail.pendingMoneyContributionCount, undefined)
+  const ownerDetail = await (await fetch(base + projectUrl, { headers: headers(owner.token) })).json() as ProjectDetail
+  assert.equal(ownerDetail.pendingMoneyContributionCount, 1)
+  assert.equal(ownerDetail.permissions.actions.complete, false)
+  const adminDetail = await fetch(base + `/api/admin/projects/${project.id}`, { headers: headers(admin.token) })
+  assert.equal((await adminDetail.json() as { pendingMoneyCount: number }).pendingMoneyCount, 1)
   assert.ok((await dashboard(sender.token)).contributions.some((row) => row.status === 'submitted' && row.quantity === 250_000))
   assert.equal((await dashboard(other.token)).contributions.length, 0)
+  const prematureClose = await fetch(base + projectUrl + '/complete', {
+    method: 'POST', headers: { ...headers(owner.token), 'content-type': 'application/json' },
+    body: JSON.stringify({ report: 'Đã hoàn tất hoạt động và ghi chép kết quả thực hiện.' }),
+  })
+  assert.equal(prematureClose.status, 409)
+  assert.equal((await prematureClose.json() as { error: { code: string } }).error.code, 'PENDING_MONEY_CONTRIBUTIONS')
+  assert.ok(!(await dashboard(owner.token)).tasks.some((row) => row.kind === 'complete_project' && row.projectId === project.id))
   const exactLimit = new Uint8Array(RECEIPT_MAX_BYTES)
   exactLimit.set(png)
   const duplicateMetadata = { needItemId: need.id, amountVnd: 20_000, transactionCode: ' 0088 ', anonymous: true }
@@ -131,6 +144,14 @@ test('only amount and bill are needed to create a private pending contribution',
     body: JSON.stringify({ needItemId: need.id, quantity: 1 }),
   })
   assert.equal(oldRoute.status, 409)
+  await db.update(projects).set({ status: 'completed' }).where(eq(projects.id, project.id))
+  assert.equal((await submit(sender.token, key)).status, 201)
+  assert.equal((await submit(sender.token)).body.error?.code, 'PROJECT_NOT_ACCEPTING')
+  const closedLegacyRoute = await fetch(base + projectUrl + '/contributions', {
+    method: 'POST', headers: { ...headers(sender.token), 'content-type': 'application/json' },
+    body: JSON.stringify({ needItemId: need.id, quantity: 1 }),
+  })
+  assert.equal((await closedLegacyRoute.json() as { error: { code: string } }).error.code, 'PROJECT_NOT_ACCEPTING')
   const hidden = await fetch(base + `/api/admin/projects/${project.id}/hide`, {
     method: 'POST', headers: { ...headers(admin.token), 'content-type': 'application/json' },
     body: JSON.stringify({ reason: 'Tạm ẩn để kiểm thông tin.' }),

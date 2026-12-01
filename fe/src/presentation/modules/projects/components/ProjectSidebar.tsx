@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { BadgeCheck, CalendarDays, HandHeart, Link2, Share2, ShieldCheck, Users, Wallet } from 'lucide-react'
+import { CalendarDays, HandHeart, Link2, Share2, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { ACCEPTING_STATUSES, type ProjectDetail } from '@gomnang/domain/types.ts'
 import { formatTime } from '@/libs/utils/date.ts'
@@ -27,6 +27,8 @@ export function ProjectSidebar({ project, guest, onJoin }: { project: ProjectDet
   const approval = project.auditLog.filter((e) => e.entityType === 'project' && e.toState === 'published').at(-1)
   // Dự án đang bị ẩn không nhận đóng góp mới (SCRUM-69), dù vòng đời vẫn là đang kêu gọi.
   const accepting = ACCEPTING_STATUSES.includes(project.status) && !project.moderation
+  const canJoin = accepting && openNeeds > 0 && (guest || project.permissions.actions.contribute ||
+    project.permissions.actions.recordOwnContribution || !!project.moneyContributionNeedIds?.length)
 
   return (
     <aside className="space-y-4 lg:sticky lg:top-24" aria-label="Tóm tắt dự án">
@@ -75,7 +77,7 @@ export function ProjectSidebar({ project, guest, onJoin }: { project: ProjectDet
           </div>
         </dl>
         <div className="mt-5 grid gap-2">
-          {accepting && openNeeds > 0 && (guest || project.permissions.actions.contribute || project.permissions.actions.recordOwnContribution) && (
+          {canJoin && (
             <Button variant="cta" size="xl" onClick={onJoin}>
               <HandHeart aria-hidden="true" />
               {project.permissions.actions.recordOwnContribution ? 'Chủ dự án tự đóng góp' : 'Góp sức cho dự án'}
@@ -98,22 +100,10 @@ export function ProjectSidebar({ project, guest, onJoin }: { project: ProjectDet
             <Person
               id={project.treasurer.id}
               name={project.treasurer.name}
-              role="Phụ trách tài chính"
-              badge={
-                <span className="inline-flex items-center gap-1 text-xs text-success">
-                  <BadgeCheck className="size-3.5" aria-hidden="true" />
-                  đã xác minh danh tính
-                </span>
-              }
+              role="Phụ trách tài chính trong hồ sơ cũ"
             />
           )}
         </ul>
-        {!project.treasurer && (
-          <p className="mt-3 flex gap-2 text-xs text-muted-foreground">
-            <Wallet className="size-4 shrink-0" aria-hidden="true" />
-            Dự án không nhận tiền nên không cần người phụ trách tài chính.
-          </p>
-        )}
       </section>
 
       <section className="rounded-2xl border bg-card p-5 text-sm" aria-labelledby="trust-title">
@@ -131,13 +121,11 @@ export function ProjectSidebar({ project, guest, onJoin }: { project: ProjectDet
           ) : (
             <li className="flex gap-2">
               <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              Chưa được xác minh — dự án chưa công khai.
+              {project.status === 'draft' || project.status === 'pending_verification'
+                ? 'Dự án đang ở giai đoạn xác minh.'
+                : 'Hồ sơ chưa có thông tin ngày xác minh.'}
             </li>
           )}
-          <li className="flex gap-2">
-            <Users className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            Người nhận tiền và người xác nhận chi là hai người khác nhau.
-          </li>
           <li className="flex gap-2">
             <CalendarDays className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             Mọi thay đổi có ngày giờ, người thực hiện trong sổ ghi vết — không ai sửa được.
@@ -148,7 +136,7 @@ export function ProjectSidebar({ project, guest, onJoin }: { project: ProjectDet
   )
 }
 
-function Person({ id, name, role, badge }: { id: string; name: string; role: string; badge?: React.ReactNode }) {
+function Person({ id, name, role }: { id: string; name: string; role: string }) {
   return (
     <li className="flex items-center gap-3">
       <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/12 text-xs font-semibold text-primary">
@@ -159,7 +147,6 @@ function Person({ id, name, role, badge }: { id: string; name: string; role: str
           {name}
         </Link>
         <p className="text-xs text-muted-foreground">{role}</p>
-        {badge}
       </div>
     </li>
   )

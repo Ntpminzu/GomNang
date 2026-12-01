@@ -55,7 +55,7 @@ export type MyContribution = {
 export type Dashboard = { tasks: Task[]; projects: MyProject[]; contributions: MyContribution[] }
 
 export type DashboardSource = { projects: ProjectRow[]; needs: NeedRow[]; contributions: ContributionRow[]; expenses: ExpenseRow[];
-  privateMoney?: import('./money-contributions.ts').PrivateMoneyContribution[] }
+  privateMoney?: import('./money-contributions.ts').PrivateMoneyContribution[]; pendingMoney?: ReadonlyMap<string, number> }
 
 export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: DashboardSource, today: string): Dashboard {
   const actor = { id: user.id, role: user.role }
@@ -67,11 +67,10 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
   for (const project of src.projects) {
     if (!canViewProject(project, actor)) continue
     const isCoordinator = project.coordinatorId === user.id
-    const isTeam = isCoordinator || project.treasurerId === user.id
     const contributions = src.contributions.filter((c) => c.projectId === project.id)
 
-    if ((user.role === 'verifier') && !isTeam && project.status === 'pending_verification')
-      add(project, 'review_project', 1, 'Đang chờ bạn xác minh trước khi được công khai.')
+    if (user.role === 'verifier' && !isCoordinator && project.status === 'pending_verification')
+      add(project, 'review_project', 1, 'Mở hồ sơ đang chờ để nhận xác minh.')
 
     if (isCoordinator && project.status === 'draft' && !project.hiddenAt) {
       if (project.rejectionReason) add(project, 'fix_draft', 1, `Bị trả lại: ${project.rejectionReason}`)
@@ -97,7 +96,8 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
       add(project, 'start_project', 1, 'Đã tới ngày bắt đầu — chuyển sang "Đang thực hiện" khi bắt tay làm.')
 
     const open = contributions.some((c) => c.status === 'committed' || c.status === 'delivered')
-    if (isCoordinator && !project.hiddenAt && project.status === 'in_progress' && !open && pendingExpenses === 0)
+    if (isCoordinator && !project.hiddenAt && project.status === 'in_progress' && !open && pendingExpenses === 0 &&
+      !src.pendingMoney?.get(project.id))
       add(project, 'complete_project', 1, 'Mọi đóng góp đã có kết cục — có thể chốt sổ và đăng báo cáo.')
   }
 

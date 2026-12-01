@@ -277,6 +277,7 @@ export type Assessment = Omit<AssessmentRow, 'projectId'>
 /** Dữ liệu nội bộ chưa lọc theo viewer; không trả trực tiếp qua HTTP. */
 export type ProjectDetailData = ProjectSummary & {
   moneyContributionNeedIds?: string[]
+  pendingMoneyContributionCount?: number
   moderation?: import('./admin.ts').Moderation | null
   payout: PayoutInput | null
   goal: string

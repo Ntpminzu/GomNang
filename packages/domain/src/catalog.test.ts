@@ -83,6 +83,6 @@ test('số liệu tổng không đổi theo bộ lọc hay trang', () => {
     project('c', { status: 'completed', needs: [need('goods', 5, 5, 5)] }),
   ]
   const expected = catalogStats(all)
-  assert.deepEqual(expected, { open: 2, coveragePct: 75, confirmedUnits: 9, missingNeeds: 1 })
+  assert.deepEqual(expected, { open: 2, coveragePct: 50, confirmedUnits: 9, missingNeeds: 1 })
   assert.deepEqual(queryProjects(all, { q: 'không có', page: 3 }, TODAY).stats, expected)
 })

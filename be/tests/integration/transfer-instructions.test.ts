@@ -60,13 +60,15 @@ test('transfer instructions require the latest approved account and dashboard no
   assert.equal(unverified.body.transferInstructions, null)
   assert.deepEqual(unverified.body.moneyContributionNeedIds, [open.id])
   assert.equal(unverified.body.transferUnavailableReason, 'PAYOUT_NOT_VERIFIED')
-  const approve = async (account: typeof payout, at: Date, projectId = project.id) => {
+  const approve = async (account: typeof payout, at: Date, projectId = project.id, status: 'approved' | 'rejected' = 'approved') => {
     const [request] = await db.insert(projectChangeRequests).values({
       projectId, requestedBy: owner.id, before: { payout }, proposed: { payout: account },
-      status: 'approved', decidedBy: admin.id, decidedAt: at,
+      status, decidedBy: admin.id, decidedAt: at, reason: status === 'rejected' ? 'Fixture chưa được duyệt.' : null,
     }).returning()
     await db.insert(projectPayoutVersions).values({ projectId, ...account, changeRequestId: request.id, approvedAt: at })
   }
+  await approve(payout, new Date('2026-11-30T00:00:00Z'), project.id, 'rejected')
+  assert.equal((await detail(donor.token)).body.transferInstructions, null)
   await approve(payout, new Date('2026-12-01T00:00:00Z'))
   const first = await detail(donor.token)
   assert.ok(first.body.transferInstructions)

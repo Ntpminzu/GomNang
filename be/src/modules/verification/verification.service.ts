@@ -1,6 +1,6 @@
 import { assessProject, mergeAiAssessment } from '@gomnang/domain/assess.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
-import { canRequestAiAssessment, canReviewProject, canSubmitProject, canViewProject, canViewSubmissionHistory } from '@gomnang/domain/rules.ts'
+import { canRequestAiAssessment, canSubmitProject, canVerifyProject, canViewProject, canViewSubmissionHistory, validateReviewReason } from '@gomnang/domain/rules.ts'
 import type { ProjectRow, ReviewInput, ReviewProjectResult, UserRow } from '@gomnang/domain/types.ts'
 import type { VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
@@ -111,9 +111,10 @@ export async function reviewProject(deps: VerificationDeps, id: string, input: R
     const to = await db.transaction(async (tx) => {
       const project = await deps.projects.findProject(tx, id, { lock: true })
       assertVerificationTarget(project, user)
-      ensure(canReviewProject(project, user, input))
+      ensure(canVerifyProject(project, user))
       const submissionNo = await deps.verification.findLatestSubmissionNo(tx, project.id)
       ensureSameSubmission(input.expectedSubmissionNo, submissionNo)
+      ensure(validateReviewReason(input))
 
       const next = input.decision === 'approve' ? 'published' : 'draft'
       const reason = input.reason?.trim() || null

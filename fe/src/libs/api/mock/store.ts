@@ -167,6 +167,14 @@ export function requireUser(store: Store): UserRow {
 
 export const usersMap = (store: Store) => new Map(store.users.map((u) => [u.id, u]))
 
+export function mockPendingMoneyCounts(store: Store) {
+  const counts = new Map<string, number>()
+  for (const row of store.money ?? []) {
+    if (row.status === 'submitted' || row.status === 'needs_info') counts.set(row.projectId, (counts.get(row.projectId) ?? 0) + 1)
+  }
+  return counts
+}
+
 export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
   const user = currentUser(store)
   const visibleReferenceIds = new Set(store.projects.filter((p) => !p.hiddenAt && canViewProject(p, user)).map((p) => p.id))
@@ -182,6 +190,10 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
     receipts: [],
     users: usersMap(store),
   })
+  if (user?.id === project.coordinatorId) {
+    const pending = mockPendingMoneyCounts(store).get(project.id)
+    if (pending) detail.pendingMoneyContributionCount = pending
+  }
   const visible = projectDetailForViewer(detail, user)
   if (!visible) throw projectNotFound()
   // SCRUM-43: hướng dẫn chuyển khoản khi dự án có nhu cầu tiền và đang nhận; không thì kèm lý do.

@@ -8,6 +8,7 @@ import type { ProjectDetailContext } from '@gomnang/domain/project-permissions.t
 import { toPublicSummaries } from '@gomnang/domain/views.ts'
 import { publicProjectCondition } from './projects.public.ts'
 import { visibleAssessmentReferences } from '../verification/verification.visibility.ts'
+import { pendingMoneyCounts } from '../contributions/money-contributions.repository.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { aiRequests, assessments, auditLog, contributions, expenses, files, needItems, projectUpdates, projects, users } from '../../infrastructure/database/schema.ts'
 import { toExpenseRow, toUpdateRow } from '../transparency/transparency.mapper.ts'
@@ -89,6 +90,10 @@ export async function loadDetail(exec: Exec, id: string, viewer?: UserRow | null
 export async function loadVisibleDetail(exec: Exec, id: string, viewer: UserRow | null,
   context: ProjectDetailContext = 'project'): Promise<ProjectDetail | null> {
   const data = await loadDetail(exec, id, viewer)
+  if (data && viewer?.id === data.coordinator.id) {
+    const pending = (await pendingMoneyCounts(exec, [id])).get(id)
+    if (pending) data.pendingMoneyContributionCount = pending
+  }
   return data ? projectDetailForViewer(data, viewer, context) : null
 }
 

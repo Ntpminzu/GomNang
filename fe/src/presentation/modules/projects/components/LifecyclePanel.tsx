@@ -84,11 +84,18 @@ export function LifecyclePanel({
     )
   }
 
-  const ready = open.length === 0 && pendingExpenses === 0
+  const pendingMoney = project.pendingMoneyContributionCount ?? 0
+  const ready = open.length === 0 && pendingExpenses === 0 && pendingMoney === 0
   return (
     <Panel title="Đang thực hiện — chuẩn bị chốt sổ" titleId="lifecycle-title" tone="cta">
       <p className="text-sm text-muted-foreground">Chốt sổ khi mọi đóng góp đã có kết cục, kèm báo cáo tổng kết công khai.</p>
       <ul className="mt-3 space-y-2 text-sm">
+        {pendingMoney > 0 && (
+          <li className="flex gap-2">
+            <Check done={false} />
+            <span>Còn <strong>{pendingMoney}</strong> khoản tiền cần đối soát.</span>
+          </li>
+        )}
         <li className="flex gap-2">
           <Check done={open.length === 0} />
           <span>

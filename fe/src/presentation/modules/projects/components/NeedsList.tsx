@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { Banknote, CalendarClock, CalendarPlus, CheckCircle2, HandHeart, MapPin } from 'lucide-react'
+import { coveredNeedQty } from '@gomnang/domain/catalog.ts'
 import { TRANSFER_UNAVAILABLE_LABEL } from '@gomnang/domain/money.ts'
 import { ACCEPTING_STATUSES, NEED_KIND_LABEL, type NeedItem } from '@gomnang/domain/types.ts'
 import { calendarLink, formatDay } from '@/libs/utils/project.ts'
@@ -29,7 +30,7 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
         {project.needs.map((need) => {
           const Icon = NEED_KIND_ICON[need.kind]
           const isMoney = need.kind === 'money'
-          const progress = isMoney ? need.confirmedQty : need.committedQty
+          const progress = coveredNeedQty(need)
           const remaining = Math.max(0, need.targetQty - progress)
           return (
             <li key={need.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4">

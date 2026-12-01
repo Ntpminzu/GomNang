@@ -1,6 +1,7 @@
 import { requireProjectUser } from '@gomnang/domain/rules.ts'
 import { assessProject } from '@gomnang/domain/assess.ts'
-import { isMoneyNeedOpen, isProjectOpenForMoney } from '@gomnang/domain/money-transfer.ts'
+import { moneyTransferEligibility } from '@gomnang/domain/money-transfer.ts'
+import { mockPendingMoneyCounts } from './store.ts'
 import { queryProjects, type ProjectListQuery, type ProjectPage } from '@gomnang/domain/catalog.ts'
 import {
   DEMO_ASSESSMENTS,
@@ -69,9 +70,10 @@ export async function getProject(id: string, mode: DemoMode = 'normal', options?
   const viewer = currentUser(store)
   const project = findVisibleProject(store, id, viewer)
   const detail = detailOf(store, project)
-  const canContribute = isProjectOpenForMoney(project.status, !!project.hiddenAt) && viewer && viewer.id !== project.coordinatorId
-  return { ...detail, transferInstructions: null, transferUnavailableReason: null,
-    moneyContributionNeedIds: canContribute ? detail.needs.filter(isMoneyNeedOpen).map((need) => need.id) : [] }
+  const { reason, needItemIds } = moneyTransferEligibility(detail, viewer)
+  return { ...detail, transferInstructions: reason ? null : detail.transferInstructions,
+    transferUnavailableReason: reason ?? detail.transferUnavailableReason ?? null,
+    moneyContributionNeedIds: needItemIds }
 }
 
 export async function createProject(raw: ProjectInput, mode: DemoMode = 'normal'): Promise<ProjectDetail> {
@@ -140,14 +142,15 @@ async function changeStatus(
   id: string,
   mode: DemoMode,
   to: ProjectStatus,
-  check: (project: ProjectRow, user: UserRow, contributions: ContributionRow[], expenses: ExpenseRow[]) => RuleResult,
+  check: (project: ProjectRow, user: UserRow, contributions: ContributionRow[], expenses: ExpenseRow[],
+    store: ReturnType<typeof readStore>) => RuleResult,
   extra: { reason?: string; report?: string; dispositionPlan?: string | null } = {},
 ): Promise<ProjectDetail> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
   const project = findVisibleProject(store, id, user)
-  ensure(check(project, user, store.contributions.filter((c) => c.projectId === id), store.expenses.filter((e) => e.projectId === id)))
+  ensure(check(project, user, store.contributions.filter((c) => c.projectId === id), store.expenses.filter((e) => e.projectId === id), store))
 
   const from = project.status
   project.status = to
@@ -172,8 +175,9 @@ export const completeProject = (id: string, input: CompleteInput, mode: DemoMode
     id,
     mode,
     'completed',
-    (project, user, contributions, expenses) =>
-      canCompleteProject(project, user, input, contributions, expenses.filter((e) => e.status === 'pending').length),
+    (project, user, contributions, expenses, store) =>
+      canCompleteProject(project, user, input, contributions, expenses.filter((e) => e.status === 'pending').length,
+        mockPendingMoneyCounts(store).get(id)),
     {
     report: input.report.trim(),
   })

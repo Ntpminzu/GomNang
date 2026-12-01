@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm'
-import type { MoneyContributionReceipt, PrivateMoneyContribution } from '@gomnang/domain/money-contributions.ts'
+import { and, count, eq, inArray, type SQL } from 'drizzle-orm'
+import { OPEN_MONEY_CONTRIBUTION_STATUSES, type MoneyContributionReceipt, type PrivateMoneyContribution } from '@gomnang/domain/money-contributions.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { contributionProofs, moneyContributions } from '../../infrastructure/database/schema.ts'
 
@@ -23,15 +23,18 @@ export function firstReceipt(row: MoneyRow): MoneyContributionReceipt {
 
 // Caller holds the project lock. Mark both matching rows and the new receipt for the owner's queue.
 export async function insertFirstProof(exec: Exec, input: typeof contributionProofs.$inferInsert) {
-  const sameImage = await exec.update(contributionProofs).set({ duplicateImage: true }).where(and(
-    eq(contributionProofs.projectId, input.projectId), eq(contributionProofs.sha256, input.sha256),
-  )).returning({ id: contributionProofs.id })
-  const sameCode = input.transactionCode ? await exec.update(contributionProofs).set({ duplicateTransactionCode: true })
-    .where(and(eq(contributionProofs.projectId, input.projectId), eq(contributionProofs.transactionCode, input.transactionCode)))
-    .returning({ id: contributionProofs.id }) : []
-  await exec.insert(contributionProofs).values({ ...input,
-    duplicateImage: sameImage.length > 0, duplicateTransactionCode: sameCode.length > 0,
-  })
+  const duplicateImage = await flagMatchingProofs(exec, input.projectId, eq(contributionProofs.sha256, input.sha256), 'duplicateImage')
+  const duplicateTransactionCode = input.transactionCode ? await flagMatchingProofs(exec, input.projectId,
+    eq(contributionProofs.transactionCode, input.transactionCode), 'duplicateTransactionCode') : false
+  await exec.insert(contributionProofs).values({ ...input, duplicateImage, duplicateTransactionCode })
+}
+
+async function flagMatchingProofs(exec: Exec, projectId: string, match: SQL, flag: 'duplicateImage' | 'duplicateTransactionCode') {
+  const criteria = and(eq(contributionProofs.projectId, projectId), match)
+  const [found] = await exec.select({ id: contributionProofs.id }).from(contributionProofs).where(criteria).limit(1)
+  if (!found) return false
+  await exec.update(contributionProofs).set({ [flag]: true }).where(and(criteria, eq(contributionProofs[flag], false)))
+  return true
 }
 
 export async function privateMoneyRows(exec: Exec, contributorId: string): Promise<PrivateMoneyContribution[]> {
@@ -40,4 +43,13 @@ export async function privateMoneyRows(exec: Exec, contributorId: string): Promi
     status: moneyContributions.status, submittedAt: moneyContributions.submittedAt,
   }).from(moneyContributions).where(eq(moneyContributions.contributorId, contributorId))
   return rows.map((row) => ({ ...row, submittedAt: row.submittedAt.toISOString() }))
+}
+
+export async function pendingMoneyCounts(exec: Exec, projectIds: string[]) {
+  if (!projectIds.length) return new Map<string, number>()
+  const rows = await exec.select({ projectId: moneyContributions.projectId, total: count() })
+    .from(moneyContributions).where(and(
+      inArray(moneyContributions.projectId, projectIds), inArray(moneyContributions.status, [...OPEN_MONEY_CONTRIBUTION_STATUSES]),
+    )).groupBy(moneyContributions.projectId)
+  return new Map(rows.map((row) => [row.projectId, row.total]))
 }

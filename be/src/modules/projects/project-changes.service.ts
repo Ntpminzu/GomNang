@@ -13,7 +13,7 @@ const missingProject = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tì
 const missingRequest = () => new HttpError(404, 'CHANGE_REQUEST_NOT_FOUND', 'Không tìm thấy đề nghị sửa.')
 const notPending = () => new HttpError(409, 'CHANGE_REQUEST_NOT_PENDING', 'Đề nghị sửa đã được xử lý.')
 
-async function readProject(deps: ProjectsDeps, exec: Exec, projectId: string, viewer: UserRow) {
+async function lockVisibleProject(deps: ProjectsDeps, exec: Exec, projectId: string, viewer: UserRow) {
   const project = await deps.projects.findProject(exec, projectId, { lock: true })
   if (!project || !canViewProject(project, viewer)) throw missingProject()
   return project
@@ -35,7 +35,8 @@ function assertOpen(project: ProjectRow) {
   }
 }
 
-async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectRow, patch: ChangeProjectInput) {
+async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectRow, patch: ChangeProjectInput,
+  expectedBefore?: ChangeRequestSnapshot) {
   const errors: Record<string, string> = {}
   const before: ChangeRequestSnapshot = {}
   if (patch.goal !== undefined) {
@@ -74,6 +75,9 @@ async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectR
     }
   }
   if (Object.keys(errors).length) throw new HttpError(422, 'VALIDATION_FAILED', 'Đề nghị sửa chưa hợp lệ.', errors)
+  if (expectedBefore && !isDeepStrictEqual(expectedBefore, before)) {
+    throw new HttpError(409, 'PROJECT_CONTENT_CHANGED', 'Bản công khai đã đổi. Hãy gửi đề nghị mới.')
+  }
   const payoutChanged = !!patch.payout && !samePayout(before.payout, patch.payout)
   const verified = patch.payout ? await latestPayoutVersion(exec, project.id) : null
   const needsAttestation = !!patch.payout && !samePayout(verified, patch.payout)
@@ -86,7 +90,7 @@ async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectR
 
 export async function requestChange(deps: ProjectsDeps, projectId: string, patch: ChangeProjectInput, viewer: UserRow) {
   return deps.db.transaction(async (tx) => {
-    const project = await readProject(deps, tx, projectId, viewer)
+    const project = await lockVisibleProject(deps, tx, projectId, viewer)
     ownerOnly(project, viewer)
     assertOpen(project)
     const { before } = await validatedChange(deps, tx, project, patch)
@@ -98,7 +102,7 @@ export async function requestChange(deps: ProjectsDeps, projectId: string, patch
 
 export async function readChanges(deps: ProjectsDeps, projectId: string, viewer: UserRow, requestId?: string) {
   return deps.db.transaction(async (tx) => {
-    const project = await readProject(deps, tx, projectId, viewer)
+    const project = await lockVisibleProject(deps, tx, projectId, viewer)
     assertChangeReadable(project, viewer)
     if (!requestId) return requests.listChangeRequests(tx, projectId)
     const row = await requests.findChangeRequest(tx, projectId, requestId)
@@ -115,7 +119,7 @@ export async function getChangeQueue(deps: ProjectsDeps, actor: UserRow) {
 export async function settleChange(deps: ProjectsDeps, projectId: string, requestId: string,
   actor: UserRow, input: ReviewChangeInput | null) {
   const result = await deps.db.transaction(async (tx) => {
-    const project = await readProject(deps, tx, projectId, actor)
+    const project = await lockVisibleProject(deps, tx, projectId, actor)
     if (input) {
       if (project.coordinatorId === actor.id) throw new HttpError(403, 'CONFLICT_OF_INTEREST', 'Bạn không thể tự duyệt đề nghị của mình.')
       if (actor.role !== 'verifier') throw new HttpError(403, 'NOT_VERIFIER', 'Chỉ người xác minh mới được duyệt đề nghị.')
@@ -132,10 +136,7 @@ export async function settleChange(deps: ProjectsDeps, projectId: string, reques
     let payoutUpdate: Awaited<ReturnType<typeof validatedChange>> | null = null
     if (approved) {
       assertOpen(project)
-      payoutUpdate = await validatedChange(deps, tx, project, row.proposed)
-      if (!isDeepStrictEqual(row.before, payoutUpdate.before)) {
-        throw new HttpError(409, 'PROJECT_CONTENT_CHANGED', 'Bản công khai đã đổi. Hãy gửi đề nghị mới.')
-      }
+      payoutUpdate = await validatedChange(deps, tx, project, row.proposed, row.before)
       for (const need of [...(row.proposed.needItems ?? [])].sort((one, two) => one.id.localeCompare(two.id))) {
         await requests.updateTarget(tx, projectId, need.id, need.targetQty)
       }

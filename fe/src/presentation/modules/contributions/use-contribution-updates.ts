@@ -9,12 +9,12 @@ import { connectContributionEvents, waitForReconnect } from '@/libs/api/contribu
 import { expireSession } from '@/libs/session/index.ts'
 import { useSession } from '@/presentation/providers/SessionProvider.tsx'
 
-export function useContributionUpdates(initial: ProjectDetail, mode: DemoMode) {
+export function useContributionUpdates(initial: ProjectDetail, mode: DemoMode, requireFreshSnapshot = false) {
   const { revision } = useSession()
-  const [project, setProject] = useState<ProjectDetail | null>(initial)
+  const [project, setProject] = useState<ProjectDetail | null>(requireFreshSnapshot ? null : initial)
   const [status, setStatus] = useState('Đang kết nối cập nhật đóng góp…')
   useEffect(() => {
-    setProject(initial)
+    setProject(requireFreshSnapshot && !isMockMode ? null : initial)
     if (isMockMode) { setStatus('Dữ liệu mô phỏng — không có cập nhật trực tiếp.'); return }
     const lifetime = new AbortController()
     let disposed = false
@@ -55,6 +55,7 @@ export function useContributionUpdates(initial: ProjectDetail, mode: DemoMode) {
         }
       } finally { fetching = false }
     }
+    if (requireFreshSnapshot) void refresh()
     void (async () => {
       let backoff = 1_000
       while (!lifetime.signal.aborted) {
@@ -79,6 +80,6 @@ export function useContributionUpdates(initial: ProjectDetail, mode: DemoMode) {
       }
     })()
     return () => { disposed = true; lifetime.abort(); clearTimeout(retry) }
-  }, [initial, mode, revision])
+  }, [initial, mode, requireFreshSnapshot, revision])
   return { project, status }
 }

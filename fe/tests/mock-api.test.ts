@@ -315,3 +315,12 @@ test('khoản tiền: chặn chủ dự án tự khai, cảnh báo trùng chỉ 
   assert.equal((await resubmitMoney(second.id, {}, png('d.png'))).status, 'rejected', 'lần nộp lại thứ 4 tự chuyển Bị từ chối')
   await rejectsWith(actOnMoney(second.id, { action: 'withdraw' }), 409, 'INVALID_TRANSITION')
 })
+
+test('khách nhận lý do đăng nhập và không đọc lịch sử xác minh với vai người góp', async () => {
+  setSessionUser(null)
+  const detail = await getProject(DEMO_IDS.projects.hoaMai)
+  assert.equal(detail.transferUnavailableReason, 'LOGIN_REQUIRED')
+  assert.equal(detail.transferInstructions, null)
+  setSessionUser(U.an)
+  await rejectsWith(getSubmissionHistory(DEMO_IDS.projects.hoaMai), 404, 'PROJECT_NOT_FOUND')
+})

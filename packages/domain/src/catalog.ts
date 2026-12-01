@@ -1,5 +1,7 @@
 import { PUBLIC_PROJECT_STATUSES, type NeedItem, type NeedKind, type ProjectStatus, type ProjectSummary } from './types.ts'
 
+export const coveredNeedQty = (need: NeedItem) => need.kind === 'money' ? need.confirmedQty : need.committedQty
+
 /**
  * Mức đủ nhu cầu của cả dự án, 0–100. Các hạng mục khác đơn vị (phần cơm, nghìn đồng, người) nên không cộng thô số lượng:
  * lấy trung bình tỉ lệ của từng hạng mục, mỗi hạng mục tối đa 100% — dư một món không bù được cho món còn thiếu.
@@ -8,9 +10,9 @@ export function needCoverage(needs: readonly NeedItem[]) {
   const ratio = (value: (n: NeedItem) => number) =>
     needs.length === 0 ? 0 : Math.round((needs.reduce((sum, n) => sum + Math.min(1, value(n) / n.targetQty), 0) / needs.length) * 100)
   return {
-    committedPct: ratio((n) => n.committedQty),
+    committedPct: ratio(coveredNeedQty),
     confirmedPct: ratio((n) => n.confirmedQty),
-    openNeeds: needs.filter((n) => n.committedQty < n.targetQty).length,
+    openNeeds: needs.filter((n) => coveredNeedQty(n) < n.targetQty).length,
   }
 }
 
@@ -44,11 +46,12 @@ export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '
 export function catalogStats(projects: readonly ProjectSummary[]): CatalogStats {
   const open = projects.filter((p) => p.status === 'published' || p.status === 'in_progress')
   const openNeeds = open.flatMap((p) => p.needs)
+  const coverage = needCoverage(openNeeds)
   return {
     open: open.length,
-    coveragePct: needCoverage(openNeeds).committedPct,
+    coveragePct: coverage.committedPct,
     confirmedUnits: projects.flatMap((p) => p.needs).reduce((sum, n) => sum + n.confirmedQty, 0),
-    missingNeeds: openNeeds.filter((n) => n.committedQty < n.targetQty).length,
+    missingNeeds: coverage.openNeeds,
   }
 }
 

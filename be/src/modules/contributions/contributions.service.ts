@@ -1,4 +1,5 @@
 import { canCommit, canPledgeForProject, canTransitionContribution, canViewProject } from '@gomnang/domain/rules.ts'
+import { isProjectOpenForMoney } from '@gomnang/domain/money-transfer.ts'
 import type { CommitInput, TransitionInput, UserRow } from '@gomnang/domain/types.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
@@ -24,7 +25,7 @@ export async function commitContribution(deps: ContributionsDeps, id: string, in
       if (!locked) {
         throw new HttpError(404, 'NEED_NOT_FOUND', 'Không tìm thấy hạng mục nhu cầu này trong dự án.')
       }
-      if (locked.need.kind === 'money') {
+      if (locked.need.kind === 'money' && isProjectOpenForMoney(project.status, !!project.hiddenAt)) {
         ensure(canPledgeForProject(project, user))
         throw new HttpError(409, 'MONEY_PROOF_REQUIRED', 'Hãy dùng “Tôi đã góp tiền” để gửi ảnh giao dịch.')
       }
