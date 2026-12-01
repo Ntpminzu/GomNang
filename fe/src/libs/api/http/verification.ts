@@ -1,6 +1,6 @@
 import type { ApiAdapter } from '../contracts.ts'
 import type { RequestClient } from '../client.ts'
-export function verificationHttp(client: RequestClient): Pick<ApiAdapter, 'getVerificationQueue' | 'submitProject' | 'reviewProject' | 'requestAiAssessment' | 'getVerificationProject' | 'getSubmissionHistory'> {
+export function verificationHttp(client: RequestClient): Pick<ApiAdapter, 'getVerificationQueue' | 'submitProject' | 'reviewProject' | 'requestAiAssessment' | 'getVerificationProject' | 'getSubmissionHistory' | 'claimProject' | 'releaseProject'> {
   return {
     getVerificationQueue: (_mode) => client('/api/verification-queue'),
     submitProject: (id, _mode) => client(`/api/projects/${encodeURIComponent(id)}/submit`, { method: 'POST' }),
@@ -9,5 +9,9 @@ export function verificationHttp(client: RequestClient): Pick<ApiAdapter, 'getVe
     requestAiAssessment: (id, input = {}, _mode) => client(`/api/projects/${encodeURIComponent(id)}/ai-assessment`, { method: 'POST', body: input, timeoutMs: 150_000 }),
     getVerificationProject: (id, _mode) => client(`/api/projects/${encodeURIComponent(id)}?view=verification`),
     getSubmissionHistory: (id, _mode) => client(`/api/projects/${encodeURIComponent(id)}/submissions`),
+    claimProject: (id, _mode) => client(`/api/projects/${encodeURIComponent(id)}/claim`, { method: 'POST' }),
+    releaseProject: async (id, _mode) => {
+      await client(`/api/projects/${encodeURIComponent(id)}/release`, { method: 'POST' })
+    },
   }
 }

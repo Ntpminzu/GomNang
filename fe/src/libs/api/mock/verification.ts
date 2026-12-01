@@ -38,8 +38,9 @@ import {
   type UserRow,
 } from '@gomnang/domain/types.ts'
 import { todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
-import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
+import { claimOf, latestAssessment, toDetail, toMember, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
 import { BANKS } from '@gomnang/domain/banks.ts'
+import type { VerificationClaim } from '@gomnang/domain/claim.ts'
 import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory, VerificationSubmissionItem } from '@gomnang/domain/verification.ts'
 import { getSessionUser } from './session.ts'
 
@@ -66,6 +67,7 @@ export async function getVerificationQueue(mode: DemoMode = 'normal'): Promise<Q
       ...toSummary(p, store.needs, store.contributions),
       coordinator: userRef(users, p.coordinatorId),
       latestAssessment: latestAssessment(visibleAssessments, p.id),
+      claim: claimOf(users, p),
     }))
 }
 
@@ -113,6 +115,9 @@ export async function reviewProject(id: string, input: ReviewInput, mode: DemoMo
   const reason = input.reason?.trim() || null
   project.status = next
   project.rejectionReason = input.decision === 'reject' ? reason : null
+  // Đã quyết định thì nhả hồ sơ (SCRUM-38).
+  project.claimedBy = null
+  project.claimedAt = null
   appendAudit(store, {
     projectId: id,
     entityType: 'project',
@@ -193,4 +198,32 @@ export async function getVerificationProject(id: string, mode: DemoMode = 'norma
     payoutBankName: project.payout ? (BANKS.find((b) => b.code === project.payout!.bankCode)?.name ?? null) : null,
     submissionHistory: historyOf(store, project),
   }
+}
+
+/** Mock của SCRUM-38: một người giữ hồ sơ, hết 24 giờ coi như đã nhả. */
+export async function claimProject(id: string, mode: DemoMode = 'normal'): Promise<VerificationClaim> {
+  await network(mode === 'empty' ? 'normal' : mode)
+  const store = readStore()
+  const user = requireUser(store)
+  const project = findVisibleProject(store, id, user)
+  if (user.role !== 'verifier') throw new ApiError(403, 'NOT_VERIFIER', 'Chỉ người xác minh mới nhận được hồ sơ.')
+  if (project.coordinatorId === user.id) throw new ApiError(403, 'CONFLICT_OF_INTEREST', 'Bạn là người điều phối dự án này nên không xác minh được.')
+  if (project.status !== 'pending_verification') throw new ApiError(409, 'PROJECT_NOT_PENDING', 'Dự án không ở trạng thái Chờ xác minh.')
+  const held = claimOf(usersMap(store), project)
+  if (held && held.by.id !== user.id) throw new ApiError(409, 'PROJECT_ALREADY_CLAIMED', `${held.by.name} vừa nhận hồ sơ này.`)
+  project.claimedBy = user.id
+  project.claimedAt = now()
+  writeStore(store)
+  return claimOf(usersMap(store), project)!
+}
+
+export async function releaseProject(id: string, mode: DemoMode = 'normal'): Promise<void> {
+  await network(mode === 'empty' ? 'normal' : mode)
+  const store = readStore()
+  const user = requireUser(store)
+  const project = findVisibleProject(store, id, user)
+  if (claimOf(usersMap(store), project)?.by.id !== user.id) throw new ApiError(403, 'NOT_CLAIM_OWNER', 'Bạn không giữ hồ sơ này.')
+  project.claimedBy = null
+  project.claimedAt = null
+  writeStore(store)
 }

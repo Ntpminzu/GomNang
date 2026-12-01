@@ -1,8 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Clock, MapPin, UserRound } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Hand, MapPin, UserRound } from 'lucide-react'
+import { claimRemaining } from '@gomnang/domain/claim.ts'
 import { getVerificationQueue, withDemoMode } from '@/libs/api/index.ts'
+import { cn } from '@/libs/utils/cn.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -26,7 +28,7 @@ export default function VerificationQueuePage() {
 }
 
 function VerificationQueue() {
-  const { mode, state, reload } = useLoad(getVerificationQueue)
+  const { mode, user, state, reload } = useLoad(getVerificationQueue)
   const flagged = state.status === 'ok' ? state.data.filter((p) => p.latestAssessment && p.latestAssessment.verdict !== 'PASS').length : 0
 
   return (
@@ -85,6 +87,19 @@ function VerificationQueue() {
                       <UserRound className="size-4" aria-hidden="true" />
                       Điều phối: {p.coordinator.name}
                     </li>
+                    {p.claim !== undefined && (
+                      <li className="flex items-center gap-1.5">
+                        <Hand className="size-4" aria-hidden="true" />
+                        Người nhận:{' '}
+                        {p.claim ? (
+                          <span className={cn(p.claim.by.id === user?.id && 'font-medium text-primary')}>
+                            {p.claim.by.id === user?.id ? 'Bạn' : p.claim.by.name} · {claimRemaining(p.claim, Date.now())}
+                          </span>
+                        ) : (
+                          'chưa ai nhận'
+                        )}
+                      </li>
+                    )}
                     <li className="flex items-center gap-1.5">
                       <MapPin className="size-4" aria-hidden="true" />
                       {p.location}

@@ -26,7 +26,7 @@ import { Textarea } from '@/presentation/components/ui/textarea.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import { fileSize } from './ReceiptPreview.tsx'
 
-type Errors = Partial<Record<'amount' | 'description', string>>
+type Errors = Partial<Record<'amount' | 'description' | 'receipt', string>>
 
 /** Ảnh chụp điện thoại thường 3–6 MB: thu nhỏ cạnh dài về 1600 px và nén JPEG cho vừa giới hạn. */
 async function shrinkImage(file: File): Promise<Blob> {
@@ -42,7 +42,7 @@ async function shrinkImage(file: File): Promise<Blob> {
   )
 }
 
-/** Người phụ trách tài chính ghi một khoản chi. Kiểm sớm cho nhanh; máy chủ kiểm lại bằng canRecordExpense. */
+/** Chủ dự án ghi một khoản chi kèm chứng từ (TC-09/10). Kiểm sớm cho nhanh; máy chủ kiểm lại số dư trong giao dịch. */
 export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: string; lines: LedgerLine[]; mode: DemoMode; onDone: () => unknown }) {
   const [open, setOpen] = useState(false)
   const [lineId, setLineId] = useState(lines[0]?.needItemId ?? '')
@@ -57,6 +57,9 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
   const { busy, error, run, clear } = useAction()
   const line = lines.find((l) => l.needItemId === lineId) ?? lines[0]
   const available = line ? line.balance - line.pending : 0
+  // Quỹ hết chỗ vì người khác vừa ghi (409 EXCEEDS_BALANCE): báo ngay dưới ô số tiền thay vì đầu hộp thoại.
+  const overBalance = error?.code === 'EXCEEDS_BALANCE' ? error.message : undefined
+  const amountError = errors.amount ?? overBalance
 
   async function pick(file: File | undefined) {
     setReceipt(null)
@@ -89,6 +92,7 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
     const next: Errors = {}
     if (!Number.isInteger(value) || value <= 0) next.amount = 'Nhập số nguyên lớn hơn 0.'
     else if (value > available) next.amount = `Quỹ này chỉ còn ${available.toLocaleString('vi-VN')} ${line.unit}.`
+    if (!receipt) next.receipt = 'Tải chứng từ (ảnh hoá đơn hoặc PDF) trước khi ghi.'
     if (description.trim().length < MIN_EXPENSE_DESCRIPTION_LENGTH) next.description = `Ghi rõ đã chi cho việc gì (ít nhất ${MIN_EXPENSE_DESCRIPTION_LENGTH} ký tự).`
     setErrors(next)
     if (Object.keys(next).length > 0) return
@@ -100,7 +104,7 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
           mode,
         ),
       async () => {
-        toast.success('Đã ghi khoản chi. Người điều phối sẽ duyệt để trừ vào số dư.')
+        toast.success('Đã ghi khoản chi vào sổ thu chi.')
         await onDone()
         setOpen(false)
         setAmount('')
@@ -136,7 +140,7 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
               Khoản chi hiện công khai ngay với trạng thái “Chờ duyệt”, chỉ trừ vào số dư sau khi người điều phối duyệt.
             </DialogDescription>
           </DialogHeader>
-          <ErrorAlert error={error} />
+          <ErrorAlert error={overBalance ? null : error} />
           {lines.length > 1 && (
             <Field id="expense-line" label="Chi từ quỹ" required>
               <NativeSelect id="expense-line" className="h-11 w-full" value={line?.needItemId} onChange={(e) => setLineId(e.target.value)}>
@@ -153,10 +157,10 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
             label={`Số tiền (${line?.unit ?? ''})`}
             required
             hint={`Quỹ “${line?.label}” còn chi được ${available.toLocaleString('vi-VN')} ${line?.unit}.`}
-            error={errors.amount}
+            error={amountError}
           >
             <Input
-              {...a11yProps('expense-amount', errors.amount, true)}
+              {...a11yProps('expense-amount', amountError, true)}
               type="number"
               inputMode="numeric"
               min={1}
@@ -181,12 +185,13 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
           <Field
             id="expense-receipt"
             label="Ảnh hoặc PDF chứng từ"
-            hint="Không bắt buộc nhưng nên có. Ảnh JPG, PNG, WebP hoặc PDF, tối đa 3 MB; ảnh lớn được tự thu nhỏ. Khoản chi được duyệt thì ai cũng xem được chứng từ: hãy che số tài khoản, số điện thoại trước khi tải."
-            error={uploadError}
+            required
+            hint="Ảnh JPG, PNG, WebP hoặc PDF, tối đa 3 MB; ảnh lớn được tự thu nhỏ. Chứng từ công khai cho mọi người: hãy che số tài khoản, số điện thoại trước khi tải."
+            error={uploadError ?? errors.receipt}
           >
             <Input
               key={fileInputKey}
-              {...a11yProps('expense-receipt', uploadError, true)}
+              {...a11yProps('expense-receipt', uploadError ?? errors.receipt, true)}
               type="file"
               accept={RECEIPT_TYPES.join(',')}
               className="h-11 cursor-pointer text-base file:mr-3 file:cursor-pointer"

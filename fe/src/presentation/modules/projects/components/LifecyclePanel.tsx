@@ -2,9 +2,9 @@
 
 import { Ban, CircleCheck, CircleDashed, FileCheck2, Flag, Play } from 'lucide-react'
 import { toast } from 'sonner'
-import { MIN_CANCEL_REASON_LENGTH, MIN_REPORT_LENGTH } from '@gomnang/domain/rules.ts'
+import { MIN_REPORT_LENGTH } from '@gomnang/domain/rules.ts'
 import type { AuditEntry, ProjectDetail } from '@gomnang/domain/types.ts'
-import { cancelProject, completeProject, startProject } from '@/libs/api/index.ts'
+import { completeProject, startProject } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { needCoverage } from '@/libs/utils/project.ts'
 import { ErrorAlert, Panel, TextDialog, linkClass } from '@/presentation/components/index.ts'
@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/presentation/components/u
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
+import { CancelDialog } from './CancelDialog.tsx'
 
 const lastProjectEntry = (project: ProjectDetail, toState: string): AuditEntry | undefined =>
   project.auditLog.filter((e) => e.entityType === 'project' && e.toState === toState).at(-1)
@@ -41,35 +42,12 @@ export function LifecyclePanel({
   const { committedPct } = needCoverage(project.needs)
 
   const cancel = (
-    <TextDialog
-      id="cancel-reason"
-      title="Huỷ dự án này?"
-      description={
-        <>
-          <p>Dự án vẫn hiện công khai kèm lý do bạn ghi, để người đã góp sức hiểu chuyện gì xảy ra. Không hoàn tác được.</p>
-          {pledged > 0 && (
-            <p>
-              <strong className="text-foreground">{pledged} cam kết chưa bàn giao</strong> sẽ tự huỷ.
-              {waiting > 0 && ` ${waiting} đóng góp đã bàn giao cần bạn tự liên hệ hoàn trả.`}
-            </p>
-          )}
-        </>
-      }
-      label="Lý do huỷ"
-      placeholder="Ví dụ: Mái ấm đã được một đơn vị khác tài trợ đủ trước ngày phát quà."
-      minLength={MIN_CANCEL_REASON_LENGTH}
-      maxLength={1000}
-      submitLabel="Huỷ dự án"
-      variant="destructive"
-      success="Đã huỷ dự án và báo công khai lý do."
-      onSubmit={(reason) => cancelProject(project.id, { reason }, mode)}
-      onDone={onChanged}
-    >
+    <CancelDialog project={project} mode={mode} onChanged={onChanged}>
       <Button variant="ghost" size="lg" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
         <Ban aria-hidden="true" />
         Huỷ dự án
       </Button>
-    </TextDialog>
+    </CancelDialog>
   )
 
   if (project.status === 'published') {
@@ -223,6 +201,7 @@ export function ProjectOutcome({ project }: { project: ProjectDetail }) {
         <AlertTitle>Dự án đã huỷ — không nhận thêm đóng góp</AlertTitle>
         <AlertDescription>
           {entry?.reason && <p>Lý do: {entry.reason}</p>}
+          {project.dispositionPlan && <p className="whitespace-pre-line">Phương án xử lý: {project.dispositionPlan}</p>}
           {entry && (
             <p className="text-xs">
               {entry.actor.name} huỷ lúc {formatTime(entry.at)}. Các cam kết chưa bàn giao đã tự huỷ.

@@ -11,6 +11,7 @@ import { Badge } from '@/presentation/components/ui/badge.tsx'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
+import { holdBlock } from './ClaimBar.tsx'
 import { VerdictBadge } from './status.tsx'
 
 /** Kết quả của người gác cổng. Chỉ là gợi ý cho người xác minh — không tự đổi trạng thái dự án. */
@@ -18,7 +19,7 @@ export function AssessmentPanel(props: PanelProps) {
   const { project, user, mode } = props
   const assessment = project.latestAssessment
   if (!assessment) return null
-  const canAskAi = !!user && project.permissions.actions.requestAi
+  const canAskAi = !!user && project.permissions.actions.requestAi && !holdBlock(project, user.id)
 
   return (
     <Panel

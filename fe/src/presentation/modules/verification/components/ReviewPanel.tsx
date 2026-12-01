@@ -15,6 +15,7 @@ import { Button } from '@/presentation/components/ui/button.tsx'
 import { Textarea } from '@/presentation/components/ui/textarea.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
+import { holdBlock } from './ClaimBar.tsx'
 
 /** Người xác minh tự trả lời từng câu trước khi duyệt — gợi ý của người gác cổng không thay được bước này. */
 export const REVIEW_CHECKLIST = [
@@ -35,7 +36,7 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
 
   // Quyền từ API (SCRUM-20); câu giải thích lấy từ luật domain (vd. xung đột lợi ích khi mình là người điều phối).
   const rule = canReviewProject(projectRef(project), user, { decision: 'approve' })
-  const blocked = project.permissions.actions.review ? null : rule.ok ? 'Bạn không xử lý được hồ sơ này.' : rule.message
+  const blocked = holdBlock(project, user.id) ?? (project.permissions.actions.review ? null : rule.ok ? 'Bạn không xử lý được hồ sơ này.' : rule.message)
   const queue = withDemoMode('/verify', mode)
 
   // Gửi kèm lần nộp đang xem: hồ sơ vừa được nộp lại thì máy chủ trả 409 SUBMISSION_CHANGED thay vì quyết định trên bản cũ.

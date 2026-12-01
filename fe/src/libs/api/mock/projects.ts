@@ -42,6 +42,7 @@ import {
   type TransitionTarget,
   type UserRow,
 } from '@gomnang/domain/types.ts'
+import { needsDispositionPlan, validateDispositionPlan } from '@gomnang/domain/cancellation.ts'
 import { todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
 import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, toPublicSummaries, userRef } from '@gomnang/domain/views.ts'
 import { getSessionUser } from './session.ts'
@@ -132,7 +133,7 @@ async function changeStatus(
   mode: DemoMode,
   to: ProjectStatus,
   check: (project: ProjectRow, user: UserRow, contributions: ContributionRow[], expenses: ExpenseRow[]) => RuleResult,
-  extra: { reason?: string; report?: string } = {},
+  extra: { reason?: string; report?: string; dispositionPlan?: string | null } = {},
 ): Promise<ProjectDetail> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
@@ -143,6 +144,7 @@ async function changeStatus(
   const from = project.status
   project.status = to
   if (extra.report !== undefined) project.report = extra.report
+  if (extra.dispositionPlan !== undefined) project.dispositionPlan = extra.dispositionPlan
   appendAudit(store, { projectId: id, entityType: 'project', entityId: id, fromState: from, toState: to, actorId: user.id, reason: extra.reason ?? null })
   if (to === 'cancelled') {
     for (const c of store.contributions.filter((c) => c.projectId === id && c.status === 'committed')) {
@@ -168,5 +170,13 @@ export const completeProject = (id: string, input: CompleteInput, mode: DemoMode
     report: input.report.trim(),
   })
 
-export const cancelProject = (id: string, input: CancelInput, mode: DemoMode = 'normal') =>
-  changeStatus(id, mode, 'cancelled', (project, user) => canCancelProject(project, user, input), { reason: input.reason.trim() })
+/** Giống SCRUM-30: phương án xử lý bắt buộc khi đã có khoản được xác nhận, lỗi trả theo ô. */
+export function cancelProject(id: string, input: CancelInput, mode: DemoMode = 'normal') {
+  const store = readStore()
+  const planError = validateDispositionPlan(input.dispositionPlan, needsDispositionPlan(store.contributions.filter((c) => c.projectId === id)))
+  if (planError) return Promise.reject(new ApiError(422, 'VALIDATION_FAILED', 'Chưa huỷ được dự án.', { dispositionPlan: planError }))
+  return changeStatus(id, mode, 'cancelled', (project, user) => canCancelProject(project, user, input), {
+    reason: input.reason.trim(),
+    dispositionPlan: input.dispositionPlan?.trim() || null,
+  })
+}

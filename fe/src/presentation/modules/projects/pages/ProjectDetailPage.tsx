@@ -12,7 +12,7 @@ import { ApiErrorState, BackLink, DemoSwitch, LoadingState } from '@/presentatio
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/components/ui/tabs.tsx'
 import { ContributionsTable } from '@/presentation/modules/contributions/index.ts'
 import { Ledger, UpdatesFeed } from '@/presentation/modules/transparency/index.ts'
-import { AssessmentPanel, PayoutInfo, ReviewPanel, SubmissionHistory } from '@/presentation/modules/verification/index.ts'
+import { AssessmentPanel, ClaimBar, PayoutInfo, ReviewPanel, SubmissionHistory } from '@/presentation/modules/verification/index.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { AuditTable } from '../components/AuditTable.tsx'
 import { DraftPanel } from '../components/DraftPanel.tsx'
@@ -130,6 +130,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
         {submissions && (
           <div className="space-y-4 rounded-2xl border bg-card p-5">
             <h2 className="text-lg font-semibold">Hồ sơ xác minh</h2>
+            <ClaimBar {...props} />
             {project.needs.some((n) => n.kind === 'money') && <PayoutInfo payout={project.payout} bankName={payoutBankName ?? null} />}
             <SubmissionHistory history={submissions} />
             {submissions.items.length === 0 && <p className="text-sm text-muted-foreground">Hồ sơ cũ chưa có lịch sử các lần nộp.</p>}
