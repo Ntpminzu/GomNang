@@ -611,6 +611,13 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Modifications:** Giữ sáu frame/data chỉprojectId; chuẩn hóa khóa UUID nội bộ, xác thực lại nếu hide chen trong await. Bỏ optionalAuth trùng của SSE, UUID sai ưu tiên404 trước token sai; rotation chờ kiểm quyền đang chạy. Không gộp51 hoặc thêm publicImage giả.
 - **Human review:** An quyết định1A/2A và duyệt kế hoạch trước code. Jira41 In Progress; FE42, ảnh51, Postman và An nghiệm thu còn chờ, chưa hoàn tất DoD41. Không migration/Supabase hoặc commit/merge thay người dùng.
 
+### 59. Phân nhóm backlog và đưa đợt 1 lên board — 01/12/2026
+
+- **AI Tool:** Codex và Jira connector.
+- **Task / Human decision:** An duyệt chia 51 ticket còn lại thành hai đợt; sau khi xem board, làm rõ cần 31 ticket đợt 1 hiện trong cột To Do của Sprint 0 đang chạy.
+- **AI Output:** Đối chiếu phụ thuộc và chia 7 nhóm: hồ sơ/xác minh, sửa dự án công khai, đối soát tiền, thu chi/điều hành thuộc đợt 1; quản trị, Agent/hội thoại và giám sát AI thuộc đợt 2. Ban đầu đưa đợt 1 vào Sprint 1; sau yêu cầu làm rõ đã chuyển đúng31 ticket sang SCRUM Sprint 0 (ID 2), giữ To Do.
+- **Verification:** Đọc lại dữ liệu board: cột To Do của Sprint 0 có đúng31 ticket đợt 1, không thiếu/thừa; không còn ticket đợt 1 trong Sprint 1. Danh sách gồm16 BE/15 FE, đợt 2 giữ nguyên. Đây là kiểm chứng sắp xếp công việc, không phải nghiệm thu chức năng.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.
