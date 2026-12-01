@@ -27,8 +27,11 @@ export async function insertSubmission(
   await exec.insert(verificationSubmissions).values({ ...values, submissionNo: (latest ?? 0) + 1 })
 }
 
-export async function insertDecision(exec: Exec, values: Omit<typeof verificationDecisions.$inferInsert, 'id' | 'reviewedAt'>): Promise<void> {
-  await exec.insert(verificationDecisions).values(values)
+export async function insertDecision(exec: Exec, values: Omit<typeof verificationDecisions.$inferInsert, 'id' | 'reviewedAt'>) {
+  const [decision] = await exec.insert(verificationDecisions).values(values).returning({
+    id: verificationDecisions.id, reviewedAt: verificationDecisions.reviewedAt,
+  })
+  return decision
 }
 
 /** Caller checks access while holding the project lock. */

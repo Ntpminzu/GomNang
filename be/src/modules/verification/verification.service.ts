@@ -9,6 +9,7 @@ import { checkProjectRules } from '../projects/projects.validation.ts'
 import type { VerificationDeps } from './verification.types.ts'
 import { runAiAssessment } from './verification.ai.ts'
 import type { AiAssessmentInput } from './verification.schema.ts'
+import { saveInitialApprovedPayout } from '../projects/project-payout.repository.ts'
 
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 
@@ -116,7 +117,8 @@ export async function reviewProject(deps: VerificationDeps, id: string, input: R
 
       const next = input.decision === 'approve' ? 'published' : 'draft'
       const reason = input.reason?.trim() || null
-      await deps.verification.insertDecision(tx, { projectId: project.id, submissionNo, decision: input.decision, reason, reviewedBy: user.id })
+      const decision = await deps.verification.insertDecision(tx, { projectId: project.id, submissionNo, decision: input.decision, reason, reviewedBy: user.id })
+      if (next === 'published') await saveInitialApprovedPayout(tx, id, submissionNo, decision.id, project.payout, decision.reviewedAt)
       await deps.projects.setProjectStatus(tx, id, next, input.decision === 'reject' ? reason : null)
       await deps.audit.appendAudit(tx, {
         projectId: id,

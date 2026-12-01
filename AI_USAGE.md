@@ -639,6 +639,12 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Quyết định của An.** Giữ bìa cũ. Chủ dự án kiêm phụ trách tài chính. Verifier kiểm thông tin ngân hàng trong hồ sơ, có thể trả kèm lý do. Công khai ảnh giao dịch sau xác nhận và chứng từ chi khi lưu có hiệu lực, với phạm vi bản này chưa có bước che thông tin. Chưa đưa thao tác sửa/xóa khoản chi vào bản này.
 - **Kiểm chứng.** Kiểm ZIP/XML, 15 mục cấp một, 75 mã chức năng duy nhất, 16 ca nghiệm thu, 45 liên kết mục lục, bìa và thông số trang khớp bản gốc. Bản xem trước chưa xuất được trong phiên này. Các kết quả chạy phần mềm trích theo evidence hiện có.
 
+## 01/12/2026 · Triển khai SCRUM-32
+
+- **Yêu cầu và công cụ.** An duyệt đề nghị sửa dự án công khai và chốt phần gửi bill chỉ cần số tiền và ảnh. Codex cập nhật API, migration, banner và mẫu kiểm local.
+- **Đóng góp.** Giữ ID nhu cầu, kiểm lại số đã nhận trong transaction duyệt, lưu nguồn của tài khoản đã được xác minh. Subagent rà quyền và phát hiện mã lỗi chủ thường tự duyệt. Codex sửa và kiểm cả hai vai của chủ.
+- **Kiểm chứng.** Ca HTTP/PGlite kiểm rollback, tranh duyệt, lọc audit, thời hạn banner và backfill có bằng chứng. Typecheck đạt. [Kế hoạch và kết quả](docs/superpowers/plans/2026-12-01-scrum-32.md)
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

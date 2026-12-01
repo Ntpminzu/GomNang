@@ -130,6 +130,11 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
         </header>
 
         <ProjectNotices project={project} user={props.user} />
+        {project.payoutChangedAt && (
+          <p className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm">
+            Tài khoản nhận tiền đã đổi ngày {new Date(project.payoutChangedAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}.
+          </p>
+        )}
         <ProjectOutcome project={project} />
         <DraftPanel {...props} />
         {submissions && (

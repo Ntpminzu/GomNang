@@ -17,6 +17,7 @@ import { queryProjects, type ProjectListQuery } from '@gomnang/domain/catalog.ts
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
 import type { ProjectDetailDeps, ProjectsDeps } from './projects.types.ts'
+import { activePayoutChangeDate } from './project-payout.repository.ts'
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 import { checkProjectRules } from '../projects/projects.validation.ts'
@@ -26,9 +27,12 @@ export async function listProjects(deps: ProjectsDeps, query: ProjectListQuery) 
 }
 
 export async function getProject(deps: ProjectsDeps, id: string, user: UserRow | null) {
-  const detail = await deps.projects.loadVisibleDetail(deps.db, id, user)
-  if (!detail) throw projectNotFound()
-  return detail
+  return deps.db.transaction(async (tx) => {
+    const detail = await deps.projects.loadVisibleDetail(tx, id, user)
+    if (!detail) throw projectNotFound()
+    return { ...detail, payoutChangedAt: PUBLIC_PROJECT_STATUSES.includes(detail.status)
+      ? await activePayoutChangeDate(tx, id) : null }
+  }, { isolationLevel: 'repeatable read' })
 }
 
 export async function getVerificationDetail(deps: ProjectDetailDeps, id: string, user: UserRow): Promise<VerificationProjectDetail> {

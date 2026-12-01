@@ -213,10 +213,31 @@ Khanh có thể đối chiếu DTO đề xuất với màn hình tương ứng. 
 | BE / FE | Điểm tích hợp cần duyệt |
 |---|---|
 | [SCRUM-38 / 80](superpowers/plans/2026-12-01-scrum-38.md) | Duyệt/trả trực tiếp, một quyết định mỗi lần nộp. Xem contract mục tiêu ở dưới. |
-| [SCRUM-32 / 33](superpowers/plans/2026-12-01-scrum-32.md) | Đề nghị sửa, bản so sánh và phiên bản tài khoản nhận tiền đã duyệt. |
+| [SCRUM-32 / 33](superpowers/plans/2026-12-01-scrum-32.md) | BE và banner đã kiểm local trên `An_feature_scrum32`. FE-33 có thể tích hợp màn đề nghị và so sánh. |
 | [SCRUM-39 / 40](superpowers/plans/2026-12-01-scrum-39.md) | Quyền tạo cam kết, xác nhận khoản đã bàn giao và dữ liệu thủ quỹ cũ. |
 | [SCRUM-43 / 44](superpowers/plans/2026-12-01-scrum-43.md) | Hướng dẫn chuyển tiền theo người xem, hạng mục và phiên bản tài khoản. |
 | [SCRUM-45 / 46](superpowers/plans/2026-12-01-scrum-45.md) | “Tôi đã góp tiền” mở form nhập số tiền và gửi ảnh bill. Chủ tự đối chiếu trước khi xác nhận. |
+
+### SCRUM-32 / FE-33 — đề nghị sửa dự án công khai
+
+**Sẵn sàng tích hợp local trên nhánh `An_feature_scrum32`.** PGlite đã chạy migration 0023/0024 và kiểm API với chủ, verifier và người góp. [Postman](postman-scrum-32.md)
+
+Các API cần đăng nhập. Tài khoản User là chủ mới được gửi và rút đề nghị. Tài khoản sai vai nhận 403 `USER_ROLE_REQUIRED` khi đủ quyền đọc. Chủ đề nghị sửa `goal`, `needItems: [{id, targetQty}]` hoặc `payout: {bankCode, accountName, accountNumber}`. Chỉ tiêu là số nguyên 1–10.000.000 theo từng hạng mục. Chỉ tạo và duyệt khi dự án đang hiển thị ở `published` hoặc `in_progress`.
+
+| Endpoint | Input và quyền | Kết quả |
+|---|---|---|
+| POST `/api/projects/{id}/change-requests` | Chủ, gửi JSON patch. | 201 `ChangeRequestDetail`. |
+| GET `/api/projects/{id}/change-requests` | Chủ hoặc verifier có quyền xem. | 200 `{items: ChangeRequestDetail[]}`, mới nhất trước. |
+| GET `/api/projects/{id}/change-requests/{requestId}` | Chủ hoặc verifier có quyền xem. | 200 DTO riêng gồm bản trước và bản đề nghị. |
+| GET `/api/verification-change-requests?status=pending` | Verifier. | 200 `{items: [{id,projectId,projectName,createdAt}]}`. |
+| POST `/api/projects/{id}/change-requests/{requestId}/withdraw` | Chủ gửi `{}`. | 200 DTO với trạng thái `withdrawn`. |
+| POST `/api/projects/{id}/change-requests/{requestId}/review` | Verifier khác chủ gửi `{decision:"approve"|"reject", reason?: string}`. | 200 DTO với trạng thái `approved` hoặc `rejected`. Chuỗi lý do tối đa 1000 ký tự, bắt buộc khi trả. |
+
+DTO gồm `id`, `projectId`, `requestedBy` và `decidedBy` theo `UserRef`, `createdAt` và `decidedAt` dạng ISO UTC, `status`, `before`, `proposed` và `reason`. Trước quyết định, `decidedAt`, `decidedBy`, `reason` là null. Bản công khai chỉ đổi khi duyệt. GET detail thường có `payoutChangedAt` dạng ISO UTC trong 30 ngày nếu số tài khoản, ngân hàng hoặc tên người nhận thực sự đổi, ngoài thời gian đó trả null. FE tải lại GET detail để cập nhật banner. Chủ có thể rút yêu cầu chờ khi vòng đời đã đổi.
+
+Thiếu/thừa field sai cấu trúc trả 400. Tài nguyên riêng ngoài phạm vi trả 404. Tự duyệt trả 403 `CONFLICT_OF_INTEREST`. Hai yêu cầu chờ trả 409 `CHANGE_REQUEST_PENDING`. Tranh quyết định trả 409 `CHANGE_REQUEST_NOT_PENDING`. Khi chỉ tiêu dưới số xác nhận, trả 422 `VALIDATION_FAILED` với `details` theo field. [Ví dụ JSON và quyền](superpowers/plans/2026-12-01-scrum-32.md)
+
+Tạo hoặc duyệt khi vòng đời đã đóng trả 409 `PROJECT_NOT_ACCEPTING`. Nếu giá trị công khai không còn khớp bản trước của đề nghị thì trả 409 `PROJECT_CONTENT_CHANGED`, giữ bản đề nghị để chủ có thể rút và gửi lại. Trả đề nghị mà để trống lý do nhận 422 `REASON_REQUIRED`.
 
 ### Phân quyền User, Verifier và Admin theo quyết định ngày 01/12/2026
 

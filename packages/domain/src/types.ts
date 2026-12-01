@@ -276,6 +276,7 @@ export type Assessment = Omit<AssessmentRow, 'projectId'>
 
 /** Dữ liệu nội bộ chưa lọc theo viewer; không trả trực tiếp qua HTTP. */
 export type ProjectDetailData = ProjectSummary & {
+  payoutChangedAt?: string | null
   moderation?: import('./admin.ts').Moderation | null
   payout: PayoutInput | null
   goal: string
@@ -401,6 +402,12 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
 /** Đổi mã trạng thái trong sổ ghi vết sang chữ đọc được. */
 export function stateLabel(entityType: AuditEntityType, state: string): string {
   const table: Record<string, string> =
-    entityType === 'project' ? STATUS_LABEL : entityType === 'expense' ? EXPENSE_STATUS_LABEL : CONTRIBUTION_STATUS_LABEL
+    entityType === 'project' ? {
+      ...STATUS_LABEL,
+      change_pending: 'Đề nghị sửa đang chờ',
+      change_approved: 'Đề nghị sửa đã duyệt',
+      change_rejected: 'Đề nghị sửa bị trả',
+      change_withdrawn: 'Đề nghị sửa đã rút',
+    } : entityType === 'expense' ? EXPENSE_STATUS_LABEL : CONTRIBUTION_STATUS_LABEL
   return table[state] ?? state
 }

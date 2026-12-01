@@ -162,6 +162,20 @@
       "when": 1796141268012,
       "tag": "0022_owner_contribution_proof",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796141268013,
+      "tag": "0023_project_change_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796141268014,
+      "tag": "0024_backfill_verified_payout",
+      "breakpoints": true
     }
   ]
 }

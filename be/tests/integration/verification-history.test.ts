@@ -243,7 +243,7 @@ test('SCRUM-34/36 verification history over HTTP', async (t) => {
     await assert.rejects(insert(unrelated, null, 'reject', null), (error: Error) => (error.cause as { code?: string })?.code === '23514')
     await assert.rejects(insert(unrelated, null, 'reject', '\t\n'), (error: Error) => (error.cause as { code?: string })?.code === '23514')
     await assert.rejects(insert(id, 1, 'approve', null), (error: Error) => (error.cause as { code?: string })?.code === '23505')
-    for (const statement of ['update verification_decisions set reason = null', 'delete from verification_decisions', 'truncate verification_decisions']) {
+    for (const statement of ['update verification_decisions set reason = null', 'delete from verification_decisions', 'truncate verification_decisions cascade']) {
       await assert.rejects(db.execute(sql.raw(statement)), (error: Error) => /append-only/.test(String(error.cause)))
     }
   })

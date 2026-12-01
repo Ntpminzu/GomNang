@@ -24,6 +24,7 @@ import * as admin from './modules/admin/admin.repository.ts'
 import { adminRoutes } from './modules/admin/admin.route.ts'
 import { OAuthStateStore } from './modules/auth/auth.oauth-state.ts'
 import { createContributionEvents } from './modules/contributions/contributions.events.ts'
+import { projectChangeRoutes } from './modules/projects/project-changes.route.ts'
 
 /** Composition root: routes receive explicit dependencies; services never import one another. */
 export function createApp(deps: AppDeps) {
@@ -45,6 +46,7 @@ export function createApp(deps: AppDeps) {
   app.use(adminRoutes({ ...authDeps, admin, projects, events }, auth))
   app.use(usersRoutes({ ...deps, users, dashboard }, auth))
   app.use(projectsRoutes({ ...deps, users, projects, audit, verification, events }, auth, guest))
+  app.use(projectChangeRoutes({ ...deps, users, projects, audit, events }, auth))
   app.use(verificationRoutes({ ...deps, users, projects, verification, audit }, auth, guest))
   app.use(contributionsRoutes({ ...deps, projects, contributions, audit, events }, auth, authDeps))
   app.use(transparencyRoutes({ ...deps, projects, transparency, audit }, auth, guest))

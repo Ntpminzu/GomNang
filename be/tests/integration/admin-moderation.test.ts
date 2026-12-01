@@ -123,7 +123,7 @@ test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
     try {
       await assert.rejects(getProject({ ...config, users: usersRepository, audit: auditRepository,
         projects: { ...projectsRepository, async loadVisibleDetail(exec, id, viewer, context) {
-          await db.update(projects).set({ hiddenAt: new Date(), hiddenBy: admin.user.id, hiddenReason: 'Private moderation reason.' }).where(eq(projects.id, id))
+          await exec.update(projects).set({ hiddenAt: new Date(), hiddenBy: admin.user.id, hiddenReason: 'Private moderation reason.' }).where(eq(projects.id, id))
           return projectsRepository.loadVisibleDetail(exec, id, viewer, context)
         } },
       }, project.id, null), (error: any) => error.status === 404)

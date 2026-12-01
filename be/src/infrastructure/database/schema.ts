@@ -4,6 +4,7 @@ import type { PayoutInput } from '@gomnang/domain/types.ts'
 import type { VerificationDecision, VerificationSubmissionSnapshot } from '@gomnang/domain/verification.ts'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import type { AdminAction } from '@gomnang/domain/admin.ts'
+import type { ChangeProjectInput, ChangeRequestSnapshot, ProjectChangeStatus } from '@gomnang/domain/project-changes.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -150,9 +151,53 @@ export const verificationDecisions = pgTable('verification_decisions', {
   foreignKey({ name: 'verification_decisions_submission_fk', columns: [t.projectId, t.submissionNo],
     foreignColumns: [verificationSubmissions.projectId, verificationSubmissions.submissionNo] }),
   uniqueIndex('verification_decisions_project_no').on(t.projectId, t.submissionNo),
+  uniqueIndex('verification_decisions_project_id_unique').on(t.projectId, t.id),
   uniqueIndex('verification_decisions_project_legacy').on(t.projectId).where(sql`${t.submissionNo} IS NULL`),
   check('verification_decisions_decision_valid', sql`${t.decision} IN ('approve', 'reject')`),
   check('verification_decisions_reason_valid', sql`(${t.decision} <> 'reject' OR (${t.reason} IS NOT NULL AND ${t.reason} ~ '[^[:space:]]')) AND (${t.reason} IS NULL OR length(${t.reason}) <= 1000)`),
+]).enableRLS()
+
+export const projectChangeRequests = pgTable('project_change_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => projects.id),
+  requestedBy: uuid('requested_by').notNull().references(() => users.id),
+  createdAt: createdAt(),
+  before: jsonb('before').$type<ChangeRequestSnapshot>().notNull(),
+  proposed: jsonb('proposed').$type<ChangeProjectInput>().notNull(),
+  status: text('status').$type<ProjectChangeStatus>().notNull().default('pending'),
+  decidedBy: uuid('decided_by').references(() => users.id),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  reason: text('reason'),
+}, (t) => [
+  index('project_change_requests_project_created').on(t.projectId, t.createdAt),
+  uniqueIndex('project_change_requests_project_id_unique').on(t.projectId, t.id),
+  uniqueIndex('project_change_requests_one_pending').on(t.projectId).where(sql`${t.status} = 'pending'`),
+  check('project_change_requests_status_valid', sql`${t.status} IN ('pending', 'approved', 'rejected', 'withdrawn')`),
+  check('project_change_requests_decision_consistent', sql`(
+    (${t.status} = 'pending' AND ${t.decidedAt} IS NULL AND ${t.decidedBy} IS NULL AND ${t.reason} IS NULL) OR
+    (${t.status} <> 'pending' AND ${t.decidedAt} IS NOT NULL AND ${t.decidedBy} IS NOT NULL)
+  ) AND (${t.status} <> 'rejected' OR (${t.reason} IS NOT NULL AND ${t.reason} ~ '[^[:space:]]'))
+    AND (${t.reason} IS NULL OR length(${t.reason}) <= 1000)`),
+]).enableRLS()
+
+export const projectPayoutVersions = pgTable('project_payout_versions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => projects.id),
+  bankCode: text('bank_code').notNull(),
+  accountName: text('account_name').notNull(),
+  accountNumber: text('account_number').notNull(),
+  approvedAt: timestamp('approved_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  changed: boolean('changed').notNull().default(false),
+  verificationDecisionId: uuid('verification_decision_id').unique(),
+  changeRequestId: uuid('change_request_id').unique(),
+}, (t) => [
+  index('project_payout_versions_approved').on(t.projectId, t.approvedAt),
+  check('project_payout_versions_source', sql`num_nonnulls(${t.verificationDecisionId}, ${t.changeRequestId}) = 1
+    AND (NOT ${t.changed} OR ${t.changeRequestId} IS NOT NULL)`),
+  foreignKey({ name: 'project_payout_versions_verification_fk', columns: [t.projectId, t.verificationDecisionId],
+    foreignColumns: [verificationDecisions.projectId, verificationDecisions.id] }),
+  foreignKey({ name: 'project_payout_versions_change_fk', columns: [t.projectId, t.changeRequestId],
+    foreignColumns: [projectChangeRequests.projectId, projectChangeRequests.id] }),
 ]).enableRLS()
 
 /**
