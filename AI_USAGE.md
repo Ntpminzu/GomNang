@@ -632,6 +632,13 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Quyết định của An.** Khi dự án bị ẩn, tạm khóa gửi bill và chỉ hiện thông báo cho người đã tham gia. An chốt người góp bấm “Tôi đã góp tiền”, nhập số tiền và gửi ảnh bill. Chủ tự đối chiếu rồi xác nhận. An duyệt các đề xuất về schema, mã lỗi và cách phối hợp phát hành trước khi triển khai.
 - **Kiểm chứng.** Đối chiếu tài liệu với route/service hiện có và kiểm các liên kết kế hoạch trong repo. Kiểm thử API, migration và nghiệm thu FE là các bước triển khai sau khi kế hoạch được duyệt.
 
+## 01/12/2026 · Cập nhật đặc tả yêu cầu phần mềm GomNang
+
+- **Công cụ và yêu cầu.** An yêu cầu Codex soạn SRS Word mới theo bố cục SRS cũ, dùng bảng chức năng v0.3, các quyết định đã trao đổi và các ticket liên quan làm căn cứ.
+- **Đóng góp.** Đọc hai bản Word, đối chiếu contract và Jira, hỏi các điểm còn thiếu, tổng hợp 75 chức năng, 16 ca nghiệm thu và truy vết theo phạm vi có bằng chứng. SRS ghi riêng chênh lệch yêu cầu ảnh giữa quyết định mới và các ticket hiện hành. [SRS v2.0](docs/GomNang_SRS_v2.0.docx)
+- **Quyết định của An.** Giữ bìa cũ. Chủ dự án kiêm phụ trách tài chính. Verifier kiểm thông tin ngân hàng trong hồ sơ, có thể trả kèm lý do. Công khai ảnh giao dịch sau xác nhận và chứng từ chi khi lưu có hiệu lực, với phạm vi bản này chưa có bước che thông tin. Chưa đưa thao tác sửa/xóa khoản chi vào bản này.
+- **Kiểm chứng.** Kiểm ZIP/XML, 15 mục cấp một, 75 mã chức năng duy nhất, 16 ca nghiệm thu, 45 liên kết mục lục, bìa và thông số trang khớp bản gốc. Bản xem trước chưa xuất được trong phiên này. Các kết quả chạy phần mềm trích theo evidence hiện có.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.
