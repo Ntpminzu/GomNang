@@ -172,10 +172,13 @@ export const completeProject = (id: string, input: CompleteInput, mode: DemoMode
 
 /** Giống SCRUM-30: phương án xử lý bắt buộc khi đã có khoản được xác nhận, lỗi trả theo ô. */
 export function cancelProject(id: string, input: CancelInput, mode: DemoMode = 'normal') {
-  const store = readStore()
-  const planError = validateDispositionPlan(input.dispositionPlan, needsDispositionPlan(store.contributions.filter((c) => c.projectId === id)))
-  if (planError) return Promise.reject(new ApiError(422, 'VALIDATION_FAILED', 'Chưa huỷ được dự án.', { dispositionPlan: planError }))
-  return changeStatus(id, mode, 'cancelled', (project, user) => canCancelProject(project, user, input), {
+  return changeStatus(id, mode, 'cancelled', (project, user, contributions) => {
+    // Quyền và lý do trước, rồi mới tới phương án xử lý (bắt buộc khi đã có khoản được xác nhận).
+    const rule = canCancelProject(project, user, input)
+    const planError = rule.ok ? validateDispositionPlan(input.dispositionPlan, needsDispositionPlan(contributions)) : null
+    if (planError) throw new ApiError(422, 'VALIDATION_FAILED', 'Chưa huỷ được dự án.', { dispositionPlan: planError })
+    return rule
+  }, {
     reason: input.reason.trim(),
     dispositionPlan: input.dispositionPlan?.trim() || null,
   })

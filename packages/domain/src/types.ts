@@ -292,6 +292,9 @@ export type ProjectDetailData = ProjectSummary & {
   editRequest?: import('./edit-request.ts').EditRequest | null
   /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt; công khai để hiện banner 30 ngày. */
   payoutChangedAt?: string | null
+  /** Hướng dẫn chuyển khoản khi dự án đang nhận tiền (SCRUM-43); null kèm lý do khi ngừng nhận. Optional đến khi BE trả. */
+  transfer?: import('./money.ts').TransferInfo | null
+  transferUnavailableReason?: string | null
   contributions: Contribution[]
   auditLog: AuditEntry[]
   latestAssessment: Assessment | null

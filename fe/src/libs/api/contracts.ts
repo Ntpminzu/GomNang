@@ -2,6 +2,7 @@ import type { ProjectListQuery, ProjectPage } from '@gomnang/domain/catalog.ts'
 import type { Dashboard, Profile } from '@gomnang/domain/dashboard.ts'
 import type { CancelInput, CommitInput, CompleteInput, Contribution, Expense, ExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
 import type { VerificationClaim } from '@gomnang/domain/claim.ts'
+import type { MoneyActionInput, MoneyContribution, MoneyHistoryItem, MoneyResubmitInput, MoneySubmitInput } from '@gomnang/domain/money.ts'
 import type { EditRequest, EditRequestInput, EditRequestQueueItem, EditReviewInput } from '@gomnang/domain/edit-request.ts'
 import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
 import type { DemoMode } from './demo.ts'
@@ -30,6 +31,18 @@ export interface ApiAdapter {
   submitEditRequest(projectId: string, input: EditRequestInput, mode?: DemoMode): Promise<EditRequest>
   listEditRequests(mode?: DemoMode): Promise<EditRequestQueueItem[]>
   reviewEditRequest(id: string, input: EditReviewInput, mode?: DemoMode): Promise<EditRequest>
+  /** Khoản tiền (SCRUM-43…52): tải ảnh giao dịch trước, rồi khai báo tham chiếu proofFileId. */
+  uploadMoneyProof(projectId: string, file: Blob, name: string, mode?: DemoMode): Promise<FileMeta>
+  submitMoney(projectId: string, input: MoneySubmitInput, mode?: DemoMode): Promise<MoneyContribution>
+  resubmitMoney(id: string, input: MoneyResubmitInput, mode?: DemoMode): Promise<MoneyContribution>
+  /** Chủ dự án lưu bản ảnh đã che trước khi xác nhận (C3). */
+  uploadPublicImage(id: string, file: Blob, name: string, mode?: DemoMode): Promise<FileMeta>
+  actOnMoney(id: string, input: MoneyActionInput, mode?: DemoMode): Promise<MoneyContribution>
+  /** Hàng chờ đối soát của chủ dự án: Chờ xác nhận + Cần bổ sung, cũ nhất trước. */
+  listProjectMoney(projectId: string, mode?: DemoMode): Promise<MoneyContribution[]>
+  /** Khoản tiền của chính mình (trang Việc của tôi). */
+  listMyMoney(mode?: DemoMode): Promise<MoneyContribution[]>
+  getMoneyHistory(projectId: string, mode?: DemoMode): Promise<MoneyHistoryItem[]>
   startProject(id: string, mode?: DemoMode): Promise<ProjectDetail>
   completeProject(id: string, input: CompleteInput, mode?: DemoMode): Promise<ProjectDetail>
   cancelProject(id: string, input: CancelInput, mode?: DemoMode): Promise<ProjectDetail>

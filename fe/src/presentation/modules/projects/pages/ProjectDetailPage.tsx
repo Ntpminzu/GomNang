@@ -11,6 +11,8 @@ import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { ApiErrorState, BackLink, DemoSwitch, LoadingState } from '@/presentation/components/index.ts'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/components/ui/tabs.tsx'
 import { ContributionsTable } from '@/presentation/modules/contributions/index.ts'
+import { MoneyHistory } from '@/presentation/modules/contributions/components/MoneyHistory.tsx'
+import { ReconcileQueue } from '@/presentation/modules/contributions/components/ReconcileQueue.tsx'
 import { Ledger, UpdatesFeed } from '@/presentation/modules/transparency/index.ts'
 import { AssessmentPanel, ClaimBar, PayoutInfo, ReviewPanel, SubmissionHistory } from '@/presentation/modules/verification/index.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
@@ -61,8 +63,8 @@ export default function ProjectDetailPage() {
   )
 }
 
-type Tab = 'needs' | 'updates' | 'contributions' | 'ledger' | 'history'
-const TABS: readonly Tab[] = ['needs', 'updates', 'contributions', 'ledger', 'history']
+type Tab = 'needs' | 'updates' | 'contributions' | 'reconcile' | 'ledger' | 'history'
+const TABS: readonly Tab[] = ['needs', 'updates', 'contributions', 'reconcile', 'ledger', 'history']
 /** ?tab=… cho phép link thẳng tới một tab, ví dụ từ trang Việc của tôi. */
 const tabFromUrl = (): Tab => {
   const t = new URLSearchParams(window.location.search).get('tab') as Tab
@@ -72,7 +74,9 @@ const tabFromUrl = (): Tab => {
 function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName?: string | null }) {
   const { project, submissions } = props
   // Tab và khối riêng theo quyền máy chủ trả về (SCRUM-20/21); link ?tab=… tới tab không được mở thì rơi về Nhu cầu.
-  const shown = project.permissions.tabs
+  // Tab Đối soát (SCRUM-48): chủ dự án, dự án có nhu cầu tiền và API đã có luồng khoản tiền (transfer khác undefined).
+  const moneyFlow = project.transfer !== undefined
+  const shown = { ...project.permissions.tabs, reconcile: props.user?.id === project.coordinator.id && project.permissions.tabs.ledger && moneyFlow }
   const [tab, setTab] = useState<Tab>(() => (shown[tabFromUrl()] ? tabFromUrl() : 'needs'))
   const tabsRef = useRef<HTMLDivElement>(null)
   const showAssessment = project.permissions.view.assessment && project.latestAssessment
@@ -151,6 +155,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
                 {shown.needs && <TabsTrigger value="needs">Nhu cầu ({project.needs.length})</TabsTrigger>}
                 {shown.updates && <TabsTrigger value="updates">Bảng tin ({project.updates.length})</TabsTrigger>}
                 {shown.contributions && <TabsTrigger value="contributions">Đóng góp ({project.contributions.length})</TabsTrigger>}
+                {shown.reconcile && <TabsTrigger value="reconcile">Đối soát</TabsTrigger>}
                 {shown.ledger && <TabsTrigger value="ledger">Thu chi</TabsTrigger>}
                 {shown.history && <TabsTrigger value="history">Sổ ghi vết</TabsTrigger>}
               </TabsList>
@@ -171,9 +176,15 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
                 <ContributionsTable {...props} />
               </TabsContent>
             )}
+            {shown.reconcile && (
+              <TabsContent value="reconcile">
+                <ReconcileQueue {...props} />
+              </TabsContent>
+            )}
             {shown.ledger && (
-              <TabsContent value="ledger">
+              <TabsContent value="ledger" className="space-y-8">
                 <Ledger {...props} />
+                {moneyFlow && <MoneyHistory projectId={project.id} mode={props.mode} />}
               </TabsContent>
             )}
             {shown.history && (

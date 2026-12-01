@@ -8,6 +8,7 @@ import { MIN_EXPENSE_DESCRIPTION_LENGTH } from '@gomnang/domain/rules.ts'
 import type { FileMeta } from '@gomnang/domain/types.ts'
 import type { LedgerLine } from '@gomnang/domain/views.ts'
 import { recordExpense, toApiError, uploadReceipt, type DemoMode } from '@/libs/api/index.ts'
+import { jpgName, shrinkImage } from '@/libs/utils/image.ts'
 import { ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import {
@@ -27,20 +28,6 @@ import { useAction } from '@/presentation/hooks/use-action.ts'
 import { fileSize } from './ReceiptPreview.tsx'
 
 type Errors = Partial<Record<'amount' | 'description' | 'receipt', string>>
-
-/** Ảnh chụp điện thoại thường 3–6 MB: thu nhỏ cạnh dài về 1600 px và nén JPEG cho vừa giới hạn. */
-async function shrinkImage(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Không đọc được ảnh này. Hãy chọn ảnh khác.'))), 'image/jpeg', 0.85),
-  )
-}
 
 /** Chủ dự án ghi một khoản chi kèm chứng từ (TC-09/10). Kiểm sớm cho nhanh; máy chủ kiểm lại số dư trong giao dịch. */
 export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: string; lines: LedgerLine[]; mode: DemoMode; onDone: () => unknown }) {
@@ -71,7 +58,7 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
       const shrink = file.size > RECEIPT_MAX_BYTES && file.type !== 'application/pdf'
       const blob = shrink ? await shrinkImage(file) : file
       if (blob.size > RECEIPT_MAX_BYTES) throw new Error('File vượt quá 3 MB. Hãy nén file PDF hoặc chụp lại ảnh.')
-      setReceipt(await uploadReceipt(projectId, blob, shrink ? file.name.replace(/\.[^.]+$/, '') + '.jpg' : file.name, mode))
+      setReceipt(await uploadReceipt(projectId, blob, shrink ? jpgName(file.name) : file.name, mode))
     } catch (err) {
       setUploadError(toApiError(err).message)
       setFileInputKey((k) => k + 1)

@@ -1,4 +1,7 @@
 import type { EditRequest } from '@gomnang/domain/edit-request.ts'
+import { transferNote } from '@gomnang/domain/money.ts'
+import { findBank } from '@gomnang/domain/banks.ts'
+import { moneyBlockedReason, type MoneyRow } from './money.ts'
 import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
 import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
 import {
@@ -59,6 +62,8 @@ export type Store = {
   expenses: ExpenseRow[]
   /** Đề nghị sửa dự án công khai (SCRUM-32/33). Optional để đọc được dữ liệu mock cũ. */
   editRequests?: EditRequest[]
+  /** Khoản tiền khai báo kèm ảnh (SCRUM-45…51). Optional để đọc được dữ liệu mock cũ. */
+  money?: MoneyRow[]
 }
 
 // v3: thêm bảng tin, sổ chi, ca tình nguyện — đổi khoá để dữ liệu cũ (thiếu các trường này) không làm vỡ trang.
@@ -181,6 +186,13 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
   // Đề nghị sửa mới nhất chỉ chủ dự án và verifier thấy (đề xuất contract SCRUM-32).
   const insider = !!user && (user.id === project.coordinatorId || user.role === 'verifier')
   visible.editRequest = insider ? ((store.editRequests ?? []).filter((r) => r.projectId === project.id).at(-1) ?? null) : null
+  // SCRUM-43: hướng dẫn chuyển khoản khi dự án có nhu cầu tiền và đang nhận; không thì kèm lý do.
+  if (visible.needs.some((n) => n.kind === 'money')) {
+    const blocked = moneyBlockedReason(project, visible.needs.some((n) => n.kind === 'money' && n.moneyUnitReviewRequired))
+    const payout = project.payout
+    visible.transfer = blocked || !payout ? null : { ...payout, bankName: findBank(payout.bankCode)?.name ?? payout.bankCode, note: transferNote(project.id, user?.id) }
+    visible.transferUnavailableReason = blocked
+  }
   return visible
 }
 

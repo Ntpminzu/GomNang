@@ -23,6 +23,12 @@ import {
   recordExpense,
   reviewExpense,
   uploadReceipt,
+  uploadMoneyProof,
+  submitMoney,
+  resubmitMoney,
+  actOnMoney,
+  listProjectMoney,
+  getMoneyHistory,
 } from '../src/libs/api/mock/index.ts'
 import { setSessionUser, getSessionUser, DEMO_ACCOUNTS } from '../src/libs/api/mock/session.ts'
 import { readStore, writeStore, seedStore, STORE_KEY } from '../src/libs/api/mock/store.ts'
@@ -209,8 +215,12 @@ test('vòng đời: chốt sổ cần mọi đóng góp có kết cục; huỷ c
 
   setSessionUser(U.khanh)
   await rejectsWith(cancelProject(P.hoaMai, { reason: 'bận' }), 422, 'REASON_REQUIRED')
-  const cancelled = await cancelProject(P.hoaMai, { reason: 'Mái ấm đã được đơn vị khác tài trợ đủ.' })
+  // C5: đã có khoản Đã xác nhận thì bắt buộc phương án xử lý, và phương án công khai cùng lý do.
+  await rejectsWith(cancelProject(P.hoaMai, { reason: 'Mái ấm đã được đơn vị khác tài trợ đủ.' }), 422, 'VALIDATION_FAILED')
+  const plan = 'Gạo và sữa đã nhận chuyển cho bếp ăn phường Linh Trung.'
+  const cancelled = await cancelProject(P.hoaMai, { reason: 'Mái ấm đã được đơn vị khác tài trợ đủ.', dispositionPlan: plan })
   assert.equal(cancelled.status, 'cancelled')
+  assert.equal(cancelled.dispositionPlan, plan)
   assert.equal(cancelled.auditLog.find((e) => e.entityType === 'project' && e.toState === 'cancelled')?.reason, 'Mái ấm đã được đơn vị khác tài trợ đủ.')
   assert.ok(!cancelled.contributions.some((c) => c.status === 'committed'), 'cam kết chưa bàn giao được giải phóng')
   assert.ok((await listProjects({ status: 'cancelled' })).items.some((p) => p.id === P.hoaMai), 'dự án huỷ vẫn công khai')
@@ -254,4 +264,50 @@ test('đánh giá AI ở bản chạy thử: kiểm quyền như backend, rồi 
   verifierFixture()
   await rejectsWith(requestAiAssessment(P.hoaMai), 409, 'PROJECT_NOT_PENDING')
   await rejectsWith(requestAiAssessment(P.boKenh), 503, 'AI_MODEL_UNAVAILABLE')
+})
+
+test('khoản tiền: chặn chủ dự án tự khai, cảnh báo trùng chỉ cho chủ dự án, xác nhận đúng một lần, tối đa 3 lần nộp lại', async () => {
+  const P = DEMO_IDS.projects
+  const gas = DEMO_IDS.needs.gas
+  // Dự án Hoa Mai nhận tiền: có tài khoản và hạng mục tiền đã chuẩn VND.
+  const store = readStore()
+  store.projects.find((p) => p.id === P.hoaMai)!.payout = { bankCode: 'VCB', accountName: 'VO TUAN KHANH', accountNumber: '001' }
+  store.needs.find((n) => n.id === gas)!.unit = 'VND'
+  writeStore(store)
+  const png = () => new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' })
+
+  setSessionUser(U.khanh)
+  assert.ok((await getProject(P.hoaMai)).transfer, 'chi tiết dự án có hướng dẫn chuyển khoản')
+  const own = await uploadMoneyProof(P.hoaMai, png(), 'a.png')
+  await rejectsWith(submitMoney(P.hoaMai, { needItemId: gas, amount: 100_000, anonymous: false, proofFileId: own.id }), 403, 'SELF_PLEDGE')
+
+  setSessionUser(U.an)
+  const first = await submitMoney(P.hoaMai, { needItemId: gas, amount: 100_000, anonymous: true, proofFileId: (await uploadMoneyProof(P.hoaMai, png(), 'a.png')).id, transactionCode: 'FT1' })
+  const second = await submitMoney(P.hoaMai, { needItemId: gas, amount: 50_000, anonymous: false, proofFileId: (await uploadMoneyProof(P.hoaMai, png(), 'b.png')).id, transactionCode: 'FT1' })
+  assert.equal(second.duplicate, null, 'người góp không thấy cảnh báo trùng')
+  await rejectsWith(actOnMoney(first.id, { action: 'confirm' }), 403, 'SELF_CONFIRMATION')
+
+  setSessionUser(U.khanh)
+  const queue = await listProjectMoney(P.hoaMai)
+  assert.deepEqual(queue.find((m) => m.id === second.id)?.duplicate, { image: true, transactionCode: true })
+  const before = (await getProject(P.hoaMai)).needs.find((n) => n.id === gas)!.confirmedQty
+  await actOnMoney(first.id, { action: 'confirm' })
+  await rejectsWith(actOnMoney(first.id, { action: 'confirm' }), 409, 'INVALID_TRANSITION')
+  assert.equal((await getProject(P.hoaMai)).needs.find((n) => n.id === gas)!.confirmedQty, before + 100_000, 'tổng thu tăng đúng một lần')
+  assert.equal((await getMoneyHistory(P.hoaMai))[0].donorName, 'Nhà hảo tâm ẩn danh')
+
+  await rejectsWith(actOnMoney(second.id, { action: 'request_info', reason: ' ' }), 422, 'REASON_REQUIRED')
+  await actOnMoney(second.id, { action: 'request_info', reason: 'Ảnh mờ' })
+  setSessionUser(U.an)
+  let current = second
+  for (let i = 0; i < 3; i++) {
+    current = await resubmitMoney(second.id, { proofFileId: (await uploadMoneyProof(P.hoaMai, png(), 'c.png')).id })
+    assert.equal(current.status, 'submitted')
+    setSessionUser(U.khanh)
+    await actOnMoney(second.id, { action: 'request_info', reason: 'Vẫn mờ' })
+    setSessionUser(U.an)
+  }
+  current = await resubmitMoney(second.id, { proofFileId: (await uploadMoneyProof(P.hoaMai, png(), 'd.png')).id })
+  assert.equal(current.status, 'rejected', 'lần nộp lại thứ 4 tự chuyển Bị từ chối')
+  await rejectsWith(actOnMoney(second.id, { action: 'withdraw' }), 409, 'INVALID_TRANSITION')
 })

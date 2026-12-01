@@ -10,7 +10,13 @@ export async function getMyDashboard(mode: DemoMode = 'normal'): Promise<Dashboa
   const store = readStore()
   const user = requireUser(store)
   if (mode === 'empty') return { tasks: [], projects: [], contributions: [] }
-  return buildDashboard(user, store, today())
+  const dashboard = buildDashboard(user, store, today())
+  // SCRUM-16: việc đối soát khoản tiền trên dự án mình điều phối, mở thẳng tab Đối soát.
+  for (const project of store.projects.filter((p) => p.coordinatorId === user.id && !p.hiddenAt)) {
+    const count = (store.money ?? []).filter((m) => m.projectId === project.id && m.status === 'submitted').length
+    if (count > 0) dashboard.tasks.unshift({ kind: 'reconcile_money', projectId: project.id, projectName: project.name, count, detail: `${count} khoản tiền chờ bạn đối soát với sao kê.` })
+  }
+  return dashboard
 }
 
 export async function getProfile(id: string, mode: DemoMode = 'normal'): Promise<Profile> {

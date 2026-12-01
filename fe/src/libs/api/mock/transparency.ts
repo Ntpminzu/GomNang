@@ -2,6 +2,7 @@ import { canPostUpdate, canRecordExpense, canReviewExpense, canUploadReceipt } f
 import type { Expense, ExpenseInput, ExpenseReviewInput, FileMeta, ProjectUpdate, UpdateInput } from '@gomnang/domain/types.ts'
 import { ledgerLines, toNeedItems } from '@gomnang/domain/views.ts'
 import { ApiError } from '../errors.ts'
+import { mockMoneyFile } from './money.ts'
 import type { DemoMode } from '../demo.ts'
 import { appendAudit, detailOf, ensure, findVisibleProject, network, now, readStore, requireUser, writeStore } from './store.ts'
 
@@ -78,7 +79,10 @@ export async function uploadReceipt(projectId: string, _file: Blob, _name: strin
   throw new ApiError(503, 'UPLOAD_UNAVAILABLE', 'Bản chạy thử không lưu file. Hãy dùng bản chạy với máy chủ để tải chứng từ.')
 }
 
-export async function getFile(_id: string, mode: DemoMode = 'normal'): Promise<Blob> {
+export async function getFile(id: string, mode: DemoMode = 'normal'): Promise<Blob> {
   await network(mode === 'empty' ? 'normal' : mode)
+  // Ảnh giao dịch của mock khoản tiền (chỉ trong phiên trình duyệt này).
+  const money = mockMoneyFile(id)
+  if (money) return money
   throw new ApiError(404, 'FILE_NOT_FOUND', 'Không tìm thấy file, hoặc bạn không có quyền xem.')
 }

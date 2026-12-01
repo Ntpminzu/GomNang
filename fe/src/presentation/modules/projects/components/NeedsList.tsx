@@ -1,13 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { CalendarClock, CalendarPlus, CheckCircle2, HandHeart, MapPin } from 'lucide-react'
-import { canCommit } from '@gomnang/domain/rules.ts'
-import { ACCEPTING_STATUSES, NEED_KIND_LABEL } from '@gomnang/domain/types.ts'
-import { calendarLink, formatDay, projectRef } from '@/libs/utils/project.ts'
+import { Banknote, CalendarClock, CalendarPlus, CheckCircle2, HandHeart, MapPin } from 'lucide-react'
+import { ACCEPTING_STATUSES, NEED_KIND_LABEL, type NeedItem } from '@gomnang/domain/types.ts'
+import { calendarLink, formatDay } from '@/libs/utils/project.ts'
 import { linkClass } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { CommitDialog } from '@/presentation/modules/contributions/components/CommitDialog.tsx'
+import { MoneyProofDialog } from '@/presentation/modules/contributions/components/MoneyProofDialog.tsx'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { NEED_KIND_ICON, NeedBar, ProgressLegend } from './status.tsx'
 
@@ -16,8 +16,7 @@ import { NEED_KIND_ICON, NeedBar, ProgressLegend } from './status.tsx'
  * thay vì chọn hạng mục trong một form chung. Người đóng góp thấy rõ món nào còn thiếu bao nhiêu.
  */
 export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
-  const accepting = ACCEPTING_STATUSES.includes(project.status)
-  const ref = projectRef(project)
+  const accepting = ACCEPTING_STATUSES.includes(project.status) && !project.moderation
 
   return (
     <div className="space-y-4">
@@ -80,29 +79,46 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
                     </span>
                   )}
                 </span>
-                {accepting && remaining > 0 && (
-                  user && canCommit(ref, need, 1, user).ok === false && user.id === project.coordinator.id ? (
-                    <span className="text-xs text-muted-foreground">
-                      {need.kind === 'money' ? 'Người điều phối không tự góp tiền (BR-003)' : 'Không có người thứ hai xác nhận phần bạn tự lo'}
-                    </span>
-                  ) : user ? (
-                    <CommitDialog projectId={project.id} need={need} mode={mode} onDone={onChanged}>
-                      <Button variant="cta" size="lg">
-                        <HandHeart aria-hidden="true" />
-                        {need.shift ? 'Đăng ký ca' : 'Nhận phần này'}
-                      </Button>
-                    </CommitDialog>
-                  ) : (
-                    <Button asChild variant="outline" size="lg">
-                      <Link href={`/login?next=${encodeURIComponent(`/projects/${project.id}`)}`}>{need.shift ? 'Đăng nhập để đăng ký' : 'Đăng nhập để nhận'}</Link>
-                    </Button>
-                  )
-                )}
+                {accepting && remaining > 0 && <NeedAction need={need} project={project} user={user} mode={mode} onChanged={onChanged} />}
               </div>
             </li>
           )
         })}
       </ul>
     </div>
+  )
+}
+
+/** Thao tác trên từng thẻ nhu cầu, theo vai người xem (DG-02, TC-01). */
+function NeedAction({ need, project, user, mode, onChanged }: PanelProps & { need: NeedItem }) {
+  const isOwner = user?.id === project.coordinator.id
+  const moneyNeeds = project.needs.filter((n) => n.kind === 'money')
+  // Chủ dự án không tự cam kết hay tự khai tiền: không còn người thứ hai xác nhận (C4).
+  if (isOwner) return <span className="text-xs text-muted-foreground">Bạn là chủ dự án: người khác góp, bạn xác nhận khi nhận được.</span>
+  if (!user)
+    return (
+      <Button asChild variant="outline" size="lg">
+        <Link href={`/login?next=${encodeURIComponent(`/projects/${project.id}`)}`}>{need.shift ? 'Đăng nhập để đăng ký' : 'Đăng nhập để góp'}</Link>
+      </Button>
+    )
+  // Luồng chuyển khoản mới khi API có trả `transfer` (SCRUM-43); BE cũ thì giữ cam kết như trước.
+  if (need.kind === 'money' && project.transfer !== undefined) {
+    if (!project.transfer) return <span className="text-xs text-muted-foreground">{project.transferUnavailableReason ?? 'Dự án chưa nhận tiền.'}</span>
+    return (
+      <MoneyProofDialog kind="new" projectId={project.id} transfer={project.transfer} needs={moneyNeeds} initialNeedId={need.id} mode={mode} onDone={onChanged}>
+        <Button variant="cta" size="lg">
+          <Banknote aria-hidden="true" />
+          Góp tiền
+        </Button>
+      </MoneyProofDialog>
+    )
+  }
+  return (
+    <CommitDialog projectId={project.id} need={need} mode={mode} onDone={onChanged}>
+      <Button variant="cta" size="lg">
+        <HandHeart aria-hidden="true" />
+        {need.shift ? 'Đăng ký ca' : 'Nhận phần này'}
+      </Button>
+    </CommitDialog>
   )
 }
