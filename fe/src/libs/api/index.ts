@@ -15,6 +15,20 @@ const mock: ApiAdapter = {
   requestAiAssessment: (...args) => import('./mock/index.ts').then((m) => m.mockApi.requestAiAssessment(...args)),
   getVerificationProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getVerificationProject(...args)),
   getSubmissionHistory: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getSubmissionHistory(...args)),
+  submitChangeRequest: (...args) => import('./mock/index.ts').then((m) => m.mockApi.submitChangeRequest(...args)),
+  listChangeRequests: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listChangeRequests(...args)),
+  withdrawChangeRequest: (...args) => import('./mock/index.ts').then((m) => m.mockApi.withdrawChangeRequest(...args)),
+  listPendingChangeRequests: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listPendingChangeRequests(...args)),
+  reviewChangeRequest: (...args) => import('./mock/index.ts').then((m) => m.mockApi.reviewChangeRequest(...args)),
+  claimProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.claimProject(...args)),
+  releaseProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.releaseProject(...args)),
+  submitMoney: (...args) => import('./mock/index.ts').then((m) => m.mockApi.submitMoney(...args)),
+  resubmitMoney: (...args) => import('./mock/index.ts').then((m) => m.mockApi.resubmitMoney(...args)),
+  uploadPublicImage: (...args) => import('./mock/index.ts').then((m) => m.mockApi.uploadPublicImage(...args)),
+  actOnMoney: (...args) => import('./mock/index.ts').then((m) => m.mockApi.actOnMoney(...args)),
+  listProjectMoney: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listProjectMoney(...args)),
+  listMyMoney: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listMyMoney(...args)),
+  getMoneyHistory: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getMoneyHistory(...args)),
   startProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.startProject(...args)),
   completeProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.completeProject(...args)),
   cancelProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.cancelProject(...args)),
@@ -30,5 +44,5 @@ const mock: ApiAdapter = {
   updateMyProfile: (...args) => import('./mock/index.ts').then((m) => m.mockApi.updateMyProfile(...args))
 }
 const api = isMockMode ? mock : httpApi
-export const { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } = api
+export const { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, claimProject, releaseProject, submitChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest, submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } = api
 export async function resetMockData() { if (isMockMode) (await import('./mock/index.ts')).resetMockData() }

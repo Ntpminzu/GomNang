@@ -21,6 +21,8 @@ import { isPublicProject } from './public-projects.ts'
 
 /** Thứ tự = độ ưu tiên hiển thị: việc chặn người khác lên trước. */
 export const TASK_KINDS = [
+  /** Khoản tiền chờ chủ dự án đối soát (SCRUM-16/17). */
+  'reconcile_money',
   'review_project',
   'confirm_contributions',
   'review_expenses',

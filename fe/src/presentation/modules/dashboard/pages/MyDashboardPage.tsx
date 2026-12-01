@@ -7,6 +7,7 @@ import {
   FilePen,
   Flag,
   HandHeart,
+  Landmark,
   PackageCheck,
   Play,
   ReceiptText,
@@ -21,11 +22,13 @@ import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader, Sectio
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { ContributionStatusBadge } from '@/presentation/modules/contributions/index.ts'
+import { MyMoneyList } from '@/presentation/modules/contributions/components/MyMoneyList.tsx'
 import { ProjectCard } from '@/presentation/modules/projects/components/ProjectCard.tsx'
 import { useSession } from '@/presentation/providers/SessionProvider.tsx'
 
 /** Mỗi loại việc: biểu tượng, nút bấm, và tab của trang dự án cần mở. */
 const TASK: Record<TaskKind, { Icon: LucideIcon; action: string; tab?: string }> = {
+  reconcile_money: { Icon: Landmark, action: 'Đối soát', tab: 'reconcile' },
   review_project: { Icon: ShieldCheck, action: 'Xác minh' },
   confirm_contributions: { Icon: PackageCheck, action: 'Xác nhận', tab: 'contributions' },
   review_expenses: { Icon: ReceiptText, action: 'Duyệt chi', tab: 'ledger' },
@@ -132,6 +135,8 @@ function Dashboard({ name }: { name: string }) {
               </ul>
             )}
           </section>
+
+          <MyMoneyList mode={mode} />
 
           <section aria-labelledby="my-contributions-title">
             <SectionHeading id="my-contributions-title">Đóng góp của tôi</SectionHeading>

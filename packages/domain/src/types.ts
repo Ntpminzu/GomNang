@@ -69,6 +69,14 @@ export type ProjectRow = {
   /** Optional để đọc được dữ liệu mock cũ. */
   payout?: PayoutInput | null
   rejectionReason: string | null
+  /** Phương án xử lý tiền/hiện vật khi huỷ (SCRUM-30), công khai. Optional cho dữ liệu cũ. */
+  dispositionPlan?: string | null
+  /** Verifier đang giữ hồ sơ, thời điểm và mã lượt nhận (SCRUM-38). */
+  claimedBy?: string | null
+  claimId?: string | null
+  /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt (SCRUM-32). */
+  payoutChangedAt?: string | null
+  claimedAt?: string | null
   /** Báo cáo tổng kết, có khi dự án hoàn thành. */
   report: string | null
   createdAt: string
@@ -277,6 +285,15 @@ export type ProjectDetailData = ProjectSummary & {
   treasurer: UserRef | null
   rejectionReason: string | null
   report: string | null
+  /** Công khai cùng lý do huỷ (SCRUM-30). Optional đến khi BE trả trường này. */
+  dispositionPlan?: string | null
+  /** Hồ sơ chờ xác minh đang do ai giữ (SCRUM-38); chỉ verifier/admin/chủ dự án thấy. Optional đến khi BE trả. */
+  claim?: import('./claim.ts').VerificationClaim | null
+  /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt; công khai để hiện banner 30 ngày. */
+  payoutChangedAt?: string | null
+  /** Hướng dẫn chuyển khoản theo người xem (SCRUM-43); null kèm lý do. Optional đến khi BE trả. */
+  transferInstructions?: import('./money.ts').TransferInstructions | null
+  transferUnavailableReason?: import('./money.ts').TransferUnavailableReason | null
   contributions: Contribution[]
   auditLog: AuditEntry[]
   latestAssessment: Assessment | null
@@ -291,6 +308,8 @@ export type ReviewProjectResult = ProjectDetail | { id: string; status: 'draft';
 
 export type QueueItem = ProjectSummary & {
   coordinator: UserRef
+  /** Ai đang giữ hồ sơ (SCRUM-38). Optional đến khi BE trả trường này; null = chưa ai nhận. */
+  claim?: import('./claim.ts').VerificationClaim | null
   latestAssessment: Assessment | null
 }
 
@@ -327,7 +346,8 @@ export type TransitionTarget = 'delivered' | 'confirmed' | 'cancelled'
 /** `note`: ghi chú khi bàn giao hoặc lý do huỷ — lưu vào sổ ghi vết. */
 export type TransitionInput = { to: TransitionTarget; note?: string }
 export type CompleteInput = { report: string }
-export type CancelInput = { reason: string }
+/** dispositionPlan (SCRUM-30/31): bắt buộc khi đã có khoản được xác nhận, xem cancellation.ts. */
+export type CancelInput = { reason: string; dispositionPlan?: string }
 export type UpdateInput = { body: string }
 export type ExpenseInput = { needItemId: string; amount: number; description: string; receiptUrl?: string; receiptFileId?: string }
 /** Thông tin file đã tải lên, không kèm nội dung. Nội dung lấy qua GET /api/files/:id theo quyền. */

@@ -532,6 +532,40 @@ Các bảng dưới đây mô tả hành vi mục tiêu của giai đoạn 2. Đ
 - Số tiền là số nguyên VND. Khi có nhu cầu tiền trong bản nháp, BE tự gán đơn vị VND. Dữ liệu cũ quy đổi “nghìn đồng” ×1.000, “triệu đồng” ×1.000.000. Đơn vị khác được gắn cờ để chủ dự án sửa trước khi nhận khoản mới. [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23)
 - Cờ ẩn tách khỏi trạng thái vòng đời. Danh sách, tìm kiếm và lịch sử hồ sơ công khai loại dự án bị ẩn. Chi tiết, lịch sử tiền và file trả `404` cho người ngoài. SSE đang mở nhận `access-lost` rồi đóng. Chủ dự án vẫn đối soát khoản đã gửi trước khi ẩn. Người góp vẫn có thể rút khoản của mình ở trạng thái cho phép. [SCRUM-15](https://phaman0301.atlassian.net/browse/SCRUM-15) [SCRUM-18](https://phaman0301.atlassian.net/browse/SCRUM-18) [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-41](https://phaman0301.atlassian.net/browse/SCRUM-41) [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49) [SCRUM-69](https://phaman0301.atlassian.net/browse/SCRUM-69)
 
+### Đề xuất contract nhóm 1–4 (Khanh, 01/12/2026) — FE đã làm theo, chờ BE
+
+FE làm trước các phiếu 80, 33, 40/44/46/48/50/52/17, 27/29/31/54. Với **32, 38, 43, 45** FE đã căn đúng kế hoạch An đẩy lên main hôm nay ([32](superpowers/plans/2026-12-01-scrum-32.md), [38](superpowers/plans/2026-12-01-scrum-38.md), [43](superpowers/plans/2026-12-01-scrum-43.md), [45](superpowers/plans/2026-12-01-scrum-45.md)); kiểu dùng chung ở `packages/domain` theo đúng tên trường trong các kế hoạch đó. Phần **47, 49, 51, 16, 28, 30, 53** chưa có kế hoạch BE nên dưới đây là đề xuất của FE — An đổi gì thì sửa mục này và kiểu trong domain, FE chỉ cần đổi adapter `fe/src/libs/api/http/*.ts`.
+
+Mọi trường mới trên `ProjectDetail` là **optional**: `undefined` nghĩa là BE chưa hỗ trợ và FE giữ hành vi cũ, nên merge FE trước không làm hỏng màn hiện có. Lỗi theo mục 2: schema 400 + `details`, nghiệp vụ 422, trạng thái 409, ngoài quyền 404.
+
+**Theo kế hoạch An (FE đã làm theo)**
+
+| Phiếu | FE gọi | Kiểu (domain) |
+| --- | --- | --- |
+| 38/80 | `POST /projects/{id}/claim` `{expectedSubmissionNo}` → `{claim}`; `POST /projects/{id}/release` `{claimId, expectedSubmissionNo}` → `{claim:null}`; `POST /admin/projects/{id}/assign` `{verifierId, reason, expectedSubmissionNo}`; review/AI gửi thêm `claimId`. Hàng chờ và `?view=verification` đọc `claim`. | [claim.ts](../packages/domain/src/claim.ts) `VerificationClaim {claimId, claimedBy, claimedAt, expiresAt}`; `VerificationRoundInput.claimId` |
+| 32/33 | `POST/GET /projects/{id}/change-requests`, `POST …/{requestId}/withdraw`, `POST …/{requestId}/review`, `GET /verification-change-requests?status=pending` (đọc `{items}`). Body chỉ chứa nhóm đổi. | [change-request.ts](../packages/domain/src/change-request.ts) `ChangeSet`, `ChangeRequestDetail`, `validateChangeSet` |
+| 43/44 | `ProjectDetail.transferInstructions {bankCode, bankName, accountName, accountNumber, eligibleNeedItemIds, suggestedContent} \| null` + `transferUnavailableReason` (enum 5 giá trị). Nút góp tiền chỉ hiện ở hạng mục trong `eligibleNeedItemIds`. | [money.ts](../packages/domain/src/money.ts) `TransferInstructions`, `TRANSFER_UNAVAILABLE_REASONS` |
+| 45/46 | `POST /projects/{id}/money-contributions` multipart: part `metadata` `{needItemId, amountVnd, anonymous?, transactionCode?, transferTime?}` + part `image`, header `Idempotency-Key` (giữ nguyên khi thử lại). Response receipt. | `MoneySubmitMetadata`, `MoneyReceipt` |
+
+Cần An bổ sung cho FE: số lần nộp đang chờ trong danh sách quản trị (`AdminProjectItem`) để form "Giao lại" gửi đúng `expectedSubmissionNo` — hiện FE gửi `null`.
+
+**Đề xuất của FE (chưa có kế hoạch BE)**
+
+| Phiếu | API đề xuất | Response / lỗi |
+| --- | --- | --- |
+| 47/48 | `GET /projects/{id}/money-contributions?status=submitted,needs_info` (chủ) | `MoneyContribution[]` cũ nhất trước, có `duplicate {image, transactionCode}` chỉ cho chủ. Người khác 404. |
+| 47/49/50 | `PATCH /money-contributions/{id}` `{action:'confirm', publicImageFileId?, redactionConfirmed?}` \| `{action:'request_info'\|'reject', reason}` \| `{action:'withdraw'}` | `MoneyContribution`. Lặp/sai trạng thái 409 `INVALID_TRANSITION` (UPDATE có điều kiện). Người góp tự xác nhận 403 `SELF_CONFIRMATION`. Thiếu lý do 422 `REASON_REQUIRED`. Confirm cộng đúng một lần vào `confirmedQty`. |
+| 49/50 | `POST /money-contributions/{id}/proofs` multipart `metadata {transactionCode?, transferTime?}` + `image` | Về `submitted`; lần nộp lại thứ 4 → `rejected`, `reason = "Quá số lần nộp lại"` (vẫn 200). |
+| 51/52 | `POST /money-contributions/{id}/public-image` (ảnh đã che, chủ, nội dung file + `x-file-name`) → `FileMeta`; `GET /projects/{id}/money-history` → `MoneyHistoryItem {id, donorName, amountVnd, needLabel, confirmedAt, publicImage \| null}` | Chỉ `confirmed`; ẩn danh "Nhà hảo tâm ẩn danh"; `publicImage` chỉ có khi đã tích đã che, không bao giờ thay bằng ảnh gốc. |
+| 50 | `GET /me/money-contributions` | `MoneyContribution[]` của chính mình, `duplicate: null`. |
+| 16/17 | `GET /me/dashboard` | `tasks` thêm loại `reconcile_money`, FE mở `/projects/{id}?tab=reconcile`. |
+| 28/29 | `POST /projects/{id}/complete` (không đổi) | Còn khoản tiền chờ → 409 kèm message nêu nguyên nhân; FE giữ báo cáo đã gõ. |
+| 30/31 | `POST /projects/{id}/cancel` `{reason, dispositionPlan?}` | Luật [cancellation.ts](../packages/domain/src/cancellation.ts): bắt buộc 10–1000 ký tự khi đã có khoản `confirmed`, sai → 422 `details.dispositionPlan`. `ProjectDetail.dispositionPlan` công khai. |
+| 53/54 | `POST /projects/{id}/expenses` (không đổi) | `Expense.status` có thể `approved` ngay; hết số dư khi ghi đồng thời → 409 `EXCEEDS_BALANCE` (FE hiện dưới ô số tiền). |
+| 39/40 | `rules.ts` (`canCommit`, `canTransitionContribution`) | FE lấy nút từ `allowedTransitions` và ẩn nút góp với chủ dự án; BE 39 chỉ cần đổi luật domain. |
+
+**Tình trạng:** FE + mock + test mock (`fe/tests/mock-api.test.ts`) theo mục này. Đã kiểm trên trình duyệt (mock) luồng chủ dự án và người góp; giao diện phía verifier (nhận/nhả, so sánh đề nghị sửa) chưa kiểm được trên trình duyệt vì mock không đăng nhập verifier và BE chưa có API.
+
 ### Tiêu chí tích hợp bổ sung sau rà Jira
 
 Các dòng dưới đây làm rõ hành vi mục tiêu trên ticket. Các chi tiết API ở cột **Cần chốt** vẫn được thống nhất trước khi triển khai nhóm tương ứng.

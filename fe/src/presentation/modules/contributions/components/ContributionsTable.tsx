@@ -5,7 +5,7 @@ import { Ban, PackageCheck, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { allowedTransitions } from '@gomnang/domain/rules.ts'
 import { CONTRIBUTION_STATUS_LABEL, type Contribution, type ContributionStatus } from '@gomnang/domain/types.ts'
-import { transitionContribution, withDemoMode } from '@/libs/api/index.ts'
+import { toApiError, transitionContribution, withDemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { projectRef } from '@/libs/utils/project.ts'
@@ -64,7 +64,15 @@ function ContributionRows({ project, user, mode, onChanged }: PanelProps) {
 
   const confirm = (c: Contribution) =>
     run(
-      () => transitionContribution(c.id, { to: 'confirmed' }, mode),
+      async () => {
+        try {
+          return await transitionContribution(c.id, { to: 'confirmed' }, mode)
+        } catch (err) {
+          // 403/409 (không đúng vai, đã được xử lý ở tab khác): tải lại bảng để thấy trạng thái thật (SCRUM-40).
+          if ([403, 409].includes(toApiError(err).status)) await onChanged()
+          throw err
+        }
+      },
       () => {
         toast.success(`Đã xác nhận ${c.needLabel} (${c.quantity} ${c.unit}) của ${c.contributor.name}.`)
         return onChanged()

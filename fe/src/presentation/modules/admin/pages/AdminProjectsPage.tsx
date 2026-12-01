@@ -16,6 +16,7 @@ import { NativeSelect, NativeSelectOption } from '@/presentation/components/ui/n
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { StatusBadge } from '@/presentation/modules/projects/components/status.tsx'
 import { AdminGate, Pager } from '../components/AdminParts.tsx'
+import { AssignDialog } from '../components/AssignDialog.tsx'
 import { toQuery, useUrlFilters } from '../hooks/use-url-filters.ts'
 
 /** Khớp moderationBody ở be/src/modules/admin/admin.schema.ts. */
@@ -116,7 +117,7 @@ function ProjectModeration() {
           ) : (
             <div aria-busy={refreshing} className={cn('overflow-hidden rounded-xl border bg-card transition-opacity', refreshing && 'opacity-60')}>
               {/* Một bố cục cho mọi màn: dưới md mỗi dòng là một thẻ, từ md trở lên thành hàng của bảng. */}
-              <div aria-hidden="true" className="hidden gap-4 border-b bg-muted/50 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_140px]">
+              <div aria-hidden="true" className="hidden gap-4 border-b bg-muted/50 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_220px]">
                 <span>Dự án</span>
                 <span>Người điều phối</span>
                 <span>Trạng thái</span>
@@ -139,7 +140,7 @@ function ProjectModeration() {
 function ProjectRow({ project: p, onChanged }: { project: AdminProjectItem; onChanged: () => Promise<void> }) {
   const hide = !p.moderation
   return (
-    <li className={cn('grid gap-3 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_140px] md:items-center md:gap-4', p.moderation && 'bg-destructive/5')}>
+    <li className={cn('grid gap-3 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_220px] md:items-center md:gap-4', p.moderation && 'bg-destructive/5')}>
       <div className="min-w-0">
         <Link href={`/projects/${p.id}`} className={cn(linkClass, 'line-clamp-2 break-words')}>
           {p.name}
@@ -167,7 +168,8 @@ function ProjectRow({ project: p, onChanged }: { project: AdminProjectItem; onCh
           </Badge>
         )}
       </div>
-      <div className="md:text-right">
+      <div className="flex flex-wrap gap-2 md:justify-end">
+        {p.status === 'pending_verification' && !p.moderation && <AssignDialog projectId={p.id} projectName={p.name} onDone={onChanged} />}
         <TextDialog
           id={`moderation-reason-${p.id}`}
           title={hide ? `Ẩn “${p.name}”?` : `Khôi phục “${p.name}”?`}

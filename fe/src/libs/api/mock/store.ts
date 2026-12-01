@@ -1,3 +1,7 @@
+import type { ChangeRequestDetail } from '@gomnang/domain/change-request.ts'
+import { suggestedContent } from '@gomnang/domain/money.ts'
+import { findBank } from '@gomnang/domain/banks.ts'
+import { eligibleMoneyNeeds, transferReason, type MoneyRow } from './money.ts'
 import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
 import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
 import {
@@ -56,6 +60,10 @@ export type Store = {
   assessments: AssessmentRow[]
   updates: UpdateRow[]
   expenses: ExpenseRow[]
+  /** Đề nghị sửa dự án công khai (SCRUM-32/33). Optional để đọc được dữ liệu mock cũ. */
+  changeRequests?: ChangeRequestDetail[]
+  /** Khoản tiền khai báo kèm ảnh (SCRUM-45…51). Optional để đọc được dữ liệu mock cũ. */
+  money?: MoneyRow[]
 }
 
 // v3: thêm bảng tin, sổ chi, ca tình nguyện — đổi khoá để dữ liệu cũ (thiếu các trường này) không làm vỡ trang.
@@ -175,6 +183,15 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
   })
   const visible = projectDetailForViewer(detail, user)
   if (!visible) throw projectNotFound()
+  // SCRUM-43: hướng dẫn chuyển khoản khi dự án có nhu cầu tiền và đang nhận; không thì kèm lý do.
+  if (visible.needs.some((n) => n.kind === 'money')) {
+    const eligible = eligibleMoneyNeeds(store, project.id)
+    const reason = transferReason(project, user?.id ?? null, eligible)
+    const payout = project.payout
+    visible.transferInstructions =
+      reason || !payout || !user ? null : { ...payout, bankName: findBank(payout.bankCode)?.name ?? payout.bankCode, eligibleNeedItemIds: eligible, suggestedContent: suggestedContent(project.id, user.id) }
+    visible.transferUnavailableReason = reason
+  }
   return visible
 }
 

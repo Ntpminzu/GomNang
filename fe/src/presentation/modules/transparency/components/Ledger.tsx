@@ -24,7 +24,7 @@ type Entry =
 
 /**
  * Sổ thu chi công khai (kiểu Open Collective): mỗi hạng mục tiền là một quỹ.
- * Thu = tiền đã được xác nhận nhận; chi = khoản người phụ trách tài chính ghi và người điều phối đã duyệt.
+ * Thu = tiền đã được xác nhận nhận; chi = khoản chi có hiệu lực (TC-09/10). Dự án cũ còn khoản chờ duyệt thì vẫn hiện cột này.
  */
 export function Ledger({ project, mode, onChanged }: PanelProps) {
   const { busy, error, run } = useAction()
@@ -67,8 +67,7 @@ export function Ledger({ project, mode, onChanged }: PanelProps) {
     <div className="space-y-4">
       <p className="flex gap-2 text-sm text-muted-foreground">
         <Scale className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-        Chỉ tính tiền đã được xác nhận nhận. Mỗi khoản chi do người phụ trách tài chính ghi và phải được người điều phối duyệt — hai người
-        khác nhau.
+        Chỉ tính tiền đã được xác nhận nhận. Mỗi khoản chi có chứng từ công khai; số dư = thu − chi theo từng hạng mục.
       </p>
 
       <ul className="grid gap-3 sm:grid-cols-2" aria-label="Các quỹ của dự án">
@@ -90,19 +89,26 @@ export function Ledger({ project, mode, onChanged }: PanelProps) {
               >
                 <div className="h-full bg-primary" style={{ width: `${spentPct}%` }} />
               </div>
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+              <dl className={cn('mt-3 grid gap-2 text-xs', l.pending > 0 ? 'grid-cols-4' : 'grid-cols-3')}>
                 <div>
-                  <dt className="text-muted-foreground">Đã nhận</dt>
-                  <dd className="font-semibold tabular-nums">{fmt(l.received)}</dd>
+                  <dt className="text-muted-foreground">Thu</dt>
+                  <dd className="font-semibold text-success tabular-nums">{fmt(l.received)}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Đã chi</dt>
+                  <dt className="text-muted-foreground">Chi</dt>
                   <dd className="font-semibold tabular-nums">{fmt(l.spent)}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Chờ duyệt</dt>
-                  <dd className={cn('font-semibold tabular-nums', l.pending > 0 && 'text-warning')}>{fmt(l.pending)}</dd>
+                  <dt className="text-muted-foreground">Số dư</dt>
+                  <dd className="font-semibold tabular-nums">{fmt(l.balance)}</dd>
                 </div>
+                {/* Chỉ dự án cũ còn khoản chi chờ duyệt theo quy trình trước. */}
+                {l.pending > 0 && (
+                  <div>
+                    <dt className="text-muted-foreground">Chờ duyệt</dt>
+                    <dd className="font-semibold text-warning tabular-nums">{fmt(l.pending)}</dd>
+                  </div>
+                )}
               </dl>
               <p className="mt-2 text-xs text-muted-foreground">
                 Mục tiêu {fmt(l.budget)} {l.unit}
@@ -114,7 +120,7 @@ export function Ledger({ project, mode, onChanged }: PanelProps) {
 
       {project.permissions.actions.recordExpense && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed p-4">
-          <p className="text-sm text-muted-foreground">Bạn phụ trách tài chính. Ghi mỗi khoản chi ngay khi chi, kèm link ảnh hoá đơn.</p>
+          <p className="text-sm text-muted-foreground">Ghi mỗi khoản chi ngay khi chi, kèm ảnh hoá đơn hoặc PDF chứng từ.</p>
           <ExpenseDialog projectId={project.id} lines={lines} mode={mode} onDone={onChanged} />
         </div>
       )}
@@ -131,7 +137,10 @@ export function Ledger({ project, mode, onChanged }: PanelProps) {
                   <ArrowDownLeft className="size-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Nhận từ {entry.who}</p>
+                  <p className="text-sm font-medium">
+                    <span className="mr-1.5 text-xs font-semibold text-success uppercase">Thu</span>
+                    Nhận từ {entry.who}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     {entry.label} · {formatTime(entry.at)}
                   </p>
@@ -184,7 +193,10 @@ function ExpenseRow({
           <ArrowUpRight className="size-4" />
         </span>
         <div className="min-w-0 space-y-1">
-          <p className={cn('text-sm font-medium', rejected && 'text-muted-foreground')}>{e.description}</p>
+          <p className={cn('text-sm font-medium', rejected && 'text-muted-foreground')}>
+            <span className="mr-1.5 text-xs font-semibold text-primary uppercase">Chi</span>
+            {e.description}
+          </p>
           <p className="text-xs text-muted-foreground">
             {e.needLabel} · ghi bởi {e.recordedBy.name} · {formatTime(e.createdAt)}
             {e.reviewedBy && ` · ${e.status === 'approved' ? 'duyệt' : 'từ chối'} bởi ${e.reviewedBy.name}`}

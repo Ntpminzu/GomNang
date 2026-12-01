@@ -361,7 +361,7 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
 }
 
 /** Tài khoản nhận tiền của chủ dự án; verifier đối chiếu khi duyệt, chỉ chủ dự án và verifier xem được. */
-function PayoutFields({ payout, errors, onChange }: { payout: PayoutInput; errors: FieldErrors; onChange: (patch: Partial<PayoutInput>) => void }) {
+export function PayoutFields({ payout, errors, onChange }: { payout: PayoutInput; errors: FieldErrors; onChange: (patch: Partial<PayoutInput>) => void }) {
   return (
     <fieldset className="space-y-4 rounded-xl border bg-muted/40 p-4">
       <legend className="flex items-center gap-2 px-1 text-sm font-semibold">

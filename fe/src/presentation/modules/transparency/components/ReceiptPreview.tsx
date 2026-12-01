@@ -16,7 +16,7 @@ export const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1,
  * Xem chứng từ ngay trong trang. File lấy qua API kèm phiên đăng nhập (không mở thẳng link được vì token không nằm trong cookie),
  * nên tải về thành blob rồi hiện ảnh hoặc PDF; máy chủ trả 404 nếu người xem không có quyền.
  */
-export function ReceiptPreview({ file, mode }: { file: FileMeta; mode: DemoMode }) {
+export function ReceiptPreview({ file, mode, label = 'Xem chứng từ' }: { file: FileMeta; mode: DemoMode; label?: string }) {
   const [url, setUrl] = useState<string | null>(null)
   const { busy, error, run, clear } = useAction()
 
@@ -34,12 +34,12 @@ export function ReceiptPreview({ file, mode }: { file: FileMeta; mode: DemoMode 
       <DialogTrigger asChild>
         <Button variant="link" className="h-auto min-h-6 gap-1 p-0 text-xs">
           <Paperclip className="size-3" aria-hidden="true" />
-          Xem chứng từ
+          {label}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="break-all">Chứng từ: {file.name}</DialogTitle>
+          <DialogTitle className="break-all">{file.name}</DialogTitle>
           <DialogDescription>
             {file.mime === 'application/pdf' ? 'File PDF' : 'Ảnh'} · {fileSize(file.size)}
           </DialogDescription>

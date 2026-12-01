@@ -1,6 +1,8 @@
-import { EyeOff, Landmark } from 'lucide-react'
+import { EyeOff, Landmark, RefreshCw } from 'lucide-react'
+import { PAYOUT_CHANGE_BANNER_DAYS } from '@gomnang/domain/change-request.ts'
 import type { ProjectDetail, SessionUser } from '@gomnang/domain/types.ts'
 import { formatTime } from '@/libs/utils/date.ts'
+import { formatDate } from '@/libs/utils/project.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/presentation/components/ui/alert.tsx'
 
 /**
@@ -14,8 +16,19 @@ export function ProjectNotices({ project, user }: { project: ProjectDetail; user
   const moneyBlocked =
     isOwner && project.status !== 'draft' && moneyNeeds.length > 0 && (!project.payout || moneyNeeds.some((n) => n.moneyUnitReviewRequired))
 
+  // DA-13: đổi tài khoản nhận tiền qua đề nghị sửa đã duyệt thì báo công khai trong 30 ngày.
+  const changedAt = project.payoutChangedAt ? Date.parse(project.payoutChangedAt) : Number.NaN
+  const payoutJustChanged = Date.now() - changedAt < PAYOUT_CHANGE_BANNER_DAYS * 86_400_000
+
   return (
     <>
+      {payoutJustChanged && (
+        <Alert className="border-warning/40 bg-warning/5">
+          <RefreshCw aria-hidden="true" />
+          <AlertTitle>Tài khoản nhận tiền đã đổi ngày {formatDate(project.payoutChangedAt!.slice(0, 10))}</AlertTitle>
+          <AlertDescription>Người xác minh đã duyệt thay đổi. Chuyển khoản theo thông tin mới nhất trên trang này.</AlertDescription>
+        </Alert>
+      )}
       {project.permissions.view.moderation && project.moderation && (
         <Alert variant="destructive" className="border-destructive/40 bg-destructive/5">
           <EyeOff aria-hidden="true" />
