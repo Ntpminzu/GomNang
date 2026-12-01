@@ -16,6 +16,7 @@ const mock: ApiAdapter = {
   getVerificationProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getVerificationProject(...args)),
   getSubmissionHistory: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getSubmissionHistory(...args)),
   submitChangeRequest: (...args) => import('./mock/index.ts').then((m) => m.mockApi.submitChangeRequest(...args)),
+  getChangeRequest: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getChangeRequest(...args)),
   listChangeRequests: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listChangeRequests(...args)),
   withdrawChangeRequest: (...args) => import('./mock/index.ts').then((m) => m.mockApi.withdrawChangeRequest(...args)),
   listPendingChangeRequests: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listPendingChangeRequests(...args)),
@@ -43,5 +44,5 @@ const mock: ApiAdapter = {
   updateMyProfile: (...args) => import('./mock/index.ts').then((m) => m.mockApi.updateMyProfile(...args))
 }
 const api = isMockMode ? mock : httpApi
-export const { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, submitChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest, submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory, startProject, completeProject, cancelProject, recordOwnContribution, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } = api
+export const { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, submitChangeRequest, getChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest, submitMoney, resubmitMoney, uploadPublicImage, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory, startProject, completeProject, cancelProject, recordOwnContribution, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } = api
 export async function resetMockData() { if (isMockMode) (await import('./mock/index.ts')).resetMockData() }

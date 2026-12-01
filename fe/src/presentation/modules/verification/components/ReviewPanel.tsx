@@ -78,7 +78,7 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
       </p>
       <CoordinatorDossier id={project.coordinator.id} mode={mode} />
       {!submissions && !blocked ? (
-        <a href={withDemoMode(`/projects/${project.id}?view=verification`, mode)} className={linkClass}>Mở hồ sơ xác minh</a>
+        <Link href={withDemoMode(`/projects/${project.id}?view=verification`, mode)} className={linkClass}>Mở hồ sơ xác minh</Link>
       ) : blocked ? (
         <p className="mt-4 text-sm text-muted-foreground">{blocked}</p>
       ) : (

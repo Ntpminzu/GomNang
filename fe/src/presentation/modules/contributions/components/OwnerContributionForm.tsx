@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { remainingOwnerContributionQuantity } from '@gomnang/domain/rules.ts'
 import type { NeedItem } from '@gomnang/domain/types.ts'
 import { recordOwnContribution } from '@/libs/api/index.ts'
 import { ErrorAlert } from '@/presentation/components/index.ts'
@@ -31,7 +32,7 @@ export function OwnerContributionForm({ project, need, mode, onChanged }: PanelP
       }, onChanged)
     }}>
       <label>{money ? 'Số tiền đã đưa vào quỹ (VND)' : `Số lượng đã thực hiện (${need.unit})`}
-        <input className="block w-full rounded border p-2" type="number" min="1" max={need.targetQty - need.committedQty}
+        <input className="block w-full rounded border p-2" type="number" min="1" max={remainingOwnerContributionQuantity(need)}
           step="1" required disabled={busy} value={quantity} onChange={(event) => { setQuantity(event.target.value); key.current = null }} />
       </label>
       {money && <label>Ảnh chứng từ (bắt buộc)

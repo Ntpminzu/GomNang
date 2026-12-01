@@ -10,17 +10,17 @@
 
 | Công việc | Trạng thái | Bằng chứng hoặc điều kiện hoàn thành |
 |---|---|---|
-| 1. Contract, DTO, caller | Đang làm | Nhánh role tại 599db48. Đã xác định caller HTTP, mock, Postman và E2E. |
-| 2. Kiểm kê DB và dữ liệu cũ | Đang rà | DB cấu hình có 5 dự án Verifier đứng tên, 2 quan hệ phụ trách tài chính và 3 khoản góp chưa đóng. Cần An duyệt từng trường hợp trước khi bật quyền. |
-| 3. Phân quyền User trên BE/FE | Đang làm | Đã thêm luật vai và chặn URL tạo dự án. Đang kiểm bằng fixture tài khoản cũ. |
-| 4. Xác minh trực tiếp và đúng lần nộp | Đang làm | Đã bắt buộc key ở schema, DTO, mock và caller. Test schema đạt. Đang chạy hồi quy HTTP. |
-| 5. Chủ dự án tự đóng góp | Đã kiểm API | PGlite kiểm 3 hạng mục, ảnh bắt buộc cho tiền, retry, 403, số dòng audit và thực nhận. Đã thêm form FE. Còn E2E và kiểm sổ thu trên nhánh tích hợp. |
-| 6. Tích hợp 32, 39, 43, 45 | Chờ | Kiểm riêng từng diff và migration trên DB thử nghiệm. |
-| 7. Hồi quy, Postman và bàn giao | Đang kiểm | Trên nhánh role: 80 test domain, 194 BE và 37 FE đạt. Typecheck đạt. Đã cập nhật 2 file Word và đọc lại 8 ticket Jira về chủ tự góp. Còn kiểm E2E, đồng thời PostgreSQL và nhánh tích hợp. |
+| 1. Contract, DTO, caller | Đã đồng bộ | Contract, DTO, HTTP, mock, form và mẫu Postman. 8 mục Jira về chủ tự góp được đọc lại sau khi sửa. |
+| 2. Kiểm kê DB và dữ liệu cũ | Đã kiểm kê, chờ An duyệt | DB cấu hình có 5 dự án Verifier đứng tên, 2 quan hệ phụ trách tài chính và 3 khoản góp chưa đóng. Cần An duyệt từng trường hợp trước khi bật quyền. |
+| 3. Phân quyền User trên BE/FE | Đã kiểm BE và FE | Chặn sai vai cả mutation và form. E2E kiểm từng vai và giữ luồng Admin cấp Verifier. Kiểm fixture DB với ID chủ là Verifier cũ. |
+| 4. Xác minh trực tiếp và đúng lần nộp | Đã kiểm | HTTP và E2E duyệt/trả, AI, legacy null, lệch lần nộp và hai Verifier cùng xem hồ sơ. PostgreSQL 18 cho một quyết định và một audit. |
+| 5. Chủ dự án tự đóng góp | Đã kiểm API và sổ thu | Ảnh hợp lệ được lưu riêng, ảnh hỏng trả 415. Hiện vật và công sức gửi body rỗng. Retry giữ biên nhận và tổng thu 500.000đ. Có E2E cho form hiện vật. |
+| 6. Tích hợp 32, 39, 43, 45 | Đã tích hợp cục bộ | SCRUM-32 `b1cc4e1` (2/2), 39 `3465332` (14/14), 43 `56696dd` (2/2), 45 `6b8122f` (45/45 API cùng ca hồi quy), rà chéo `3952b5f`. Đã chạy bộ E2E và kiểm lại nhóm trang dự án sau rà chéo. |
+| 7. Hồi quy, Postman và bàn giao | Đã kiểm kỹ thuật | 311 test nhánh role và 318 test nhánh tích hợp đạt. Typecheck và build đạt cả hai nhánh. E2E theo các lượt trong phần kiểm chứng. An/Khanh có thể review từng commit. Dữ liệu cũ chờ An duyệt trước phát hành. |
 
 ### Kiểm kê chỉ đọc ngày 01/12/2026
 
-DB PostgreSQL cấu hình cho BE hiện có 10 quan hệ thuộc 3 tài khoản Verifier. Không tìm thấy quan hệ Admin trong ba cột được rà. Một dự án đã hủy, chín quan hệ cần đối chiếu trước khi áp phân quyền. Phương án dưới đây để An duyệt từng dòng. Chạy lại truy vấn trước phát hành.
+Journal trên DB PostgreSQL cấu hình cho BE có 22 mục, đối chiếu đúng hash và thứ tự đến `0021_verification_decisions`. Cột claim, bảng khai tiền SCRUM-45 và audit giao hồ sơ chưa xuất hiện. DB hiện có 10 quan hệ thuộc 3 tài khoản Verifier. Không tìm thấy quan hệ Admin trong ba cột được rà. Một dự án đã hủy, chín quan hệ cần đối chiếu trước khi áp phân quyền. Phương án dưới đây để An duyệt từng dòng. Chạy lại truy vấn trước phát hành.
 
 | ID tài khoản Verifier | ID dự án | ID bản ghi | Quan hệ | Trạng thái | Đề nghị An xem xét |
 |---|---|---|---|---|---|
@@ -132,10 +132,25 @@ Tạo nhánh tích hợp từ commit đã qua bước 2–3. Dùng diff từng c
 - [ ] **Migration:** truy vấn chỉ đọc journal, cột/constraint và số audit `project_assigned` ở từng môi trường. Nếu 0022 đã áp, giữ lịch sử migration và khả năng đọc audit cũ, dừng tạo audit giao mới. Đề xuất dọn cột claim bằng migration tiến riêng sau khi mọi caller cũ ngừng dùng. Nếu chưa áp, kiểm dựng DB sạch với toàn chuỗi 0023–0027, snapshot và journal trước khi chốt giữ 0022 rồi dọn hay tái lập chuỗi chưa phát hành. Không suy trạng thái DB chung từ file trong nhánh. Kiểm cả nâng DB có dữ liệu và tạo DB mới.
 - [ ] **Giao điểm còn lại:** 47–50 kiểm User + chủ/khoản góp ở từng mutation khi triển khai; 51–55 kiểm đọc công khai/chứng từ riêng và quyền ghi chi; 59/60 kiểm role, trạng thái, xung đột mỗi lượt tool, FE phản ứng khi mất quyền; 67/68 kiểm phiên bị thu hồi khi có chức năng khóa; 69–72 kiểm ẩn/khôi phục và audit. Ghi ticket phụ trách và phần sẵn sàng ở API contract.
 
+## Kết quả thử migration và PostgreSQL tại máy
+
+- Dựng PGlite mới đến migration tích hợp 0027 qua bộ tích hợp. Thử nâng từ 0021 và từ 0022 của nhánh role, mỗi đường với dự án và khoản góp đã tồn tại. Mỗi lượt đủ 28 mục journal, giữ đúng khoản góp và cấp mã chuyển cho dự án cũ. `drizzle-kit check` đạt.
+- Nhánh tích hợp dành số 0022 cho luồng tự góp và xếp migration 0023–0027 ngay sau nó. Nếu gặp DB đã áp bản 0022 có claim của nhánh ticket, journal sẽ phát hiện lệch và môi trường đó cần đường nâng riêng giữ audit cũ. DB cấu hình đang ở 0021 nên không cần đường nâng riêng.
+- PostgreSQL 18.3, hai pool độc lập và hai phiên Verifier. Cả hai cùng đọc lần nộp 1. Một request 200, một 409 `PROJECT_NOT_PENDING`, đúng một quyết định và một audit trên cả hai nhánh. PostgreSQL cục bộ thiếu pgvector nên riêng bài kiểm khóa dùng cột mảng thay cho vector của schema chat thử. PGlite chạy SQL migration nguyên bản.
+
+## Kiểm chứng theo nhánh
+
+| Nhánh | Bộ test, typecheck và build | E2E |
+|---|---|---|
+| `AN_thaydoi_chucnangtheorole` | 80 domain, 194 BE, 37 FE. Typecheck và build đạt. Chạy lại riêng API lịch sử 7/7 và khoản tự góp 1/1 sau rà soát. | Lượt chung 25/25. Sau rà soát, chạy lại nhóm trang dự án 9/9, gồm ghi hiện vật tự góp. |
+| `AN_thaydoi_chucnangtheorole_integration` | 81 domain, 199 BE, 38 FE. Typecheck và build đạt. Chạy lại riêng API lịch sử 7/7 và khoản tự góp 1/1 sau rà soát. | Lượt chung 26/27, một ca còn bấm nút “Nhả hồ sơ” đã bỏ. Sửa ca này và chạy lại toàn nhóm trang dự án 11/11, gồm tự góp và so sánh đề nghị sửa. |
+
+Các mẫu Postman được kiểm cú pháp YAML và sáu body JSON khi thay lần nộp bằng số hoặc null. HTTP được kiểm qua bộ test. Hai file Word đã đối chiếu nội dung XML. Bố cục từng trang Word còn cần kiểm trực quan. 8 ticket Jira liên quan được đọc lại sau khi sửa tiêu chí, kèm trạng thái hiện tại.
+
 ## 5. Chốt kiểm chứng và bàn giao
 
 - [ ] Đầu mỗi nhóm thêm ca hồi quy đang thiếu, chạy để thấy đúng nguyên nhân trước khi sửa. Dùng bộ test domain, integration PGlite và FE mock hiện có; bổ sung ca tranh chấp PostgreSQL thật cho khóa giao dịch. Rà `verification-history.test.ts`, `project-submissions.test.ts`, `project-detail-visibility.test.ts`, `api.test.ts`, `fe/e2e/{project-flow,contributions-realtime}.spec.ts` và fixture review cũ.
 - [ ] Tại gốc nhánh role và nhánh tích hợp chạy `npm.cmd test`, `npm.cmd run typecheck`, `npm.cmd run build`, `npm.cmd run test:e2e`. Ghi branch/commit, môi trường DB, kết quả thực tế và ca chưa chạy. Smoke 3 phiên riêng User/Verifier/Admin, thêm Verifier thứ hai cho tranh chấp, cộng ca URL trực tiếp và Postman legacy null.
 - [ ] Đối chiếu route, schema, DTO, FE, Postman và SRS. Cập nhật bảng trạng thái contract, bằng chứng theo ticket và một mục tổng hợp trong AI_USAGE.md. Chuyển trạng thái sẵn sàng tích hợp theo kết quả thực tế và ghi rõ môi trường An/Khanh đã nghiệm thu.
 
-**Điểm An cần duyệt trước khi sửa code:** mã lỗi sai vai và lý do ẩn hướng dẫn chuyển khoản, cách giao từng nhóm trên nhánh role, và phương án migration theo kết quả kiểm kê. Các kiểm thử trong kế hoạch là tiêu chí sẽ chạy khi triển khai.
+**Cổng phát hành.** An duyệt từng trường hợp dữ liệu cũ trong bảng kiểm kê và review các commit theo ticket. Môi trường có journal khác 0021 hoặc 0022 của nhánh role cần kiểm đường nâng riêng trước khi áp migration. Mốc kiểm hiện tại là kiểm thử cục bộ.

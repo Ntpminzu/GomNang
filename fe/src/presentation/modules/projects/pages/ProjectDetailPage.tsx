@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { CalendarDays, MapPin, Users } from 'lucide-react'
 import type { ProjectDetail } from '@gomnang/domain/types.ts'
 import type { VerificationProjectDetail } from '@gomnang/domain/verification.ts'
@@ -30,8 +30,8 @@ import { StatusBadge } from '../components/status.tsx'
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>()
   // Verifier mở từ hàng chờ: lấy bản kiểm hồ sơ có tài khoản nhận tiền và các lần nộp (SCRUM-34/35).
-  const [view, setView] = useState<'project' | 'verification' | null>(null)
-  useEffect(() => setView(new URLSearchParams(window.location.search).get('view') === 'verification' ? 'verification' : 'project'), [])
+  const query = useSearchParams()
+  const view = query.get('view') === 'verification' ? 'verification' : 'project'
   const { mode, user, state, reload } = useLoad<ProjectDetail | VerificationProjectDetail>(
     (m) => (view === null ? new Promise<never>(() => {}) : view === 'verification' ? getVerificationProject(id, m) : getProject(id, m)),
     [id, view],
@@ -39,8 +39,9 @@ export default function ProjectDetailPage() {
   // Link xác minh của hồ sơ đã được xử lý (409 PROJECT_NOT_PENDING): mở bản thường thay vì báo lỗi.
   useEffect(() => {
     if (view !== 'verification' || state.status !== 'error' || state.error.code !== 'PROJECT_NOT_PENDING') return
-    window.history.replaceState(null, '', window.location.pathname)
-    setView('project')
+    const url = new URL(window.location.href)
+    url.searchParams.delete('view')
+    window.history.replaceState(null, '', url)
   }, [view, state])
 
   return (

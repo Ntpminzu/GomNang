@@ -104,6 +104,9 @@ test('SCRUM-34/36 verification history over HTTP', async (t) => {
       expectError(await call('POST', '/api/projects', staff.token, draft), 403, 'USER_ROLE_REQUIRED')
     }
     const ownPath = await newProject()
+    assert.equal((await call('POST', `${ownPath}/claim`, verifier.token, { expectedSubmissionNo: 1 })).status, 404)
+    assert.equal((await call('POST', `${ownPath}/release`, verifier.token, { expectedSubmissionNo: 1 })).status, 404)
+    assert.equal((await call('POST', `/api/admin/projects/${idOf(ownPath)}/assign`, admin.token, { verifierId: verifier.user.id })).status, 404)
     await submit(ownPath)
     await db.update(projects).set({ coordinatorId: verifier.user.id }).where(eq(projects.id, idOf(ownPath)))
     assert.equal((await call('GET', ownPath, verifier.token)).status, 200)

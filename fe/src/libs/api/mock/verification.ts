@@ -12,7 +12,8 @@ import {
   canCommit,
   canEditProject,
   canRequestAiAssessment,
-  canReviewProject,
+  canVerifyProject,
+  validateReviewReason,
   canSubmitProject,
   canTransitionContribution,
   canViewProject,
@@ -103,21 +104,36 @@ export async function submitProject(id: string, mode: DemoMode = 'normal'): Prom
   return detailOf(store, project)
 }
 
-function checkRound(input: VerificationRoundInput, history: VerificationSubmissionHistory) {
+function requiredRound(input: VerificationRoundInput) {
   const value = input?.expectedSubmissionNo
   if (value !== null && (!Number.isInteger(value) || value < 1 || value > 2147483647))
     throw new ApiError(400, 'BAD_REQUEST', 'Lần nộp không hợp lệ.')
+  return value
+}
+
+function checkRound(value: number | null, history: VerificationSubmissionHistory) {
   if (value !== history.activeSubmissionNo)
     throw new ApiError(409, 'SUBMISSION_CHANGED', 'Hồ sơ đã được nộp lại. Vui lòng tải lại.')
+}
+
+function findReviewTarget(store: ReturnType<typeof readStore>, id: string, actor: UserRow) {
+  const project = store.projects.find((row) => row.id === id && !row.deletedAt)
+  if (!project) throw projectNotFound()
+  if (actor.role === 'verifier') {
+    if (project.hiddenAt || (project.status === 'draft' && !project.rejectionReason?.trim())) throw projectNotFound()
+  } else if (!canViewProject(project, actor)) throw projectNotFound()
+  return project
 }
 
 export async function reviewProject(id: string, input: ReviewInput, mode: DemoMode = 'normal'): Promise<ReviewProjectResult> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
-  const project = findVisibleProject(store, id, user)
-  ensure(canReviewProject(project, user, input))
-  checkRound(input, historyOf(store, project))
+  const round = requiredRound(input)
+  const project = findReviewTarget(store, id, user)
+  ensure(canVerifyProject(project, user))
+  checkRound(round, historyOf(store, project))
+  ensure(validateReviewReason(input))
 
   const next: ProjectStatus = input.decision === 'approve' ? 'published' : 'draft'
   const reason = input.reason?.trim() || null
@@ -142,9 +158,10 @@ export async function requestAiAssessment(id: string, input: VerificationRoundIn
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
-  const project = findVisibleProject(store, id, user)
+  const round = requiredRound(input)
+  const project = findReviewTarget(store, id, user)
   ensure(canRequestAiAssessment(project, user))
-  checkRound(input, historyOf(store, project))
+  checkRound(round, historyOf(store, project))
   throw new ApiError(503, 'AI_MODEL_UNAVAILABLE', 'Bản chạy thử không có máy chủ AI. Kết quả kiểm theo quy tắc vẫn dùng được.')
 }
 

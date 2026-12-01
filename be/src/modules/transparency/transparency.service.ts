@@ -63,6 +63,12 @@ export async function recordExpense(deps: TransparencyDeps, projectId: string, i
   return detail?.expenses.find((e) => e.id === id)
 }
 
+export async function assertReceiptUploadAccess(deps: TransparencyDeps, projectId: string, user: UserRow) {
+  const project = await deps.projects.findProject(deps.db, projectId)
+  if (!project || !canViewProject(project, user)) throw projectNotFound()
+  ensure(canUploadReceipt(project, user))
+}
+
 /** Tải chứng từ lên trước, rồi gắn vào khoản chi bằng `receiptFileId` khi ghi chi. */
 export async function uploadReceipt(deps: TransparencyDeps, projectId: string, upload: { bytes: Uint8Array; name: string }, user: UserRow) {
   if (upload.bytes.length === 0) throw new HttpError(400, 'EMPTY_FILE', 'Chưa có nội dung file. Hãy chọn lại file.')

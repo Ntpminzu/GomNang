@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import express, { type RequestHandler } from 'express'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -40,6 +41,13 @@ export const recordOwnContribution = (deps: ContributionsDeps): RequestHandler =
   const bytes: Buffer | null = req.body?.length ? req.body : null
   const mime = bytes && sniffReceiptType(bytes)
   if (bytes && (!mime || mime === 'application/pdf')) throw new HttpError(415, 'UNSUPPORTED_FILE_TYPE', 'Chọn ảnh JPEG, PNG hoặc WebP.')
+  if (bytes) {
+    try {
+      await sharp(bytes, { failOn: 'error' }).resize(1, 1, { fit: 'fill' }).raw().toBuffer()
+    } catch {
+      throw new HttpError(415, 'UNSUPPORTED_FILE_TYPE', 'Ảnh chứng từ bị hỏng hoặc không đọc được.')
+    }
+  }
   const digest = bytes && createHash('sha256').update(bytes).digest('hex')
   const result = await deps.db.transaction(async (tx) => {
     const project = await deps.projects.findProject(tx, projectId, { lock: true })

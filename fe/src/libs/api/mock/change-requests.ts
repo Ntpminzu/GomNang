@@ -35,7 +35,7 @@ export async function submitChangeRequest(projectId: string, input: ChangeSet, m
     ...(input.needItems ? { needItems: input.needItems.map((i) => ({ id: i.id, targetQty: current.needs.find((n) => n.id === i.id)!.targetQty })) } : {}),
     ...(input.payout && current.payout ? { payout: current.payout } : {}),
   }
-  const request: ChangeRequestDetail = { id: crypto.randomUUID(), projectId, status: 'pending', before, proposed: input, createdAt: now(), createdBy: userRef(usersMap(store), user.id), reason: null, decidedAt: null }
+  const request: ChangeRequestDetail = { id: crypto.randomUUID(), projectId, status: 'pending', before, proposed: input, createdAt: now(), requestedBy: userRef(usersMap(store), user.id), reason: null, decidedAt: null }
   requests(store).push(request)
   writeStore(store)
   return request
@@ -48,6 +48,13 @@ export async function listChangeRequests(projectId: string, mode: DemoMode = 'no
   const project = findVisibleProject(store, projectId, user)
   if (project.coordinatorId !== user.id && user.role !== 'verifier') throw notFound()
   return { items: requests(store).filter((r) => r.projectId === projectId).reverse() }
+}
+
+export async function getChangeRequest(projectId: string, requestId: string, mode: DemoMode = 'normal'): Promise<ChangeRequestDetail> {
+  const { items } = await listChangeRequests(projectId, mode)
+  const item = items.find((request) => request.id === requestId)
+  if (!item) throw notFound()
+  return item
 }
 
 export async function withdrawChangeRequest(projectId: string, requestId: string, mode: DemoMode = 'normal'): Promise<ChangeRequestDetail> {
@@ -69,11 +76,10 @@ export async function listPendingChangeRequests(mode: DemoMode = 'normal'): Prom
   const store = readStore()
   const user = requireUser(store)
   if (user.role !== 'verifier') throw new ApiError(403, 'NOT_VERIFIER', 'Chỉ người xác minh xem được đề nghị sửa.')
-  const users = usersMap(store)
   const items = requests(store).flatMap((r) => {
     const project = store.projects.find((p) => p.id === r.projectId)
     return r.status === 'pending' && project && !project.hiddenAt && project.coordinatorId !== user.id
-      ? [{ ...r, projectName: project.name, coordinator: userRef(users, project.coordinatorId) }]
+      ? [{ id: r.id, projectId: r.projectId, createdAt: r.createdAt, projectName: project.name }]
       : []
   })
   return { items: mode === 'empty' ? [] : items }

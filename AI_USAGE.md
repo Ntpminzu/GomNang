@@ -686,3 +686,5 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - **Bổ sung vào kế hoạch.** An chọn ghi riêng khoản chủ tự đóng góp. Codex cập nhật sổ quyết định, contract mục tiêu và ca kiểm tổng thu/tiến độ đúng một lần khi gửi lại.
 
 - **Triển khai và kiểm tra.** An chọn tiền tự góp bắt buộc ảnh, hiện vật/công sức không cần ảnh. Codex cập nhật API, form, SRS, bảng chức năng, 8 ticket Jira và bảng theo dõi. API kiểm chứng chủ tự góp đúng một lần khi gửi lại cùng khóa, kiểm vai và lần nộp hồ sơ. Bộ test nhánh role đạt 80 domain, 194 BE và 37 FE. Ghi 10 quan hệ dữ liệu cũ vào kế hoạch để An quyết định trước phát hành.
+
+- **Tích hợp với phân quyền mới.** Codex hòa giải SCRUM-32, 39, 43, 45 trên nhánh riêng và kiểm lại các đường duyệt hồ sơ, duyệt đề nghị sửa, cam kết và khai tiền. An chọn ảnh bắt buộc cho tiền tự góp. Qua rà soát, bổ sung giải mã ảnh, kiểm quyền trước upload và sử dụng đúng DTO chi tiết khi so sánh đề nghị. Kiểm thử API xác nhận tiền tự góp cộng vào sổ thu đúng một lần. Các số liệu cục bộ và dữ liệu cũ cần An review nằm trong bảng tiến độ.

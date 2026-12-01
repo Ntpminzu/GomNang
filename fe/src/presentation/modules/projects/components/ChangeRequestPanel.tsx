@@ -23,7 +23,7 @@ import { PayoutFields } from './ProjectForm.tsx'
  * Một đề nghị chờ mỗi lúc, rút được khi còn chờ. API chưa có (BE 32) thì khối không hiện.
  */
 export function ChangeRequestPanel({ project, user, mode, onChanged }: PanelProps) {
-  const owner = user?.id === project.coordinator.id && !project.moderation && (project.status === 'published' || project.status === 'in_progress')
+  const owner = user?.role === 'user' && user.id === project.coordinator.id && !project.moderation && (project.status === 'published' || project.status === 'in_progress')
   const [latest, setLatest] = useState<ChangeRequestDetail | null | undefined>(undefined)
   const load = () => listChangeRequests(project.id, mode).then((r) => setLatest(r.items[0] ?? null), () => setLatest(undefined))
   useEffect(() => {

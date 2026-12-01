@@ -1,6 +1,8 @@
 'use client'
 
 import Link from 'next/link'
+import { canRecordOwnContribution } from '@gomnang/domain/rules.ts'
+import { projectRef } from '@/libs/utils/project.ts'
 import { Banknote, CalendarClock, CalendarPlus, CheckCircle2, HandHeart, MapPin } from 'lucide-react'
 import { coveredNeedQty } from '@gomnang/domain/catalog.ts'
 import { TRANSFER_UNAVAILABLE_LABEL } from '@gomnang/domain/money.ts'
@@ -87,7 +89,7 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
                   )}
                 </span>
                 {user?.role === 'user' && project.transferInstructions?.eligibleNeedItemIds.includes(need.id) && <TransferInstructionsDialog project={project} mode={mode} need={need} />}
-                {accepting && remaining > 0 && <NeedAction need={need} project={project} user={user} mode={mode} onChanged={onChanged} />}
+                {accepting && (remaining > 0 || user?.id === project.coordinator.id) && <NeedAction need={need} project={project} user={user} mode={mode} onChanged={onChanged} />}
               </div>
             </li>
           )
@@ -102,7 +104,7 @@ function NeedAction({ need, project, user, mode, onChanged }: PanelProps & { nee
   const isOwner = user?.id === project.coordinator.id
   const moneyNeeds = project.needs.filter((n) => n.kind === 'money')
   if (user && user.role !== 'user') return null
-  if (isOwner) return project.permissions.actions.recordOwnContribution
+  if (isOwner) return user && canRecordOwnContribution(projectRef(project), need, 1, user).ok
     ? <OwnerContributionForm {...{ project, need, user, mode, onChanged }} /> : null
   if (!user)
     return (

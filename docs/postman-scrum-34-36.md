@@ -1,6 +1,6 @@
 # Kiểm SCRUM-34 và SCRUM-36 bằng Postman
 
-> **Contract mục tiêu.** Dùng review/AI với `expectedSubmissionNo` từ chi tiết xác minh. Các bước nhận hồ sơ bên dưới chỉ dùng với nhánh thử nghiệm claim. [Quyết định mới](quyet-dinh-phan-quyen-va-xac-minh-2026-12-01.md).
+> **Duyệt trực tiếp.** Dùng review/AI với `expectedSubmissionNo` từ chi tiết xác minh. Giá trị là JSON number, hoặc JSON `null` cho hồ sơ legacy. Mở mẫu **Open verification dossier** để Postman điền lần nộp vào collection. [Quyết định mới](quyet-dinh-phan-quyen-va-xac-minh-2026-12-01.md).
 
 Dùng BE cục bộ đã có migration `0021_verification_decisions` và bốn phiên thử nghiệm `ownerToken`, `verifierToken`, `otherVerifierToken`, `outsiderToken`. Hai phiên verifier thuộc hai người khác nhau và khác chủ dự án. `outsiderToken` là phiên người dùng thường ngoài dự án. Các request dưới đây dùng `{{baseUrl}}` và dữ liệu tài khoản giả.
 
@@ -10,7 +10,7 @@ Dùng BE cục bộ đã có migration `0021_verification_decisions` và bốn p
 2. Với `ownerToken`, gọi `POST /api/projects/{{projectId}}/submit`. Kỳ vọng `200`, `status` là `pending_verification`.
 3. Với `verifierToken`, gọi `GET /api/projects/{{projectId}}?view=verification`. Kỳ vọng `200`, có `payout`, `payoutBankName`, `submissionHistory.activeSubmissionNo = 1`, lần đầu có `status: "pending"` và `decision: null`. Kiểm `Cache-Control: no-store`.
 4. Dùng `outsiderToken` gọi `GET /api/projects/{{projectId}}/submissions`. Kỳ vọng `404 PROJECT_NOT_FOUND`. Bỏ token nhận `401 AUTH_REQUIRED`.
-5. Tạo thêm một dự án bằng `verifierToken`, rồi chính phiên đó gửi xác minh. Cùng phiên gọi GET thường nhận `200`. Gọi GET với `?view=verification`, POST `/review` hoặc POST `/ai-assessment` nhận `403 CONFLICT_OF_INTEREST`.
+5. Kiểm `POST /api/projects` bằng `verifierToken` trả `403 USER_ROLE_REQUIRED`. Để thử xung đột lợi ích, dùng fixture DB thử nghiệm có hồ sơ đang chờ mang cùng ID chủ và Verifier. Phiên đó gọi GET thường nhận `200`. Gọi GET với `?view=verification`, POST `/review` hoặc POST `/ai-assessment` với body hợp lệ nhận `403 CONFLICT_OF_INTEREST`.
 
 ## Trả lại, sửa và duyệt lần nộp mới
 

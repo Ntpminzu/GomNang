@@ -222,7 +222,7 @@ export function canCancelProjectState(project: ProjectRef, actor: Actor): RuleRe
   return OK
 }
 
-type ContributionNeed = { targetQty: number; committedQty: number; kind: NeedKind; unit?: string; moneyUnitReviewRequired?: boolean }
+type ContributionNeed = { targetQty: number; committedQty: number; confirmedQty?: number; kind: NeedKind; unit?: string; moneyUnitReviewRequired?: boolean }
 
 export function canPledgeForProject(project: Pick<ProjectRef, 'coordinatorId'>, actor: Actor): RuleResult {
   const access = requireProjectUser(actor)
@@ -246,10 +246,15 @@ export function canRecordOwnContribution(project: ProjectRef, need: Contribution
   if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ chủ dự án được ghi khoản tự đóng góp.')
-  return canAcceptQuantity(project, need, quantity)
+  return canAcceptQuantity(project, need, quantity, remainingOwnerContributionQuantity(need))
 }
 
-function canAcceptQuantity(project: ProjectRef, need: ContributionNeed, quantity: number): RuleResult {
+export function remainingOwnerContributionQuantity(need: ContributionNeed) {
+  const counted = need.kind === 'money' ? need.confirmedQty ?? need.committedQty : need.committedQty
+  return Math.max(0, need.targetQty - counted)
+}
+
+function canAcceptQuantity(project: ProjectRef, need: ContributionNeed, quantity: number, remaining = Math.max(0, need.targetQty - need.committedQty)): RuleResult {
   if (project.hiddenAt) return canWriteProject(project)
   if (!ACCEPTING_STATUSES.includes(project.status))
     return fail('conflict', 'PROJECT_NOT_ACCEPTING', 'Dự án chưa mở hoặc đã ngừng nhận đóng góp.')
@@ -262,7 +267,6 @@ function canAcceptQuantity(project: ProjectRef, need: ContributionNeed, quantity
   if (!Number.isInteger(quantity) || quantity <= 0)
     return fail('invalid', 'INVALID_QUANTITY', 'Số lượng cam kết phải là số nguyên lớn hơn 0.')
 
-  const remaining = Math.max(0, need.targetQty - need.committedQty)
   if (quantity > remaining)
     return fail(
       'invalid',

@@ -26,6 +26,7 @@ export interface ApiAdapter {
   /** Verifier nhận hồ sơ để xử lý độc quyền (SCRUM-38/80); người khác vừa nhận → 409. */
   /** Đề nghị sửa dự án đã công khai (SCRUM-32/33, kế hoạch của An). */
   submitChangeRequest(projectId: string, input: ChangeSet, mode?: DemoMode): Promise<ChangeRequestDetail>
+  getChangeRequest(projectId: string, requestId: string, mode?: DemoMode): Promise<ChangeRequestDetail>
   listChangeRequests(projectId: string, mode?: DemoMode): Promise<{ items: ChangeRequestDetail[] }>
   withdrawChangeRequest(projectId: string, requestId: string, mode?: DemoMode): Promise<ChangeRequestDetail>
   listPendingChangeRequests(mode?: DemoMode): Promise<{ items: ChangeRequestQueueItem[] }>

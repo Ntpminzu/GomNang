@@ -1,6 +1,6 @@
 import type { ApiAdapter } from '../contracts.ts'
 import type { RequestClient } from '../client.ts'
-export function verificationHttp(client: RequestClient): Pick<ApiAdapter, 'getVerificationQueue' | 'submitProject' | 'reviewProject' | 'requestAiAssessment' | 'getVerificationProject' | 'getSubmissionHistory' | 'submitChangeRequest' | 'listChangeRequests' | 'withdrawChangeRequest' | 'listPendingChangeRequests' | 'reviewChangeRequest'> {
+export function verificationHttp(client: RequestClient): Pick<ApiAdapter, 'getVerificationQueue' | 'submitProject' | 'reviewProject' | 'requestAiAssessment' | 'getVerificationProject' | 'getSubmissionHistory' | 'submitChangeRequest' | 'getChangeRequest' | 'listChangeRequests' | 'withdrawChangeRequest' | 'listPendingChangeRequests' | 'reviewChangeRequest'> {
   return {
     getVerificationQueue: (_mode) => client('/api/verification-queue'),
     submitProject: (id, _mode) => client(`/api/projects/${encodeURIComponent(id)}/submit`, { method: 'POST' }),
@@ -10,6 +10,7 @@ export function verificationHttp(client: RequestClient): Pick<ApiAdapter, 'getVe
     getVerificationProject: (id, _mode) => client(`/api/projects/${encodeURIComponent(id)}?view=verification`),
     getSubmissionHistory: (id, _mode) => client(`/api/projects/${encodeURIComponent(id)}/submissions`),
     submitChangeRequest: (projectId, input, _mode) => client(`${changes(projectId)}`, { method: 'POST', body: input }),
+    getChangeRequest: (projectId, requestId) => client(`${changes(projectId)}/${encodeURIComponent(requestId)}`),
     listChangeRequests: (projectId, _mode) => client(changes(projectId)),
     withdrawChangeRequest: (projectId, requestId, _mode) => client(`${changes(projectId)}/${encodeURIComponent(requestId)}/withdraw`, { method: 'POST', body: {} }),
     listPendingChangeRequests: (_mode) => client('/api/verification-change-requests?status=pending'),

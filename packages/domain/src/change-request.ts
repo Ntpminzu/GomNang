@@ -17,17 +17,18 @@ export type ChangeRequestDetail = {
   id: string
   projectId: string
   status: ChangeRequestStatus
-  before: ChangeSet
+  before: Omit<ChangeSet, 'payout'> & { payout?: PayoutInput | null }
   proposed: ChangeSet
   createdAt: string
-  createdBy: UserRef
+  requestedBy: UserRef
+  decidedBy?: UserRef | null
   /** Lý do trả lại. */
   reason: string | null
   decidedAt: string | null
 }
 
 /** Một dòng của GET /verification-change-requests?status=pending. */
-export type ChangeRequestQueueItem = ChangeRequestDetail & { projectName: string; coordinator: UserRef }
+export type ChangeRequestQueueItem = Pick<ChangeRequestDetail, 'id' | 'projectId' | 'createdAt'> & { projectName: string }
 
 export type ChangeReviewInput = { decision: 'approve' | 'reject'; reason?: string }
 

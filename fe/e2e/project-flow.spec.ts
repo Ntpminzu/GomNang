@@ -148,8 +148,7 @@ test('frontend → backend → database: tạo, duyệt và xác nhận đóng g
   await page.goto('/verify')
   await page.getByRole('link', { name: new RegExp(projectName) }).click()
   await tickReviewChecklist(page)
-  await page.getByRole('button', { name: 'Nhả hồ sơ' }).click()
-  await tickReviewChecklist(page)
+  await expect(page.getByRole('button', { name: 'Nhả hồ sơ' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Duyệt và công khai' }).click()
   await expect(page.getByText('Đang kêu gọi', { exact: true })).toBeVisible()
 
@@ -352,4 +351,23 @@ test('owner contribution records completed goods and shows the declared source',
   await expect(page.getByText('Đã ghi nhận khoản chủ dự án tự đóng góp.')).toBeVisible()
   await page.getByRole('tab', { name: 'Đóng góp' }).click()
   await expect(page.getByText('Chủ dự án tự đóng góp · chủ tự khai', { exact: true })).toBeVisible()
+})
+
+
+test('verifier compares a pending project change before approving', async ({ page }) => {
+  const response = await page.request.post('/api/auth/login', { data: { email: 'khanh@gomnang.test', password: E2E_PASSWORD } })
+  const { token } = await response.json() as LoginResult
+  const goal = 'Nấu và phát thêm các phần ăn cho trẻ em tại mái ấm trong chương trình cuối tháng.'
+  const base = `/api/projects/${DEMO_IDS.projects.hoaMai}`
+  const request = await page.request.post(base + '/change-requests', { headers: { authorization: `Bearer ${token}` }, data: { goal } })
+  expect(request.status()).toBe(201)
+  await loginAs(page, 'tam@gomnang.test')
+  await page.goto('/verify')
+  const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'So sánh và duyệt' }) })
+  await row.getByRole('button', { name: 'So sánh và duyệt' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(goal, { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Duyệt thay đổi' }).click()
+  await expect(page.getByText('Đã duyệt, trang dự án đã cập nhật.')).toBeVisible()
+  expect((await (await page.request.get(base)).json()).goal).toBe(goal)
 })

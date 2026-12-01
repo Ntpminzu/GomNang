@@ -11,11 +11,12 @@ import { hashSync } from 'bcryptjs'
 import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 import type { ApiErrorBody, Contribution } from '@gomnang/domain/types.ts'
 import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
+import { ledgerLines } from '@gomnang/domain/views.ts'
 import { RELEASED_BY_CANCEL } from '@gomnang/domain/rules.ts'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { seedIfEmpty } from '../../src/infrastructure/database/seed.ts'
-import { chatRequests, contributions, needItems, projects, users } from '../../src/infrastructure/database/schema.ts'
+import { chatRequests, contributions, needItems, ownerContributionProofs, projects, users } from '../../src/infrastructure/database/schema.ts'
 import type { ChatMessage } from '../../src/modules/chat/chat.model.ts'
 import { buildChatChunks, createIndex } from '../../src/modules/chat/chat.retrieval.ts'
 import { listPublicChatSources } from '../../src/modules/projects/projects.repository.ts'
@@ -730,7 +731,9 @@ describe('API GOM NẮNG', () => {
         `${path}/owner-contributions?needItemId=${need.id}&quantity=${quantity}`,
         { method: 'POST', headers: { authorization: `Bearer ${token}`, 'Idempotency-Key': key, 'Content-Type': 'application/octet-stream' }, body })
       const money = need.kind === 'money'
-      const proof = money ? Uint8Array.of(0xff, 0xd8, 0xff, 0xe0) : undefined
+      const proof = money
+        ? Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADklEQVQImWP4DwYMEAoAU7oL9W/sIDEAAAAASUVORK5CYII=', 'base64'))
+        : undefined
       assert.equal((await send(1, an, proof)).status, 403)
       assert.equal((await send(1, tam, proof)).status, 403)
       if (money) {
@@ -738,12 +741,16 @@ describe('API GOM NẮNG', () => {
         assert.equal(missing.status, 422)
         assert.equal((await missing.json() as ApiErrorBody).error.code, 'PROOF_REQUIRED')
         assert.equal((await send(1, khanh, Uint8Array.of(37, 80, 68, 70, 45))).status, 415)
+        assert.equal((await send(1, khanh, Uint8Array.of(0xff, 0xd8, 0xff, 0xe0))).status, 415)
       }
       const accepted = await send(need.targetQty, khanh, proof)
       assert.equal(accepted.status, 201)
       const receipt = await accepted.json() as Contribution
       assert.equal(receipt.source, 'owner_declared')
       assert.equal(receipt.status, 'confirmed')
+      const proofs = await s.db.select().from(ownerContributionProofs).where(eq(ownerContributionProofs.contributionId, receipt.id))
+      assert.equal(proofs.length, money ? 1 : 0)
+      if (proof) assert.deepEqual(Buffer.from(proofs[0].data), Buffer.from(proof))
       const retry = await send(need.targetQty, khanh, proof)
       assert.equal(retry.status, 200)
       assert.equal((await retry.json() as Contribution).id, receipt.id)
@@ -751,6 +758,7 @@ describe('API GOM NẮNG', () => {
     }
     const detail = (await s.call('GET', path)).body
     assert.equal(detail.contributions.length, 3)
+    assert.equal(ledgerLines(detail.needs, detail.expenses)[0].received, 500_000)
     assert.ok(detail.needs.every((need: { confirmedQty: number; targetQty: number }) => need.confirmedQty === need.targetQty))
     assert.equal(detail.auditLog.filter((e: { entityType: string }) => e.entityType === 'contribution').length, 3)
   })

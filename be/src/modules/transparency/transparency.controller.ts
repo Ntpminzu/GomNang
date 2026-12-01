@@ -17,6 +17,11 @@ export const reviewExpense = (deps: TransparencyDeps): RequestHandler => async (
   res.json(await service.reviewExpense(deps, idOf(res), inputOf<ExpenseReviewInput>(res), currentUser(res)))
 }
 
+export const authorizeReceiptUpload = (deps: TransparencyDeps): RequestHandler => async (_req, res, next) => {
+  await service.assertReceiptUploadAccess(deps, idOf(res), currentUser(res))
+  next()
+}
+
 export const uploadReceipt = (deps: TransparencyDeps): RequestHandler => async (req, res) => {
   const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
   res.status(201).json(await service.uploadReceipt(deps, idOf(res), { bytes, name: fileNameHeader(req.get('x-file-name')) }, currentUser(res)))
