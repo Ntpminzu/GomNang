@@ -5,7 +5,7 @@ import { Ban, PackageCheck, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { allowedTransitions } from '@gomnang/domain/rules.ts'
 import { CONTRIBUTION_STATUS_LABEL, type Contribution, type ContributionStatus } from '@gomnang/domain/types.ts'
-import { transitionContribution } from '@/libs/api/index.ts'
+import { transitionContribution, withDemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { projectRef } from '@/libs/utils/project.ts'
@@ -34,7 +34,13 @@ export function ContributionsTable(props: PanelProps) {
   return (
     <div className="space-y-3">
       <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{status}</p>
-      {project && <ContributionRows {...props} project={project} />}
+      {project ? (
+        <ContributionRows {...props} project={project} />
+      ) : (
+        <Button asChild variant="outline">
+          <Link href={withDemoMode('/', props.mode)}>Về danh sách dự án</Link>
+        </Button>
+      )}
     </div>
   )
 }

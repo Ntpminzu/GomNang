@@ -17,7 +17,7 @@ export function ProjectNotices({ project, user }: { project: ProjectDetail; user
   return (
     <>
       {project.hidden && (
-        <Alert className="border-warning/40 bg-warning/5">
+        <Alert variant="destructive" className="border-destructive/40 bg-destructive/5">
           <EyeOff aria-hidden="true" />
           <AlertTitle>Dự án đang bị ẩn khỏi trang công khai</AlertTitle>
           <AlertDescription>
@@ -25,6 +25,10 @@ export function ProjectNotices({ project, user }: { project: ProjectDetail; user
               Quản trị viên ẩn lúc {formatTime(project.hidden.at)}. Lý do: <span className="whitespace-pre-wrap">{project.hidden.reason}</span>
             </p>
             <p>Bạn vẫn đối soát được các khoản đã nhận trước đó. Người ngoài không mở được trang này.</p>
+            <p>
+              Nếu cho rằng đây là nhầm lẫn, hãy liên hệ quản trị viên GOM NẮNG, nêu mã dự án{' '}
+              <span className="font-mono break-all">{project.id}</span> và bổ sung giấy tờ làm rõ lý do trên.
+            </p>
           </AlertDescription>
         </Alert>
       )}

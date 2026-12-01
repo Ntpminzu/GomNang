@@ -285,14 +285,17 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
                     >
                       <Input
                         {...a11yProps(`needItems.${i}.targetQty`, errors[`needItems.${i}.targetQty`])}
-                        type="number"
+                        // Tiền hiện dấu chấm nghìn cho dễ đọc; trong state vẫn chỉ giữ chữ số.
+                        type={need.kind === 'money' ? 'text' : 'number'}
                         inputMode="numeric"
                         min={1}
-                        max={10_000_000}
+                        max={need.kind === 'money' ? 10_000_000 : undefined}
                         className="h-10 bg-card tabular-nums"
-                        value={need.targetQty}
-                        onChange={(e) => updateNeed(i, { targetQty: e.target.value })}
-                        placeholder="100"
+                        value={need.kind === 'money' ? groupThousands(need.targetQty) : need.targetQty}
+                        onChange={(e) =>
+                          updateNeed(i, { targetQty: need.kind === 'money' ? e.target.value.replace(/\D/g, '') : e.target.value })
+                        }
+                        placeholder={need.kind === 'money' ? '5.000.000' : '100'}
                       />
                     </Field>
                     <Button
@@ -495,3 +498,6 @@ function ShiftFields({
     </div>
   )
 }
+
+/** "5000000" → "5.000.000" (kiểu viết số tiền ở Việt Nam). */
+const groupThousands = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')

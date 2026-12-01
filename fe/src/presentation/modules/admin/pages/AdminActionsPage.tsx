@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Eye, EyeOff, Lock, LockOpen, UserPlus, type LucideIcon } from 'lucide-react'
 import {
   ADMIN_ACTION_LABEL,
@@ -14,7 +15,7 @@ import {
 import { request } from '@/libs/api/client.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { cn } from '@/libs/utils/cn.ts'
-import { ApiErrorState, EmptyState, Field, LoadingState, PageHeader, toneClass, type Tone } from '@/presentation/components/index.ts'
+import { ApiErrorState, EmptyState, Field, LoadingState, PageHeader, linkClass, toneClass, type Tone } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { Input } from '@/presentation/components/ui/input.tsx'
 import { NativeSelect, NativeSelectOption } from '@/presentation/components/ui/native-select.tsx'
@@ -139,7 +140,10 @@ function ActionRow({ action: a }: { action: AdminAction }) {
         <p className="text-sm">
           <span className="font-medium">{ADMIN_ACTION_LABEL[a.action]}</span>
           {' · '}
-          {ADMIN_TARGET_LABEL[a.targetType]} <span className="font-medium break-words">{a.targetLabel}</span>
+          {ADMIN_TARGET_LABEL[a.targetType]}{' '}
+          <Link href={a.targetType === 'project' ? `/projects/${encodeURIComponent(a.targetId)}` : `/u/${encodeURIComponent(a.targetId)}`} className={cn(linkClass, 'break-words')}>
+            {a.targetLabel}
+          </Link>
         </p>
         {a.reason && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">Lý do: {a.reason}</p>}
         <p className="text-xs text-muted-foreground">
