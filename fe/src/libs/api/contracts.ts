@@ -1,6 +1,7 @@
 import type { ProjectListQuery, ProjectPage } from '@gomnang/domain/catalog.ts'
 import type { Dashboard, Profile } from '@gomnang/domain/dashboard.ts'
 import type { CancelInput, CommitInput, CompleteInput, Contribution, Expense, ExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
+import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
 import type { DemoMode } from './demo.ts'
 import type { ReviewProjectResult, UpdateProfileInput } from '@gomnang/domain/types.ts'
 export interface ApiAdapter {
@@ -15,7 +16,11 @@ export interface ApiAdapter {
   submitProject(id: string, mode?: DemoMode): Promise<ProjectDetail>
   reviewProject(id: string, input: ReviewInput, mode?: DemoMode): Promise<ReviewProjectResult>
   /** Người xác minh nhờ AI soát hồ sơ (structured output); trả dự án kèm đánh giá mới nhất. */
-  requestAiAssessment(id: string, mode?: DemoMode): Promise<ProjectDetail>
+  requestAiAssessment(id: string, input?: VerificationRoundInput, mode?: DemoMode): Promise<ProjectDetail>
+  /** Màn kiểm hồ sơ của verifier (SCRUM-35): chi tiết + tên ngân hàng + các lần nộp. */
+  getVerificationProject(id: string, mode?: DemoMode): Promise<VerificationProjectDetail>
+  /** Các lần nộp và kết quả xử lý (SCRUM-36/37): chủ dự án và verifier có quyền. */
+  getSubmissionHistory(id: string, mode?: DemoMode): Promise<VerificationSubmissionHistory>
   startProject(id: string, mode?: DemoMode): Promise<ProjectDetail>
   completeProject(id: string, input: CompleteInput, mode?: DemoMode): Promise<ProjectDetail>
   cancelProject(id: string, input: CancelInput, mode?: DemoMode): Promise<ProjectDetail>

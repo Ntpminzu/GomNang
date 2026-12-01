@@ -25,7 +25,8 @@ export function ProjectSidebar({ project, onJoin }: { project: ProjectDetail; on
   const contributors = new Set(project.contributions.filter((c) => c.status !== 'cancelled').map((c) => c.contributor.id)).size
   const days = daysUntil(project.startDate)
   const approval = project.auditLog.filter((e) => e.entityType === 'project' && e.toState === 'published').at(-1)
-  const accepting = ACCEPTING_STATUSES.includes(project.status)
+  // Dự án đang bị ẩn không nhận đóng góp mới (SCRUM-69), dù vòng đời vẫn là đang kêu gọi.
+  const accepting = ACCEPTING_STATUSES.includes(project.status) && !project.moderation
 
   return (
     <aside className="space-y-4 lg:sticky lg:top-24" aria-label="Tóm tắt dự án">

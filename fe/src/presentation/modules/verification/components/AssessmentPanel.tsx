@@ -97,7 +97,7 @@ function AiRunDetails({ ai }: { ai: AiRunInfo }) {
 }
 
 /** Người xác minh nhờ AI soát hồ sơ. AI trả JSON theo schema; backend gộp với quy tắc (AI chỉ nâng mức cảnh báo). */
-function AskAi({ project, mode, onChanged }: PanelProps) {
+function AskAi({ project, mode, onChanged, submissions }: PanelProps) {
   const { busy, error, run } = useAction()
 
   return (
@@ -114,7 +114,7 @@ function AskAi({ project, mode, onChanged }: PanelProps) {
           disabled={busy}
           onClick={() =>
             run(
-              () => requestAiAssessment(project.id, mode),
+              () => requestAiAssessment(project.id, submissions ? { expectedSubmissionNo: submissions.activeSubmissionNo } : {}, mode),
               () => {
                 toast.success('Đã thêm đánh giá của AI. Hãy đọc kỹ trước khi quyết định.')
                 return onChanged()

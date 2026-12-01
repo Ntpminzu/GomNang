@@ -1,10 +1,12 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Pencil, Send, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { deleteProject, submitProject, withDemoMode } from '@/libs/api/index.ts'
+import type { VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
+import { deleteProject, getSubmissionHistory, submitProject, withDemoMode } from '@/libs/api/index.ts'
 import { ErrorAlert, Panel } from '@/presentation/components/index.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/presentation/components/ui/alert.tsx'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -19,21 +21,25 @@ import {
   DialogTrigger,
 } from '@/presentation/components/ui/dialog.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
+import { SubmissionHistory, latestRejectionReason } from '@/presentation/modules/verification/index.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 
 /** Khối cho người điều phối khi dự án còn là bản nháp: sửa, gửi đi xác minh, hoặc xoá bản nháp. */
 export function DraftPanel({ project, user, mode, onChanged }: PanelProps) {
   const { busy, error, run } = useAction()
   const can = project.permissions.actions
+  const history = useSubmissionHistory(project.id, mode, !!user && (can.editDraft || can.submit))
   if (!user || (!can.editDraft && !can.submit && !can.deleteDraft)) return null
+  // Lý do trả gần nhất theo lịch sử nộp (SCRUM-36/37); hồ sơ cũ dùng lý do lưu trên dự án.
+  const rejection = history ? latestRejectionReason(history) : project.rejectionReason
 
   return (
     <Panel title="Bản nháp — chưa công khai" titleId="draft-panel-title" tone="cta">
-      {project.rejectionReason && (
+      {rejection && (
         <Alert className="my-3 border-warning/40 bg-warning/5">
           <Undo2 aria-hidden="true" />
           <AlertTitle>Người xác minh đã trả lại dự án</AlertTitle>
-          <AlertDescription>{project.rejectionReason}</AlertDescription>
+          <AlertDescription className="whitespace-pre-line">{rejection}</AlertDescription>
         </Alert>
       )}
       <p className="text-sm text-muted-foreground">
@@ -61,11 +67,16 @@ export function DraftPanel({ project, user, mode, onChanged }: PanelProps) {
               )
             }>
             <Send aria-hidden="true" />
-            {busy ? 'Đang gửi…' : 'Gửi xác minh'}
+            {busy ? 'Đang gửi…' : rejection ? 'Gửi xác minh lại' : 'Gửi xác minh'}
           </Button>
         )}
         {can.deleteDraft && <DeleteDraft project={project} mode={mode} />}
       </div>
+      {history && history.items.length > 0 && (
+        <div className="mt-6 border-t pt-4">
+          <SubmissionHistory history={history} />
+        </div>
+      )}
     </Panel>
   )
 }
@@ -117,4 +128,18 @@ function DeleteDraft({ project, mode }: Pick<PanelProps, 'project' | 'mode'>) {
       </DialogContent>
     </Dialog>
   )
+}
+
+/** Lịch sử nộp của chủ dự án; lỗi tải thì im lặng dùng lý do trên dự án (khối lịch sử chỉ để tham khảo). */
+function useSubmissionHistory(id: string, mode: PanelProps['mode'], enabled: boolean) {
+  const [history, setHistory] = useState<VerificationSubmissionHistory | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    let active = true
+    getSubmissionHistory(id, mode).then((h) => active && setHistory(h), () => undefined)
+    return () => {
+      active = false
+    }
+  }, [id, mode, enabled])
+  return history
 }

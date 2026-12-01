@@ -13,6 +13,8 @@ const mock: ApiAdapter = {
   submitProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.submitProject(...args)),
   reviewProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.reviewProject(...args)),
   requestAiAssessment: (...args) => import('./mock/index.ts').then((m) => m.mockApi.requestAiAssessment(...args)),
+  getVerificationProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getVerificationProject(...args)),
+  getSubmissionHistory: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getSubmissionHistory(...args)),
   startProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.startProject(...args)),
   completeProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.completeProject(...args)),
   cancelProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.cancelProject(...args)),
@@ -28,5 +30,5 @@ const mock: ApiAdapter = {
   updateMyProfile: (...args) => import('./mock/index.ts').then((m) => m.mockApi.updateMyProfile(...args))
 }
 const api = isMockMode ? mock : httpApi
-export const { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } = api
+export const { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } = api
 export async function resetMockData() { if (isMockMode) (await import('./mock/index.ts')).resetMockData() }

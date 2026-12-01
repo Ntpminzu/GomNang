@@ -3,14 +3,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { CalendarDays, MapPin, Users } from 'lucide-react'
-import { getProject, withDemoMode } from '@/libs/api/index.ts'
+import type { ProjectDetail } from '@gomnang/domain/types.ts'
+import type { VerificationProjectDetail } from '@gomnang/domain/verification.ts'
+import { getProject, getVerificationProject, withDemoMode } from '@/libs/api/index.ts'
 import { formatDate } from '@/libs/utils/project.ts'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { ApiErrorState, BackLink, DemoSwitch, LoadingState } from '@/presentation/components/index.ts'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/components/ui/tabs.tsx'
 import { ContributionsTable } from '@/presentation/modules/contributions/index.ts'
 import { Ledger, UpdatesFeed } from '@/presentation/modules/transparency/index.ts'
-import { AssessmentPanel, ReviewPanel } from '@/presentation/modules/verification/index.ts'
+import { AssessmentPanel, PayoutInfo, ReviewPanel, SubmissionHistory } from '@/presentation/modules/verification/index.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { AuditTable } from '../components/AuditTable.tsx'
 import { DraftPanel } from '../components/DraftPanel.tsx'
@@ -24,7 +26,19 @@ import { StatusBadge } from '../components/status.tsx'
 
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const { mode, user, state, reload } = useLoad((m) => getProject(id, m), [id])
+  // Verifier mở từ hàng chờ: lấy bản kiểm hồ sơ có tài khoản nhận tiền và các lần nộp (SCRUM-34/35).
+  const [view, setView] = useState<'project' | 'verification' | null>(null)
+  useEffect(() => setView(new URLSearchParams(window.location.search).get('view') === 'verification' ? 'verification' : 'project'), [])
+  const { mode, user, state, reload } = useLoad<ProjectDetail | VerificationProjectDetail>(
+    (m) => (view === null ? new Promise<never>(() => {}) : view === 'verification' ? getVerificationProject(id, m) : getProject(id, m)),
+    [id, view],
+  )
+  // Link xác minh của hồ sơ đã được xử lý (409 PROJECT_NOT_PENDING): mở bản thường thay vì báo lỗi.
+  useEffect(() => {
+    if (view !== 'verification' || state.status !== 'error' || state.error.code !== 'PROJECT_NOT_PENDING') return
+    window.history.replaceState(null, '', window.location.pathname)
+    setView('project')
+  }, [view, state])
 
   return (
     <>
@@ -32,7 +46,16 @@ export default function ProjectDetailPage() {
       <DemoSwitch mode={mode} basePath={`/projects/${id}`} />
       {state.status === 'loading' && <LoadingState label="Đang tải thông tin dự án…" />}
       {state.status === 'error' && <ApiErrorState error={state.error} onRetry={reload} />}
-      {state.status === 'ok' && <ProjectView project={state.data} user={user} mode={mode} onChanged={reload} />}
+      {state.status === 'ok' && (
+        <ProjectView
+          project={state.data}
+          user={user}
+          mode={mode}
+          onChanged={reload}
+          submissions={'submissionHistory' in state.data ? state.data.submissionHistory : undefined}
+          payoutBankName={'payoutBankName' in state.data ? state.data.payoutBankName : undefined}
+        />
+      )}
     </>
   )
 }
@@ -45,8 +68,8 @@ const tabFromUrl = (): Tab => {
   return TABS.includes(t) ? t : 'needs'
 }
 
-function ProjectView(props: PanelProps) {
-  const { project } = props
+function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName?: string | null }) {
+  const { project, submissions } = props
   // Tab và khối riêng theo quyền máy chủ trả về (SCRUM-20/21); link ?tab=… tới tab không được mở thì rơi về Nhu cầu.
   const shown = project.permissions.tabs
   const [tab, setTab] = useState<Tab>(() => (shown[tabFromUrl()] ? tabFromUrl() : 'needs'))
@@ -104,6 +127,14 @@ function ProjectView(props: PanelProps) {
         <ProjectNotices project={project} user={props.user} />
         <ProjectOutcome project={project} />
         <DraftPanel {...props} />
+        {submissions && (
+          <div className="space-y-4 rounded-2xl border bg-card p-5">
+            <h2 className="text-lg font-semibold">Hồ sơ xác minh</h2>
+            {project.needs.some((n) => n.kind === 'money') && <PayoutInfo payout={project.payout} bankName={payoutBankName ?? null} />}
+            <SubmissionHistory history={submissions} />
+            {submissions.items.length === 0 && <p className="text-sm text-muted-foreground">Hồ sơ cũ chưa có lịch sử các lần nộp.</p>}
+          </div>
+        )}
         {/* Người xác minh quyết định trước; người gác cổng chỉ là công cụ hỗ trợ đặt bên dưới. */}
         <ReviewPanel {...props} />
         {showAssessment && <AssessmentPanel {...props} />}

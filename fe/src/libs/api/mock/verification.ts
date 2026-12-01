@@ -39,6 +39,8 @@ import {
 } from '@gomnang/domain/types.ts'
 import { todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
 import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
+import { BANKS } from '@gomnang/domain/banks.ts'
+import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory, VerificationSubmissionItem } from '@gomnang/domain/verification.ts'
 import { getSessionUser } from './session.ts'
 
 
@@ -126,10 +128,69 @@ export async function reviewProject(id: string, input: ReviewInput, mode: DemoMo
 }
 
 /** Bản chạy thử không có máy chủ AI: kiểm đúng quyền như backend rồi báo AI không sẵn sàng (cùng mã lỗi backend khi thiếu model). */
-export async function requestAiAssessment(id: string, mode: DemoMode = 'normal'): Promise<ProjectDetail> {
+export async function requestAiAssessment(id: string, _input: VerificationRoundInput = {}, mode: DemoMode = 'normal'): Promise<ProjectDetail> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
   ensure(canRequestAiAssessment(findVisibleProject(store, id, user), user))
   throw new ApiError(503, 'AI_MODEL_UNAVAILABLE', 'Bản chạy thử không có máy chủ AI. Kết quả kiểm theo quy tắc vẫn dùng được.')
+}
+
+/**
+ * Mock của GET /submissions: suy từ sổ ghi vết — mỗi lần chuyển sang "Chờ xác minh" là một lần nộp,
+ * bước kế tiếp của dự án là kết quả. shortcut: không có bản chụp thật như BE (snapshot lấy nội dung hiện tại), đủ cho demo.
+ */
+function historyOf(store: ReturnType<typeof readStore>, project: ProjectRow): VerificationSubmissionHistory {
+  const users = usersMap(store)
+  const steps = store.audit.filter((a) => a.projectId === project.id && a.entityType === 'project').sort((a, b) => a.at.localeCompare(b.at))
+  const banks = new Map<string, string>(BANKS.map((b) => [b.code, b.name]))
+  const items: VerificationSubmissionItem[] = []
+  steps.forEach((step, i) => {
+    if (step.toState !== 'pending_verification') return
+    const next = steps.slice(i + 1).find((a) => a.fromState === 'pending_verification')
+    const approved = next?.toState === 'published'
+    items.push({
+      id: step.id,
+      submissionNo: items.length + 1,
+      submittedAt: step.at,
+      submittedBy: userRef(users, step.actorId),
+      schemaVersion: 1,
+      snapshot: {
+        ...content(project),
+        treasurerId: project.treasurerId,
+        payout: project.payout ?? null,
+        bankName: project.payout ? (banks.get(project.payout.bankCode) ?? null) : null,
+        needItems: store.needs.filter((n) => n.projectId === project.id).map((n, position) => ({ id: n.id, position, label: n.label, unit: n.unit, kind: n.kind, targetQty: n.targetQty, shift: n.shift ?? null })),
+      },
+      status: !next ? 'pending' : approved ? 'approved' : 'rejected',
+      decision: next ? { decision: approved ? 'approve' : 'reject', reason: next.reason, reviewedBy: userRef(users, next.actorId), reviewedAt: next.at } : null,
+    })
+  })
+  items.reverse()
+  return {
+    items,
+    activeSubmissionNo: project.status === 'pending_verification' ? (items[0]?.submissionNo ?? null) : null,
+    legacyRejectionReason: items.length === 0 ? project.rejectionReason : null,
+    legacyDecision: null,
+  }
+}
+
+export async function getSubmissionHistory(id: string, mode: DemoMode = 'normal'): Promise<VerificationSubmissionHistory> {
+  await network(mode)
+  const store = readStore()
+  const user = requireUser(store)
+  const project = findVisibleProject(store, id, user)
+  return historyOf(store, project)
+}
+
+export async function getVerificationProject(id: string, mode: DemoMode = 'normal'): Promise<VerificationProjectDetail> {
+  await network(mode)
+  const store = readStore()
+  const user = requireUser(store)
+  const project = findVisibleProject(store, id, user)
+  return {
+    ...detailOf(store, project),
+    payoutBankName: project.payout ? (BANKS.find((b) => b.code === project.payout!.bankCode)?.name ?? null) : null,
+    submissionHistory: historyOf(store, project),
+  }
 }

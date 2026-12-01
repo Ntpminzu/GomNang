@@ -61,7 +61,7 @@ function VerificationQueue() {
             return (
               <li key={p.id}>
                 <Link
-                  href={withDemoMode(`/projects/${p.id}`, mode)}
+                  href={withDemoMode(`/projects/${p.id}?view=verification`, mode)}
                   className="flex h-full flex-col gap-3 rounded-2xl border bg-card p-5 transition-[box-shadow,border-color] hover:border-primary/40 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   <div className="flex items-center justify-between gap-2">

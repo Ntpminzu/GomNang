@@ -1,8 +1,8 @@
 import type { ApiAdapter } from '../contracts.ts'
 import { listProjects, getProject, createProject, updateProject, deleteProject, startProject, completeProject, cancelProject } from './projects.ts'
 export { listProjects, getProject, createProject, updateProject, deleteProject, startProject, completeProject, cancelProject } from './projects.ts'
-import { getVerificationQueue, submitProject, reviewProject, requestAiAssessment } from './verification.ts'
-export { getVerificationQueue, submitProject, reviewProject, requestAiAssessment } from './verification.ts'
+import { getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory } from './verification.ts'
+export { getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory } from './verification.ts'
 import { commitContribution, transitionContribution } from './contributions.ts'
 export { commitContribution, transitionContribution } from './contributions.ts'
 import { postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile } from './transparency.ts'
@@ -11,4 +11,4 @@ import { getMyDashboard, getProfile, updateMyProfile } from './dashboard.ts'
 export { getMyDashboard, getProfile, updateMyProfile } from './dashboard.ts'
 export { configureMock, resetMockData } from './store.ts'
 export { ApiError } from '../errors.ts'
-export const mockApi = { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } satisfies ApiAdapter
+export const mockApi = { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, startProject, completeProject, cancelProject, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } satisfies ApiAdapter

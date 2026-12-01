@@ -1,3 +1,5 @@
 export { AssessmentPanel } from './components/AssessmentPanel.tsx'
 export { ReviewPanel } from './components/ReviewPanel.tsx'
+export { PayoutInfo } from './components/PayoutInfo.tsx'
+export { SubmissionHistory, latestRejectionReason } from './components/SubmissionHistory.tsx'
 export * from './components/status.tsx'

@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { BadgeCheck, CheckCircle2, ShieldAlert, Undo2, UserRound } from 'lucide-react'
 import type { Profile } from '@gomnang/domain/dashboard.ts'
 import { canReviewProject } from '@gomnang/domain/rules.ts'
-import { getProfile, reviewProject } from '@/libs/api/index.ts'
+import { getProfile, reviewProject, withDemoMode } from '@/libs/api/index.ts'
+import type { ReviewInput } from '@gomnang/domain/types.ts'
 import { projectRef } from '@/libs/utils/project.ts'
 import { ErrorAlert, Field, Panel, a11yProps, linkClass } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -23,13 +26,34 @@ export const REVIEW_CHECKLIST = [
 ] as const
 
 /** Khối quyết định của người xác minh. Hỏi packages/domain trước khi hiện nút; backend vẫn là nơi chặn thật. */
-export function ReviewPanel({ project, user, mode, onChanged }: PanelProps) {
+export function ReviewPanel({ project, user, mode, onChanged, submissions }: PanelProps) {
+  const router = useRouter()
   const { busy, error, run } = useAction()
   const [reason, setReason] = useState('')
   const [checked, setChecked] = useState<boolean[]>(() => REVIEW_CHECKLIST.map(() => false))
   if (user?.role !== 'verifier' || project.status !== 'pending_verification') return null
 
-  const check = canReviewProject(projectRef(project), user, { decision: 'approve' })
+  // Quyền từ API (SCRUM-20); câu giải thích lấy từ luật domain (vd. xung đột lợi ích khi mình là người điều phối).
+  const rule = canReviewProject(projectRef(project), user, { decision: 'approve' })
+  const blocked = project.permissions.actions.review ? null : rule.ok ? 'Bạn không xử lý được hồ sơ này.' : rule.message
+  const queue = withDemoMode('/verify', mode)
+
+  // Gửi kèm lần nộp đang xem: hồ sơ vừa được nộp lại thì máy chủ trả 409 SUBMISSION_CHANGED thay vì quyết định trên bản cũ.
+  const decide = (decision: ReviewInput['decision']) =>
+    run(async () => {
+      const round = submissions ? { expectedSubmissionNo: submissions.activeSubmissionNo } : {}
+      const result = await reviewProject(project.id, { decision, reason, ...round }, mode)
+      if ('accessLost' in result) {
+        // Trả lại thì dự án về nháp, verifier không còn quyền đọc: quay về hàng chờ (SCRUM-20/35).
+        toast.success('Đã trả hồ sơ cho người điều phối.')
+        router.replace(queue)
+        return
+      }
+      toast.success('Đã duyệt. Dự án đã được công khai.')
+      // Chế độ xác minh chỉ đọc được hồ sơ đang chờ: duyệt xong mở trang dự án thường.
+      if (submissions) router.replace(withDemoMode(`/projects/${project.id}`, mode))
+      else await onChanged()
+    }, () => undefined)
   const done = checked.filter(Boolean).length
   const allChecked = done === REVIEW_CHECKLIST.length
 
@@ -39,8 +63,8 @@ export function ReviewPanel({ project, user, mode, onChanged }: PanelProps) {
         Bạn là người quyết định. Đọc hồ sơ bên dưới, xem người điều phối, rồi tự đánh dấu từng điểm đã kiểm.
       </p>
       <CoordinatorDossier id={project.coordinator.id} mode={mode} />
-      {!check.ok ? (
-        <p className="mt-4 text-sm text-muted-foreground">{check.message}</p>
+      {blocked ? (
+        <p className="mt-4 text-sm text-muted-foreground">{blocked}</p>
       ) : (
         <>
           <fieldset className="mt-4 space-y-2">
@@ -63,6 +87,16 @@ export function ReviewPanel({ project, user, mode, onChanged }: PanelProps) {
             ))}
           </fieldset>
           <ErrorAlert error={error} />
+          {error?.code === 'SUBMISSION_CHANGED' && (
+            <Button variant="outline" onClick={() => void onChanged()}>
+              Tải lại hồ sơ mới nhất
+            </Button>
+          )}
+          {error?.code === 'PROJECT_NOT_PENDING' && (
+            <Link href={queue} className={linkClass}>
+              Hồ sơ đã được xử lý — về hàng chờ
+            </Link>
+          )}
           <Field id="review-reason" label="Lý do trả lại" hint="Bắt buộc khi trả lại dự án. Người điều phối sẽ đọc được." className="mt-4">
             <Textarea
               {...a11yProps('review-reason', undefined, true)}
@@ -76,7 +110,7 @@ export function ReviewPanel({ project, user, mode, onChanged }: PanelProps) {
               size="lg"
               disabled={busy || !allChecked}
               aria-describedby={allChecked ? undefined : 'review-approve-hint'}
-              onClick={() => run(() => reviewProject(project.id, { decision: 'approve' }, mode), onChanged)}
+              onClick={() => decide('approve')}
             >
               <CheckCircle2 aria-hidden="true" />
               Duyệt và công khai
@@ -85,7 +119,7 @@ export function ReviewPanel({ project, user, mode, onChanged }: PanelProps) {
               size="lg"
               variant="outline"
               disabled={busy}
-              onClick={() => run(() => reviewProject(project.id, { decision: 'reject', reason }, mode), onChanged)}
+              onClick={() => decide('reject')}
             >
               <Undo2 aria-hidden="true" />
               Trả lại cho người điều phối
