@@ -10,6 +10,7 @@ import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader } from 
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { VerdictBadge } from '@/presentation/modules/verification/index.ts'
+import { EditRequestQueue } from '../components/EditRequestQueue.tsx'
 import { useSession } from '@/presentation/providers/SessionProvider.tsx'
 
 export default function VerificationQueuePage() {
@@ -126,6 +127,8 @@ function VerificationQueue() {
           })}
         </ul>
       )}
+
+      <EditRequestQueue mode={mode} />
     </>
   )
 }

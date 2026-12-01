@@ -122,6 +122,7 @@ export function toDetail(src: DetailSource): ProjectDetailData {
     report: project.report,
     dispositionPlan: project.dispositionPlan ?? null,
     claim: claimOf(users, project),
+    payoutChangedAt: project.payoutChangedAt ?? null,
     contributions: [...contributions].sort(byTime((c) => c.createdAt)).map((c) => {
       const need = needById.get(c.needItemId)
       return {

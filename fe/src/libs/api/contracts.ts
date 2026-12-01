@@ -2,6 +2,7 @@ import type { ProjectListQuery, ProjectPage } from '@gomnang/domain/catalog.ts'
 import type { Dashboard, Profile } from '@gomnang/domain/dashboard.ts'
 import type { CancelInput, CommitInput, CompleteInput, Contribution, Expense, ExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
 import type { VerificationClaim } from '@gomnang/domain/claim.ts'
+import type { EditRequest, EditRequestInput, EditRequestQueueItem, EditReviewInput } from '@gomnang/domain/edit-request.ts'
 import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
 import type { DemoMode } from './demo.ts'
 import type { ReviewProjectResult, UpdateProfileInput } from '@gomnang/domain/types.ts'
@@ -25,6 +26,10 @@ export interface ApiAdapter {
   /** Verifier nhận hồ sơ để xử lý độc quyền (SCRUM-38/80); người khác vừa nhận → 409. */
   claimProject(id: string, mode?: DemoMode): Promise<VerificationClaim>
   releaseProject(id: string, mode?: DemoMode): Promise<void>
+  /** Đề nghị sửa dự án đã công khai (SCRUM-32/33). */
+  submitEditRequest(projectId: string, input: EditRequestInput, mode?: DemoMode): Promise<EditRequest>
+  listEditRequests(mode?: DemoMode): Promise<EditRequestQueueItem[]>
+  reviewEditRequest(id: string, input: EditReviewInput, mode?: DemoMode): Promise<EditRequest>
   startProject(id: string, mode?: DemoMode): Promise<ProjectDetail>
   completeProject(id: string, input: CompleteInput, mode?: DemoMode): Promise<ProjectDetail>
   cancelProject(id: string, input: CancelInput, mode?: DemoMode): Promise<ProjectDetail>

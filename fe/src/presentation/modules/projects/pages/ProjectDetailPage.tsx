@@ -16,6 +16,7 @@ import { AssessmentPanel, ClaimBar, PayoutInfo, ReviewPanel, SubmissionHistory }
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { AuditTable } from '../components/AuditTable.tsx'
 import { DraftPanel } from '../components/DraftPanel.tsx'
+import { EditRequestPanel } from '../components/EditRequestPanel.tsx'
 import { LifecyclePanel, ProjectOutcome } from '../components/LifecyclePanel.tsx'
 import { LifecycleStepper } from '../components/LifecycleStepper.tsx'
 import { NeedsList } from '../components/NeedsList.tsx'
@@ -140,6 +141,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
         <ReviewPanel {...props} />
         {showAssessment && <AssessmentPanel {...props} />}
         <LifecyclePanel {...props} onShowTab={openTab} />
+        <EditRequestPanel {...props} />
 
         <div ref={tabsRef} className="scroll-mt-24">
           <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>

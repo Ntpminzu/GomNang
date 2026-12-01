@@ -1,3 +1,4 @@
+import type { EditRequest } from '@gomnang/domain/edit-request.ts'
 import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
 import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
 import {
@@ -56,6 +57,8 @@ export type Store = {
   assessments: AssessmentRow[]
   updates: UpdateRow[]
   expenses: ExpenseRow[]
+  /** Đề nghị sửa dự án công khai (SCRUM-32/33). Optional để đọc được dữ liệu mock cũ. */
+  editRequests?: EditRequest[]
 }
 
 // v3: thêm bảng tin, sổ chi, ca tình nguyện — đổi khoá để dữ liệu cũ (thiếu các trường này) không làm vỡ trang.
@@ -175,6 +178,9 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
   })
   const visible = projectDetailForViewer(detail, user)
   if (!visible) throw projectNotFound()
+  // Đề nghị sửa mới nhất chỉ chủ dự án và verifier thấy (đề xuất contract SCRUM-32).
+  const insider = !!user && (user.id === project.coordinatorId || user.role === 'verifier')
+  visible.editRequest = insider ? ((store.editRequests ?? []).filter((r) => r.projectId === project.id).at(-1) ?? null) : null
   return visible
 }
 

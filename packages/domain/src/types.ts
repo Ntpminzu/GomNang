@@ -73,6 +73,8 @@ export type ProjectRow = {
   dispositionPlan?: string | null
   /** Verifier đang giữ hồ sơ và thời điểm nhận (SCRUM-38). */
   claimedBy?: string | null
+  /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt (SCRUM-32). */
+  payoutChangedAt?: string | null
   claimedAt?: string | null
   /** Báo cáo tổng kết, có khi dự án hoàn thành. */
   report: string | null
@@ -286,6 +288,10 @@ export type ProjectDetailData = ProjectSummary & {
   dispositionPlan?: string | null
   /** Hồ sơ chờ xác minh đang do ai giữ (SCRUM-38); chỉ verifier/admin/chủ dự án thấy. Optional đến khi BE trả. */
   claim?: import('./claim.ts').VerificationClaim | null
+  /** Đề nghị sửa mới nhất (SCRUM-32/33), chỉ chủ dự án và verifier thấy. Optional đến khi BE trả. */
+  editRequest?: import('./edit-request.ts').EditRequest | null
+  /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt; công khai để hiện banner 30 ngày. */
+  payoutChangedAt?: string | null
   contributions: Contribution[]
   auditLog: AuditEntry[]
   latestAssessment: Assessment | null
