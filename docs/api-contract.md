@@ -204,6 +204,45 @@ Giới hạn: một BE instance, bộ phát trong RAM; nhiều instance cần br
 
 ## API giai đoạn 2 theo Jira
 
+### SCRUM-41 / FE-42 — phần SSE đã triển khai, sẵn sàng tích hợp local
+
+Ngày 01/12/2026 An chọn 1A/2A và duyệt [thiết kế](superpowers/specs/2026-12-01-scrum-41-design.md)/[kế hoạch file/hàm/biến](superpowers/plans/2026-12-01-scrum-41.md). Phần SSE đã triển khai, contract/type nội bộ cập nhật trước logic BE. Kiểm tự động290/290, typecheck đạt; chi tiết kết quả build/review và giới hạn tại [evidence](evidence/scrum-41-verification.md). [Postman](postman-scrum-41.md) chờ An kiểm thủ công. Tiêu chí ảnh snapshot chờ51, chưa xác nhận toàn bộ DoD41; Jira41 giữ In Progress.
+
+GET /api/projects/{id}/contributions/events giữ method/path và wire protocol US10. Frame chỉ gồm tên sự kiện hiện có và data={projectId}; không thêm frame project-hidden ra FE, không token/reason/actor/snapshot/ảnh. Event project-hidden chỉ nằm trong bus BE, giữ dấu lần ẩn theo từng stream thay vì chỉ kiểm cờ ẩn hiện tại. Schema/DTO mới chỉ là type nội bộ ContributionChange và ContributionStreamAccess; HTTP DTO không đổi.
+
+| Trường hợp | Contract phần SSE hiện có |
+| --- | --- |
+| Hide sau khi stream đã mở, caller là người ngoài | Một access-lost rồi đóng; không heartbeat/contributions-changed sau terminal. Restore không xóa dấu ẩn của stream cũ. |
+| Chủ/admin còn phiên và quyền | Tiếp tục stream; quyền đặc biệt lấy từ session/project, không từ query/body. |
+| Đang ẩn, mở mới từ ngoài quyền | HTTP404 PROJECT_NOT_FOUND. |
+| Restore, caller mở request mới | Kiểm quyền hiện tại, đủ quyền thì200/ready; stream đã đóng không tự hồi sinh. Restore draft/pending vẫn giữ quyền20/69. |
+| Hide chen trong lần kiểm đầu, chưa headers | Người ngoài có pendingHide nhận HTTP404, không ready; chủ/admin tiếp tục nếu đủ quyền. |
+| Token sai/hết hạn/thu hồi | Trước headers:401; sau headers:auth-required rồi đóng. Access-lost không đăng xuất toàn phiên. |
+| DB lỗi hoặc client đã ngắt | Không giả sự kiện mất quyền. Trước headers qua error handler; sau headers đóng/cleanup, không chèn JSON hoặc hứa client đã nhận frame. |
+
+Giữ heartbeat15 giây, rotation60 giây/reconnect và event mặc định changed của các caller hiện có. Hide phát internal project-hidden chỉ sau commit, restore changed; rollback không phát. Handler đăng ký listener trước await đầu, ghi pendingHide đồng bộ và tuần tự hóa check; cleanup khi lỗi khởi tạo/disconnect/terminal/backpressure/rotation. Lỗi khởi tạo không res.end trước khi Express gửi HTTP error.
+
+SSE xác thực guest/Bearer ngay trong handler, sau khi đăng ký listener; bỏ bước optionalAuth trùng ở route. UUID được kiểm đồng bộ trước: UUID sai404, kể cả đồng thời token sai; UUID hợp lệ nhưng token sai401. UUID khác hoa/thường cùng nhận thông báo BE; data.projectId giữ giá trị UUID trong request. Mỗi hide tăng hideVersion theo stream; hide đến trong lúc authorize đang chờ buộc xác thực lại trước khi dùng quyền chủ/admin, tránh giữ role cũ. Rotation đợi lần kiểm đang chạy, ưu tiên auth-required/access-lost; khi DB chậm reconnect có thể đến sau mốc60 giây.
+
+Request: không body/query chức năng; path id là UUID bắt buộc, Authorization Bearer tùy người đọc (bỏ header khi guest), Accept:text/event-stream. Response200 là stream, không phải JSON snapshot. Schema mỗi frame: event thuộc ready/contributions-changed/heartbeat/reconnect/auth-required/access-lost; data.projectId:string UUID bắt buộc, không có field khác. Quyền draft chỉ chủ/admin; pending thêm verifier có quyền đọc; hidden chỉ chủ/admin; công khai theo20/69. Trước headers lỗi404 PROJECT_NOT_FOUND (UUID sai/không tồn tại/xóa mềm/ngoài quyền),401 INVALID_TOKEN (phiên sai/hết hạn/thu hồi),500 INTERNAL (lỗi DB); không chuyển những lỗi mở request thành200.
+
+```text
+GET /api/projects/<UUID>/contributions/events
+Accept: text/event-stream
+Authorization: Bearer <app-session-token>
+
+event: ready
+data: {"projectId":"<UUID>"}
+
+event: access-lost
+data: {"projectId":"<UUID>"}
+
+```
+
+Ví dụ lỗi trước headers: HTTP404 `{"error":{"code":"PROJECT_NOT_FOUND","message":"Không tìm thấy dự án."}}`. Nếu transport đã đóng/backpressure thì chỉ cleanup, không bảo đảm frame terminal đã tới client.
+
+Giới hạn một BE instance như US10/69; không thêm broker, replay hoặc migration. FE42 do Khanh xử lý xóa snapshot/banner/nút về danh sách và không logout do access-lost. Snapshot hiện vẫn dùng GET project; chưa có money-history/publicImage của51. Không thêm ảnh gốc fallback hoặc field giả; tiêu chí chỉ ảnh đã che được đối chiếu cùng51, không đánh dấu DoD41 đạt đầy đủ bằng test SSE.
+
 ### SCRUM-18/15 và FE-19 — BE đã triển khai, kiểm chứng local
 
 An chọn1A/2A và đã duyệt [thiết kế](superpowers/specs/2026-11-30-scrum-18-15-design.md)/[kế hoạch giải thích file/hàm/biến](superpowers/plans/2026-11-30-scrum-18-15.md). Stats danh sách tính trên toàn bộ dự án đủ điều kiện công khai, không đổi theo từ khóa/bộ lọc/trang. Trang vượt phạm vi tự về trang cuối; không có kết quả dùng items=[],total=0,page=1,totalPages=1. Contract/raw DTO được chốt trước logic BE. Ngày30/11/2026 đã kiểm npm test273/273, typecheck/build đạt; [evidence](evidence/scrum-18-15-verification.md) ghi phạm vi và review độc lập chưa hoàn tất do giới hạn sử dụng, [Postman](postman-scrum-18-15.md) chờ kiểm thủ công.
@@ -519,7 +558,7 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | Jira BE / FE | Method và path | Request và quyền | Response, lỗi và hành vi FE cần biết | Cần chốt |
 | --- | --- | --- | --- | --- |
 | [SCRUM-39](https://phaman0301.atlassian.net/browse/SCRUM-39) [SCRUM-40](https://phaman0301.atlassian.net/browse/SCRUM-40) | `POST /api/projects/{id}/contributions`, `POST /api/contributions/{id}/transition` | Chủ dự án xác nhận `delivered → confirmed`, cấm tự xác nhận. Chủ dự án không tự góp vào dự án của mình. | `403 SELF_PLEDGE` khi tự góp, `403 SELF_CONFIRMATION` khi tự xác nhận, `409 INVALID_TRANSITION` khi sai trạng thái. Xác nhận chỉ tăng số đã nhận một lần. | — |
-| [SCRUM-41](https://phaman0301.atlassian.net/browse/SCRUM-41) [SCRUM-42](https://phaman0301.atlassian.net/browse/SCRUM-42) | `GET /api/projects/{id}/contributions/events` | Quyền xem bảng đóng góp. | Giữ frame SSE của US-10. Dự án bị ẩn thì người ngoài nhận `access-lost`, đóng stream và xóa snapshot. Mở mới → `404`. Chủ dự án và admin vẫn nhận event. Snapshot chỉ có bản ảnh đã che. | — |
+| [SCRUM-41](https://phaman0301.atlassian.net/browse/SCRUM-41) [SCRUM-42](https://phaman0301.atlassian.net/browse/SCRUM-42) | `GET /api/projects/{id}/contributions/events` | Quyền đọc20/69; phần SSE đã triển khai theo1A/2A, kiểm290/290 và typecheck. | Giữ frameUS10; người ngoài gặp hide phải access-lost/đóng dù restore nhanh; mở mới404 khi ẩn, chủ/admin giữ stream theo phiên mới nhất. | FE42 xử lý cache/UI; Postman/human acceptance chờ. Ảnh đã che chờ51; chưa hoàn tất DoD41. |
 | [SCRUM-43](https://phaman0301.atlassian.net/browse/SCRUM-43) [SCRUM-44](https://phaman0301.atlassian.net/browse/SCRUM-44) | `GET /api/projects/{id}` | Theo quyền chi tiết dự án và điều kiện đang nhận tiền. | Khối ngân hàng, chủ tài khoản, số tài khoản đã được verifier xem, kèm gợi ý nội dung chuyển. Nếu ngừng nhận hoặc bị ẩn thì bỏ khối này trong response được phép đọc và kèm lý do. | Tên khối, trường lý do, cách xử lý khi caller là khách và định dạng nội dung chuyển. |
 | [SCRUM-45](https://phaman0301.atlassian.net/browse/SCRUM-45) [SCRUM-46](https://phaman0301.atlassian.net/browse/SCRUM-46) | `POST /api/projects/{id}/money-contributions` | Người góp đăng nhập, khác chủ dự án. Hạng mục tiền đang mở, số tiền nguyên dương VND, ảnh JPEG/PNG/WebP ≤ 3 MiB, cờ ẩn danh. Mã giao dịch và thời điểm chuyển tùy chọn. | Tạo khoản chờ xác nhận và lần nộp đầu. Trùng ảnh/mã giao dịch chỉ cảnh báo chủ dự án. Không tăng tổng thu khi nộp. Lỗi `400 EMPTY_FILE`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `409 PROJECT_NOT_ACCEPTING`, `403 SELF_PLEDGE`. | Upload riêng hay cùng request, content type, tên field, mã thành công và DTO. |
 | [SCRUM-47](https://phaman0301.atlassian.net/browse/SCRUM-47) [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | `GET /api/projects/{id}/money-contributions?status=`, `PATCH /api/money-contributions/{id}` | Chủ dự án xem hàng chờ từ cũ nhất, có ảnh gốc theo quyền. `action: "confirm"` để xác nhận. | GET ngoài phạm vi → `404`. Xác nhận tăng tổng thu một lần, cập nhật tiến độ và phát SSE sau commit. Xác nhận lặp → `409`. Tự xác nhận → `403 SELF_CONFIRMATION`. | Enum lọc, cấu trúc hàng chờ, cách liên kết ảnh đã che với xác nhận, response và mã `409`. |

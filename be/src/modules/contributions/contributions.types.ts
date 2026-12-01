@@ -4,3 +4,6 @@ import type * as contributions from '../contributions/contributions.repository.t
 import type * as audit from '../../infrastructure/audit/audit.repository.ts'
 import type { ContributionEvents } from './contributions.events.ts'
 export type ContributionsDeps = AppDeps & { projects: typeof projects; contributions: typeof contributions; audit: typeof audit; events?: ContributionEvents }
+/** Internal bus metadata; never sent as an SSE frame or client-supplied input. */
+export type ContributionChange = { kind: 'changed' } | { kind: 'project-hidden' }
+export type ContributionStreamAccess = { canRetainOnHide: boolean }

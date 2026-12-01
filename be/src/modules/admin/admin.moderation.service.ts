@@ -32,6 +32,6 @@ export async function moderateProject(deps: AdminDeps, id: string, reason: strin
       before: { moderation: before }, after: { moderation } })
     return { id, status: project.status, moderation }
   })
-  deps.events?.publish(id)
+  deps.events?.publish(id, { kind: hide ? 'project-hidden' : 'changed' })
   return result
 }

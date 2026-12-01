@@ -602,6 +602,15 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Modifications:** Phân biệt public DTO với raw flags trước map; thêm deletedAt tùy chọn ở raw row và mapper/seed; PATCH79 cùng nguồn GETpublic, giữ dashboard riêng để đối soát. Phần lọc đã có69 được giữ và kiểm, không ghi toàn bộ là mới. Không thay công thức confirmedUnits/cancelled/query/sort hiện có.
 - **Human review:** An đã quyết định1A/2A và duyệt kế hoạch trước code. Review độc lập đầy đủ, FE19, Postman và PR/human acceptance còn chờ. Không migration, kết nối hoặc ghi dữ liệu Supabase ở nhóm này; chưa commit/merge thay người dùng.
 
+### 58. Kế hoạch và triển khai phần SSE của SCRUM-41 — 01/12/2026
+
+- **AI Tool:** Codex, Superpowers brainstorming/writing-plans/executing-plans, Jira, Graphify và một reviewer độc lập.
+- **Task:** An chọn1A làm SSE trước/ảnh chờ51 và2A giữ lần ẩn để stream người ngoài vẫn đóng dù restore nhanh; yêu cầu kế hoạch file/hàm/biến trước code.
+- **AI Output:** [Thiết kế41](docs/superpowers/specs/2026-12-01-scrum-41-design.md), [kế hoạch chi tiết](docs/superpowers/plans/2026-12-01-scrum-41.md), contract/type trước logic BE; typed bus project-hidden sau commit, pendingHide/hideVersion, listener trước auth, kiểm quyền tuần tự và cleanup. Thêm test, request guest và [Postman](docs/postman-scrum-41.md).
+- **Verification:** Test mới tái hiện lỗi trước sửa; full suite cuối290/290 (domain69/BE185/FE36), typecheck/build đạt. Reviewer phát hiện UUID hoa/thường, quyền admin cũ và auth trước listener; đã thêm test RED rồi sửa GREEN, không re-review sau fix. YAML61 file parse được; [evidence](docs/evidence/scrum-41-verification.md) ghi giới hạn Graphify và nghiệm thu còn chờ.
+- **Modifications:** Giữ sáu frame/data chỉprojectId; chuẩn hóa khóa UUID nội bộ, xác thực lại nếu hide chen trong await. Bỏ optionalAuth trùng của SSE, UUID sai ưu tiên404 trước token sai; rotation chờ kiểm quyền đang chạy. Không gộp51 hoặc thêm publicImage giả.
+- **Human review:** An quyết định1A/2A và duyệt kế hoạch trước code. Jira41 In Progress; FE42, ảnh51, Postman và An nghiệm thu còn chờ, chưa hoàn tất DoD41. Không migration/Supabase hoặc commit/merge thay người dùng.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

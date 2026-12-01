@@ -218,3 +218,17 @@ An chốt1A/2A và duyệt [kế hoạch](superpowers/plans/2026-11-30-scrum-18-
 | Không ảnh hưởng dashboard riêng hoặc quyền20/69 | HTTP kiểm chủ đọc projectẩn qua detail/dashboard; regression hiện có chạy cùng fullsuite. |
 
 Kết quả273/273, typecheck/build và [evidence](evidence/scrum-18-15-verification.md). Review độc lập bị dừng do giới hạn sử dụng trước khi hoàn tất; tự rà diff/source và test không được ghi là đã có full independent review. [Postman](postman-scrum-18-15.md)/UI19, PR/merge và human acceptance vẫn chờ; không migration/Supabase update ở nhóm này.
+
+## 11. SCRUM-41 — phần SSE, ngày01/12/2026
+
+An duyệt1A/2A và [kế hoạch](superpowers/plans/2026-12-01-scrum-41.md). Typed notification ở admin.moderation.service sau commit; contributions.events giữ pendingHide/hideVersion, chuẩn hóa khóa UUID, listener trước auth và cleanup. Controller/service kiểm phiên/quyền mới nhất; route không xác thực async trùng trước handler.
+
+| Tiêu chí | Source/test và giới hạn |
+| --- | --- |
+| Outsider mất quyền khi hide, restore nhanh không xóa hide | contributions.events; unit contribution-stream deferred/gate và HTTP project-visibility-events qua admin thật. |
+| Chủ/admin giữ, request mới theo quyền hiện tại | assertCanViewContributions/canViewProject; HTTP nhiều vai và pending/draft/deleted, token sai/thu hồi. |
+| Session/role thay trong lúc await, UUID hoa/thường, mở stream an toàn | authorizeAfterHide/hideVersion, bus lowercase, route; test RED từ review rồi GREEN. |
+| Publish sau commit, repeat/rollback không publish, isolate và cleanup | admin service; bus test/transaction wrapper/trigger test fixture; regression US10/69/20. |
+| Snapshot chỉ ảnh đã che | **Chờ51**, chưa có publicImage/API tiền để xác nhận; không đóng DoD41 bằng phần SSE. |
+
+Kiểm290/290, typecheck và kết quả build/review tại [evidence](evidence/scrum-41-verification.md); [Postman](postman-scrum-41.md) và FE42/human acceptance còn chờ. Không migration hoặc thay Supabase ở41; Jira giữ In Progress.

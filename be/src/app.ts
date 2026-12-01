@@ -46,7 +46,7 @@ export function createApp(deps: AppDeps) {
   app.use(usersRoutes({ ...deps, users, dashboard }, auth))
   app.use(projectsRoutes({ ...deps, users, projects, audit, events }, auth, guest))
   app.use(verificationRoutes({ ...deps, users, projects, verification, audit }, auth, guest))
-  app.use(contributionsRoutes({ ...deps, projects, contributions, audit, events }, auth, guest, authDeps))
+  app.use(contributionsRoutes({ ...deps, projects, contributions, audit, events }, auth, authDeps))
   app.use(transparencyRoutes({ ...deps, projects, transparency, audit }, auth, guest))
   app.use(dashboardRoutes({ ...deps, users, dashboard }, auth))
   app.use(chatRoutes({ db: chatDb, model: deps.chatModel, embedder: deps.chatEmbedder }))

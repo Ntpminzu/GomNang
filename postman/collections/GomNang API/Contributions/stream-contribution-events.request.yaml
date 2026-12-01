@@ -1,5 +1,11 @@
 $kind: http-request
 name: 'Stream Contribution Events (SSE)'
+description: |-
+  SCRUM-41: inherits {{token}}; use the guest request for No Auth.
+  Open this request and Admin Hide/Restore in separate tabs. Outsiders receive access-lost then close on hide,
+  including a quick restore. Owner/admin retain access with a valid session. Restore permits a fresh request.
+  Frame data contains only projectId; masked-image acceptance remains pending SCRUM-51.
+  See docs/postman-scrum-41.md for role/error checks and the automated race test.
 method: GET
 url: '{{base_url}}/api/projects/{{project_id}}/contributions/events'
 order: 1000

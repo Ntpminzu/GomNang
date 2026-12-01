@@ -2,13 +2,14 @@ import { canCommit, canTransitionContribution, canViewProject } from '@gomnang/d
 import type { CommitInput, TransitionInput, UserRow } from '@gomnang/domain/types.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
-import type { ContributionsDeps } from './contributions.types.ts'
+import type { ContributionsDeps, ContributionStreamAccess } from './contributions.types.ts'
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 
-export async function assertCanViewContributions(deps: ContributionsDeps, projectId: string, user: UserRow | null) {
+export async function assertCanViewContributions(deps: ContributionsDeps, projectId: string, user: UserRow | null): Promise<ContributionStreamAccess> {
   const project = await deps.projects.findProject(deps.db, projectId)
   if (!project || !canViewProject(project, user)) throw projectNotFound()
+  return { canRetainOnHide: !!user && (user.id === project.coordinatorId || user.role === 'admin') }
 }
 
 export async function commitContribution(deps: ContributionsDeps, id: string, input: CommitInput, user: UserRow) {

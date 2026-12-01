@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'Stream Contribution Events as Guest — SCRUM-41'
+description: |-
+  No Auth, independent of collection token. Hide must produce access-lost then close;
+  a new request while hidden returns HTTP 404. After restore open a fresh request.
+method: GET
+url: '{{base_url}}/api/projects/{{project_id}}/contributions/events'
+order: 1100
+auth:
+  type: noauth
+headers:
+  - key: Accept
+    value: text/event-stream
+  - key: Cache-Control
+    value: no-cache
