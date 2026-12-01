@@ -272,4 +272,26 @@ test('SCRUM-34/36 verification history over HTTP', async (t) => {
     const rows = await db.select().from(assessments).where(eq(assessments.projectId, idOf(path)))
     assert.deepEqual(rows.map((row) => row.source), ['rules', 'rules'])
   })
+
+  await t.test('hiding a project while AI is running prevents saving the assessment', { timeout: 15_000 }, async () => {
+    const path = await newProject()
+    await submit(path)
+    let signalEntered!: () => void
+    let releaseModel!: () => void
+    const entered = new Promise<void>((resolve) => { signalEntered = resolve })
+    const release = new Promise<void>((resolve) => { releaseModel = resolve })
+    onModelCall = async () => { signalEntered(); await release }
+    const assessment = call('POST', `${path}/ai-assessment`, verifier.token, { expectedSubmissionNo: 1 })
+    try {
+      await Promise.race([entered, assessment.then((res) => { throw new Error(`Model was not called: HTTP ${res.status}`) })])
+      const hidden = await call('POST', `/api/admin/projects/${idOf(path)}/hide`, admin.token, { reason: 'Tạm ẩn để xác minh thêm.' })
+      assert.equal(hidden.status, 200)
+    } finally {
+      releaseModel()
+      onModelCall = async () => {}
+    }
+    expectError(await assessment, 404, 'PROJECT_NOT_FOUND')
+    const rows = await db.select().from(assessments).where(eq(assessments.projectId, idOf(path)))
+    assert.deepEqual(rows.map((row) => row.source), ['rules'])
+  })
 })
