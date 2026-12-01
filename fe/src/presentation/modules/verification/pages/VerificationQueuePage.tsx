@@ -1,8 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Clock, Hand, MapPin, UserRound } from 'lucide-react'
-import { claimRemaining } from '@gomnang/domain/claim.ts'
+import { AlertTriangle, CheckCircle2, Clock, MapPin, UserRound } from 'lucide-react'
 import { getVerificationQueue, withDemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
 import { formatTime } from '@/libs/utils/date.ts'
@@ -88,19 +87,6 @@ function VerificationQueue() {
                       <UserRound className="size-4" aria-hidden="true" />
                       Điều phối: {p.coordinator.name}
                     </li>
-                    {p.claim !== undefined && (
-                      <li className="flex items-center gap-1.5">
-                        <Hand className="size-4" aria-hidden="true" />
-                        Người nhận:{' '}
-                        {p.claim ? (
-                          <span className={cn(p.claim.claimedBy.id === user?.id && 'font-medium text-primary')}>
-                            {p.claim.claimedBy.id === user?.id ? 'Bạn' : p.claim.claimedBy.name} · {claimRemaining(p.claim, Date.now())}
-                          </span>
-                        ) : (
-                          'chưa ai nhận'
-                        )}
-                      </li>
-                    )}
                     <li className="flex items-center gap-1.5">
                       <MapPin className="size-4" aria-hidden="true" />
                       {p.location}

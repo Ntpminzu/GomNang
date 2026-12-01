@@ -44,8 +44,8 @@ function assertVerificationTarget(project: ProjectRow | null, user: UserRow): as
   if (!canViewProject(project, user)) throw projectNotFound()
 }
 
-function ensureSameSubmission(expected: number | null | undefined, current: number | null) {
-  if (expected !== undefined && expected !== current) {
+function ensureSameSubmission(expected: number | null, current: number | null) {
+  if (expected !== current) {
     throw new HttpError(409, 'SUBMISSION_CHANGED', 'Hồ sơ đã được nộp lại. Hãy tải lại trước khi xử lý.')
   }
 }

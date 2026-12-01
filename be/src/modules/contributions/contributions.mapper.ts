@@ -17,6 +17,7 @@ import type {
 import { assessments, auditLog, contributions, needItems, projects, users } from '../../infrastructure/database/schema.ts'
 const iso = (value: Date) => value.toISOString()
 export const toContributionRow = (c: typeof contributions.$inferSelect): ContributionRow => ({
+  ...(c.ownerDeclarationKey ? { source: 'owner_declared' as const } : {}),
   id: c.id,
   projectId: c.projectId,
   needItemId: c.needItemId,

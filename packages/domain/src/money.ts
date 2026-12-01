@@ -88,11 +88,12 @@ export type TransferInstructions = {
   suggestedContent: string
 }
 
-export const TRANSFER_UNAVAILABLE_REASONS = ['LOGIN_REQUIRED', 'OWNER_CANNOT_CONTRIBUTE', 'PROJECT_NOT_ACCEPTING', 'NO_OPEN_MONEY_NEED', 'PAYOUT_NOT_VERIFIED'] as const
+export const TRANSFER_UNAVAILABLE_REASONS = ['LOGIN_REQUIRED', 'USER_ROLE_REQUIRED', 'OWNER_CANNOT_CONTRIBUTE', 'PROJECT_NOT_ACCEPTING', 'NO_OPEN_MONEY_NEED', 'PAYOUT_NOT_VERIFIED'] as const
 export type TransferUnavailableReason = (typeof TRANSFER_UNAVAILABLE_REASONS)[number]
 export const TRANSFER_UNAVAILABLE_LABEL: Record<TransferUnavailableReason, string> = {
   LOGIN_REQUIRED: 'Đăng nhập để xem hướng dẫn chuyển khoản.',
-  OWNER_CANNOT_CONTRIBUTE: 'Bạn là chủ dự án nên không tự góp tiền.',
+  USER_ROLE_REQUIRED: 'Chỉ tài khoản User được thực hiện đóng góp.',
+  OWNER_CANNOT_CONTRIBUTE: 'Hãy dùng chức năng Chủ dự án tự đóng góp.',
   PROJECT_NOT_ACCEPTING: 'Dự án hiện không nhận tiền.',
   NO_OPEN_MONEY_NEED: 'Các hạng mục tiền đã đủ hoặc đang tạm đóng.',
   PAYOUT_NOT_VERIFIED: 'Tài khoản nhận tiền chưa được xác minh.',

@@ -20,7 +20,7 @@ const draft = {
   beneficiaryGroup: 'Tre em', location: 'Phuong Linh Trung Thu Duc', startDate: '2027-01-01', endDate: '2027-01-02',
   payout, needItems: [{ label: 'Chi phi', kind: 'money', unit: 'VND', targetQty: 500_000 }],
 }
-const rejection = { decision: 'reject', reason: 'Bo sung gio phat com.' }
+const rejection = { expectedSubmissionNo: 1, decision: 'reject', reason: 'Bo sung gio phat com.' }
 
 test('0021 upgrades a populated 0020 schema and preserves its project and snapshot', async (t) => {
   const { client, close } = await openPglite(null)
@@ -100,13 +100,17 @@ test('SCRUM-34/36 verification history over HTTP', async (t) => {
   }
 
   await t.test('owner view and verification view enforce distinct rights', async () => {
-    const ownPath = await newProject(verifier.token)
-    await submit(ownPath, verifier.token)
+    for (const staff of [verifier, admin]) {
+      expectError(await call('POST', '/api/projects', staff.token, draft), 403, 'USER_ROLE_REQUIRED')
+    }
+    const ownPath = await newProject()
+    await submit(ownPath)
+    await db.update(projects).set({ coordinatorId: verifier.user.id }).where(eq(projects.id, idOf(ownPath)))
     assert.equal((await call('GET', ownPath, verifier.token)).status, 200)
     assert.equal((await call('GET', `${ownPath}/submissions`, verifier.token)).status, 200)
     expectError(await call('GET', `${ownPath}?view=verification`, verifier.token), 403, 'CONFLICT_OF_INTEREST')
-    expectError(await call('POST', `${ownPath}/review`, verifier.token, { decision: 'approve' }), 403, 'CONFLICT_OF_INTEREST')
-    expectError(await call('POST', `${ownPath}/ai-assessment`, verifier.token, {}), 403, 'CONFLICT_OF_INTEREST')
+    expectError(await call('POST', `${ownPath}/review`, verifier.token, { expectedSubmissionNo: 1, decision: 'approve' }), 403, 'CONFLICT_OF_INTEREST')
+    expectError(await call('POST', `${ownPath}/ai-assessment`, verifier.token, { expectedSubmissionNo: null }), 403, 'CONFLICT_OF_INTEREST')
     expectError(await call('GET', `${ownPath}?view=verification`, owner.token), 403, 'NOT_VERIFIER')
     expectError(await call('GET', `${ownPath}?view=verification`), 401, 'AUTH_REQUIRED')
     expectError(await call('GET', `${ownPath}?view=verification&view=verification`, otherVerifier.token), 400, 'BAD_REQUEST')
@@ -150,7 +154,7 @@ test('SCRUM-34/36 verification history over HTTP', async (t) => {
       expectError(await call('GET', path + suffix, otherVerifier.token), 404, 'PROJECT_NOT_FOUND')
     }
     expectError(await call('POST', `${path}/review`, otherVerifier.token, rejection), 409, 'PROJECT_NOT_PENDING')
-    expectError(await call('POST', `${path}/ai-assessment`, otherVerifier.token, {}), 409, 'PROJECT_NOT_PENDING')
+    expectError(await call('POST', `${path}/ai-assessment`, otherVerifier.token, { expectedSubmissionNo: null }), 409, 'PROJECT_NOT_PENDING')
     const newPayout = { ...payout, bankCode: 'BIDV', accountNumber: '00098765432' }
     assert.equal((await call('PUT', path, owner.token, { ...draft, payout: newPayout })).status, 200)
     expectError(await call('POST', `${path}/review`, verifier.token, rejection), 409, 'PROJECT_NOT_PENDING')
@@ -183,7 +187,7 @@ test('SCRUM-34/36 verification history over HTTP', async (t) => {
     await db.update(projects).set({ hiddenAt: new Date(), hiddenBy: admin.user.id, hiddenReason: 'Hidden for test' }).where(eq(projects.id, idOf(path)))
     expectError(await call('GET', `${path}/submissions`, verifier.token), 404, 'PROJECT_NOT_FOUND')
     expectError(await call('GET', `${path}?view=verification`, verifier.token), 404, 'PROJECT_NOT_FOUND')
-    expectError(await call('POST', `${path}/ai-assessment`, verifier.token, {}), 404, 'PROJECT_NOT_FOUND')
+    expectError(await call('POST', `${path}/ai-assessment`, verifier.token, { expectedSubmissionNo: null }), 404, 'PROJECT_NOT_FOUND')
     assert.equal((await call('GET', `${path}/submissions`, owner.token)).status, 200)
     await db.update(projects).set({ deletedAt: new Date() }).where(eq(projects.id, idOf(path)))
     expectError(await call('GET', `${path}/submissions`, owner.token), 404, 'PROJECT_NOT_FOUND')

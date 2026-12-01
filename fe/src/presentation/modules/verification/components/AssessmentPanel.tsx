@@ -1,17 +1,17 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { AlertTriangle, Bot, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AiRunInfo } from '@gomnang/domain/types.ts'
-import { requestAiAssessment, withDemoMode } from '@/libs/api/index.ts'
+import { requestAiAssessment, toApiError, withDemoMode } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { ErrorAlert, linkClass, Panel } from '@/presentation/components/index.ts'
 import { Badge } from '@/presentation/components/ui/badge.tsx'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
-import { holdBlock } from './ClaimBar.tsx'
 import { VerdictBadge } from './status.tsx'
 
 /** Kết quả của người gác cổng. Chỉ là gợi ý cho người xác minh — không tự đổi trạng thái dự án. */
@@ -19,7 +19,7 @@ export function AssessmentPanel(props: PanelProps) {
   const { project, user, mode } = props
   const assessment = project.latestAssessment
   if (!assessment) return null
-  const canAskAi = !!user && project.permissions.actions.requestAi && !holdBlock(project, user.id)
+  const canAskAi = !!user && project.permissions.actions.requestAi && !!props.submissions
 
   return (
     <Panel
@@ -99,7 +99,9 @@ function AiRunDetails({ ai }: { ai: AiRunInfo }) {
 
 /** Người xác minh nhờ AI soát hồ sơ. AI trả JSON theo schema; backend gộp với quy tắc (AI chỉ nâng mức cảnh báo). */
 function AskAi({ project, mode, onChanged, submissions }: PanelProps) {
+  const router = useRouter()
   const { busy, error, run } = useAction()
+  if (!submissions) return null
 
   return (
     <div className="mt-4 space-y-3 border-t pt-4">
@@ -115,11 +117,27 @@ function AskAi({ project, mode, onChanged, submissions }: PanelProps) {
           disabled={busy}
           onClick={() =>
             run(
-              () => requestAiAssessment(project.id, { ...(submissions ? { expectedSubmissionNo: submissions.activeSubmissionNo } : {}), ...(project.claim ? { claimId: project.claim.claimId } : {}) }, mode),
-              () => {
+              async () => {
+                try {
+                  await requestAiAssessment(project.id, { expectedSubmissionNo: submissions.activeSubmissionNo }, mode)
+                } catch (error) {
+                  const apiError = toApiError(error)
+                  if (apiError.code === 'SUBMISSION_CHANGED') {
+                    toast.warning(apiError.message)
+                    await onChanged()
+                    return
+                  }
+                  if (apiError.code === 'PROJECT_NOT_PENDING' || apiError.status === 404) {
+                    toast.warning(apiError.message)
+                    router.replace(withDemoMode('/verify', mode))
+                    return
+                  }
+                  throw error
+                }
                 toast.success('Đã thêm đánh giá của AI. Hãy đọc kỹ trước khi quyết định.')
-                return onChanged()
+                await onChanged()
               },
+              () => undefined,
             )
           }
         >

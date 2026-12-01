@@ -14,7 +14,7 @@ import { ContributionsTable } from '@/presentation/modules/contributions/index.t
 import { MoneyHistory } from '@/presentation/modules/contributions/components/MoneyHistory.tsx'
 import { ReconcileQueue } from '@/presentation/modules/contributions/components/ReconcileQueue.tsx'
 import { Ledger, UpdatesFeed } from '@/presentation/modules/transparency/index.ts'
-import { AssessmentPanel, ClaimBar, PayoutInfo, ReviewPanel, SubmissionHistory } from '@/presentation/modules/verification/index.ts'
+import { AssessmentPanel, PayoutInfo, ReviewPanel, SubmissionHistory } from '@/presentation/modules/verification/index.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { AuditTable } from '../components/AuditTable.tsx'
 import { DraftPanel } from '../components/DraftPanel.tsx'
@@ -76,7 +76,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
   // Tab và khối riêng theo quyền máy chủ trả về (SCRUM-20/21); link ?tab=… tới tab không được mở thì rơi về Nhu cầu.
   // Tab Đối soát (SCRUM-48): chủ dự án, dự án có nhu cầu tiền và API đã có luồng khoản tiền (transfer khác undefined).
   const moneyFlow = project.transferInstructions !== undefined
-  const shown = { ...project.permissions.tabs, reconcile: props.user?.id === project.coordinator.id && project.permissions.tabs.ledger && moneyFlow }
+  const shown = { ...project.permissions.tabs, reconcile: props.user?.role === 'user' && props.user.id === project.coordinator.id && project.permissions.tabs.ledger && moneyFlow }
   const [tab, setTab] = useState<Tab>(() => (shown[tabFromUrl()] ? tabFromUrl() : 'needs'))
   const tabsRef = useRef<HTMLDivElement>(null)
   const showAssessment = project.permissions.view.assessment && project.latestAssessment
@@ -135,14 +135,13 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
         {submissions && (
           <div className="space-y-4 rounded-2xl border bg-card p-5">
             <h2 className="text-lg font-semibold">Hồ sơ xác minh</h2>
-            <ClaimBar {...props} />
             {project.needs.some((n) => n.kind === 'money') && <PayoutInfo payout={project.payout} bankName={payoutBankName ?? null} />}
             <SubmissionHistory history={submissions} />
             {submissions.items.length === 0 && <p className="text-sm text-muted-foreground">Hồ sơ cũ chưa có lịch sử các lần nộp.</p>}
           </div>
         )}
         {/* Người xác minh quyết định trước; người gác cổng chỉ là công cụ hỗ trợ đặt bên dưới. */}
-        <ReviewPanel {...props} />
+        <ReviewPanel key={project.id + ":" + submissions?.activeSubmissionNo} {...props} />
         {showAssessment && <AssessmentPanel {...props} />}
         <LifecyclePanel {...props} onShowTab={openTab} />
         <ChangeRequestPanel {...props} />
@@ -199,7 +198,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
         </div>
       </div>
 
-      <ProjectSidebar project={project} onJoin={() => openTab('needs')} />
+      <ProjectSidebar guest={!props.user} project={project} onJoin={() => openTab('needs')} />
     </div>
   )
 }

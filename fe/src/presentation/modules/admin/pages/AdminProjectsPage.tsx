@@ -16,7 +16,6 @@ import { NativeSelect, NativeSelectOption } from '@/presentation/components/ui/n
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { StatusBadge } from '@/presentation/modules/projects/components/status.tsx'
 import { AdminGate, Pager } from '../components/AdminParts.tsx'
-import { AssignDialog } from '../components/AssignDialog.tsx'
 import { toQuery, useUrlFilters } from '../hooks/use-url-filters.ts'
 
 /** Khớp moderationBody ở be/src/modules/admin/admin.schema.ts. */
@@ -169,7 +168,6 @@ function ProjectRow({ project: p, onChanged }: { project: AdminProjectItem; onCh
         )}
       </div>
       <div className="flex flex-wrap gap-2 md:justify-end">
-        {p.status === 'pending_verification' && !p.moderation && <AssignDialog projectId={p.id} projectName={p.name} onDone={onChanged} />}
         <TextDialog
           id={`moderation-reason-${p.id}`}
           title={hide ? `Ẩn “${p.name}”?` : `Khôi phục “${p.name}”?`}

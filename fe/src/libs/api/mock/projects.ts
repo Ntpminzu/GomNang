@@ -1,3 +1,4 @@
+import { requireProjectUser } from '@gomnang/domain/rules.ts'
 import { assessProject } from '@gomnang/domain/assess.ts'
 import { queryProjects, type ProjectListQuery, type ProjectPage } from '@gomnang/domain/catalog.ts'
 import {
@@ -71,6 +72,7 @@ export async function createProject(raw: ProjectInput, mode: DemoMode = 'normal'
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
+  ensure(requireProjectUser(user))
   const input = normalizeInput(raw)
   // Người điều phối luôn là người đang đăng nhập — giống backend.
   checkProjectRules(store, input, user.id)

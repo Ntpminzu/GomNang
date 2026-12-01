@@ -1,3 +1,4 @@
+import { requireProjectUser } from '@gomnang/domain/rules.ts'
 import { RELEASED_BY_CANCEL, canCancelProject, canCompleteProject, canDeleteProject, canEditProject, canStartProject, canVerifyProject, canViewProject, type RuleResult } from '@gomnang/domain/rules.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
 import type { VerificationProjectDetail } from '@gomnang/domain/verification.ts'
@@ -48,6 +49,7 @@ export async function getVerificationDetail(deps: ProjectDetailDeps, id: string,
 
 export async function createProject(deps: ProjectsDeps, input: ProjectInput, user: UserRow) {
   const { db } = deps
+  ensure(requireProjectUser(user))
 
     const id = await db.transaction(async (tx) => {
       // Người điều phối luôn là người đang đăng nhập — không bao giờ lấy từ body do client gửi.

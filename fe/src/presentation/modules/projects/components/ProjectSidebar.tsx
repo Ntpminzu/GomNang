@@ -20,7 +20,7 @@ async function share(project: ProjectDetail) {
   toast.success('Đã chép link dự án.')
 }
 
-export function ProjectSidebar({ project, onJoin }: { project: ProjectDetail; onJoin: () => void }) {
+export function ProjectSidebar({ project, guest, onJoin }: { project: ProjectDetail; guest: boolean; onJoin: () => void }) {
   const { committedPct, confirmedPct, openNeeds } = needCoverage(project.needs)
   const contributors = new Set(project.contributions.filter((c) => c.status !== 'cancelled').map((c) => c.contributor.id)).size
   const days = daysUntil(project.startDate)
@@ -75,10 +75,10 @@ export function ProjectSidebar({ project, onJoin }: { project: ProjectDetail; on
           </div>
         </dl>
         <div className="mt-5 grid gap-2">
-          {accepting && openNeeds > 0 && (
+          {accepting && openNeeds > 0 && (guest || project.permissions.actions.contribute || project.permissions.actions.recordOwnContribution) && (
             <Button variant="cta" size="xl" onClick={onJoin}>
               <HandHeart aria-hidden="true" />
-              Góp sức cho dự án
+              {project.permissions.actions.recordOwnContribution ? 'Chủ dự án tự đóng góp' : 'Góp sức cho dự án'}
             </Button>
           )}
           <Button variant="outline" size="lg" onClick={() => void share(project)}>

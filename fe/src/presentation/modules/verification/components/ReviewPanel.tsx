@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { BadgeCheck, CheckCircle2, ShieldAlert, Undo2, UserRound } from 'lucide-react'
 import type { Profile } from '@gomnang/domain/dashboard.ts'
 import { canReviewProject } from '@gomnang/domain/rules.ts'
-import { getProfile, reviewProject, withDemoMode } from '@/libs/api/index.ts'
+import { getProfile, reviewProject, toApiError, withDemoMode } from '@/libs/api/index.ts'
 import type { ReviewInput } from '@gomnang/domain/types.ts'
 import { projectRef } from '@/libs/utils/project.ts'
 import { ErrorAlert, Field, Panel, a11yProps, linkClass } from '@/presentation/components/index.ts'
@@ -15,7 +15,6 @@ import { Button } from '@/presentation/components/ui/button.tsx'
 import { Textarea } from '@/presentation/components/ui/textarea.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
-import { holdBlock } from './ClaimBar.tsx'
 
 /** Người xác minh tự trả lời từng câu trước khi duyệt — gợi ý của người gác cổng không thay được bước này. */
 export const REVIEW_CHECKLIST = [
@@ -36,14 +35,29 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
 
   // Quyền từ API (SCRUM-20); câu giải thích lấy từ luật domain (vd. xung đột lợi ích khi mình là người điều phối).
   const rule = canReviewProject(projectRef(project), user, { decision: 'approve' })
-  const blocked = holdBlock(project, user.id) ?? (project.permissions.actions.review ? null : rule.ok ? 'Bạn không xử lý được hồ sơ này.' : rule.message)
+  const blocked = project.permissions.actions.review ? null : rule.ok ? 'Bạn không xử lý được hồ sơ này.' : rule.message
   const queue = withDemoMode('/verify', mode)
 
   // Gửi kèm lần nộp đang xem: hồ sơ vừa được nộp lại thì máy chủ trả 409 SUBMISSION_CHANGED thay vì quyết định trên bản cũ.
   const decide = (decision: ReviewInput['decision']) =>
     run(async () => {
-      const round = { ...(submissions ? { expectedSubmissionNo: submissions.activeSubmissionNo } : {}), ...(project.claim ? { claimId: project.claim.claimId } : {}) }
-      const result = await reviewProject(project.id, { decision, reason, ...round }, mode)
+      if (!submissions) return
+      const expectedSubmissionNo = submissions.activeSubmissionNo
+      const result = await reviewProject(project.id, { decision, reason, expectedSubmissionNo }, mode).catch(async (error: unknown) => {
+        const apiError = toApiError(error)
+        if (apiError.code === 'SUBMISSION_CHANGED') {
+          toast.warning(apiError.message)
+          await onChanged()
+          return null
+        }
+        if (apiError.code === 'PROJECT_NOT_PENDING' || apiError.status === 404) {
+          toast.warning(apiError.message)
+          router.replace(queue)
+          return null
+        }
+        throw error
+      })
+      if (!result) return
       if ('accessLost' in result) {
         // Trả lại thì dự án về nháp, verifier không còn quyền đọc: quay về hàng chờ (SCRUM-20/35).
         toast.success('Đã trả hồ sơ cho người điều phối.')
@@ -52,8 +66,7 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
       }
       toast.success('Đã duyệt. Dự án đã được công khai.')
       // Chế độ xác minh chỉ đọc được hồ sơ đang chờ: duyệt xong mở trang dự án thường.
-      if (submissions) router.replace(withDemoMode(`/projects/${project.id}`, mode))
-      else await onChanged()
+      router.replace(withDemoMode(`/projects/${project.id}`, mode))
     }, () => undefined)
   const done = checked.filter(Boolean).length
   const allChecked = done === REVIEW_CHECKLIST.length
@@ -64,7 +77,9 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
         Bạn là người quyết định. Đọc hồ sơ bên dưới, xem người điều phối, rồi tự đánh dấu từng điểm đã kiểm.
       </p>
       <CoordinatorDossier id={project.coordinator.id} mode={mode} />
-      {blocked ? (
+      {!submissions && !blocked ? (
+        <a href={withDemoMode(`/projects/${project.id}?view=verification`, mode)} className={linkClass}>Mở hồ sơ xác minh</a>
+      ) : blocked ? (
         <p className="mt-4 text-sm text-muted-foreground">{blocked}</p>
       ) : (
         <>

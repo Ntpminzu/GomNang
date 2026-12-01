@@ -16,6 +16,8 @@ import {
   type TransferUnavailableReason,
 } from '@gomnang/domain/money.ts'
 import { ACCEPTING_STATUSES, type FileMeta, type ProjectRow } from '@gomnang/domain/types.ts'
+import { requireProjectUser, type Actor } from '@gomnang/domain/rules.ts'
+import { ensure } from './store.ts'
 import { userRef } from '@gomnang/domain/views.ts'
 import { ApiError } from '../errors.ts'
 import type { DemoMode } from '../demo.ts'
@@ -91,10 +93,11 @@ function toView(store: Store, row: MoneyRow, forOwner: boolean): MoneyContributi
 }
 
 /** Lý do không nhận tiền theo thứ tự trong kế hoạch SCRUM-43; null = người xem này góp được. */
-export function transferReason(project: ProjectRow, viewerId: string | null, eligible: string[]): TransferUnavailableReason | null {
+export function transferReason(project: ProjectRow, viewer: Actor | null, eligible: string[]): TransferUnavailableReason | null {
   if (project.hiddenAt || !ACCEPTING_STATUSES.includes(project.status)) return 'PROJECT_NOT_ACCEPTING'
-  if (viewerId === project.coordinatorId) return 'OWNER_CANNOT_CONTRIBUTE'
-  if (!viewerId) return 'LOGIN_REQUIRED'
+  if (viewer && viewer.role !== 'user') return 'USER_ROLE_REQUIRED'
+  if (viewer?.id === project.coordinatorId) return 'OWNER_CANNOT_CONTRIBUTE'
+  if (!viewer) return 'LOGIN_REQUIRED'
   if (eligible.length === 0) return 'NO_OPEN_MONEY_NEED'
   if (!project.payout) return 'PAYOUT_NOT_VERIFIED'
   return null
@@ -113,10 +116,11 @@ export async function submitMoney(projectId: string, input: MoneySubmitMetadata,
   const store = readStore()
   const user = requireUser(store)
   const project = findVisibleProject(store, projectId, user)
-  if (project.coordinatorId === user.id) throw new ApiError(403, 'SELF_PLEDGE', 'Bạn là chủ dự án nên không tự khai khoản góp được.')
+  ensure(requireProjectUser(user))
+  if (project.coordinatorId === user.id) throw new ApiError(403, 'SELF_PLEDGE', 'Hãy dùng chức năng Chủ dự án tự đóng góp.')
   const need = store.needs.find((n) => n.id === input.needItemId && n.projectId === projectId && n.kind === 'money')
   if (!need) throw new ApiError(404, 'NEED_ITEM_NOT_FOUND', 'Không tìm thấy hạng mục.')
-  if (transferReason(project, user.id, eligibleMoneyNeeds(store, projectId)) || !eligibleMoneyNeeds(store, projectId).includes(need.id))
+  if (transferReason(project, user, eligibleMoneyNeeds(store, projectId)) || !eligibleMoneyNeeds(store, projectId).includes(need.id))
     throw new ApiError(409, 'PROJECT_NOT_ACCEPTING', 'Hiện không thể tiếp nhận khoản khai báo.')
   if (!Number.isInteger(input.amountVnd) || input.amountVnd <= 0) throw new ApiError(422, 'VALIDATION_FAILED', 'Số tiền chưa hợp lệ.', { amountVnd: 'Nhập số tiền nguyên dương (VND).' })
   const file = files.get((await storeImage(image.blob, image.name, user.id)).id)!
@@ -145,6 +149,7 @@ export async function resubmitMoney(id: string, input: MoneyResubmitMetadata, im
   const user = requireUser(store)
   const row = rowsOf(store).find((r) => r.id === id && r.contributorId === user.id)
   if (!row) throw notFound()
+  ensure(requireProjectUser(user))
   if (row.status !== 'needs_info') throw new ApiError(409, 'INVALID_TRANSITION', 'Khoản này không còn chờ bổ sung.')
   const file = files.get((await storeImage(image.blob, image.name, user.id)).id)!
   if (row.proofs.length - 1 >= MAX_RESUBMITS) {
@@ -166,6 +171,7 @@ export async function uploadPublicImage(id: string, file: Blob, name: string, mo
   const user = requireUser(store)
   const row = rowsOf(store).find((r) => r.id === id)
   if (!row || store.projects.find((p) => p.id === row.projectId)?.coordinatorId !== user.id) throw notFound()
+  ensure(requireProjectUser(user))
   return storeImage(file, name, user.id)
 }
 
@@ -179,11 +185,13 @@ export async function actOnMoney(id: string, input: MoneyActionInput, mode: Demo
   const isOwner = project.coordinatorId === user.id
   if (input.action === 'withdraw') {
     if (row.contributorId !== user.id) throw notFound()
+    ensure(requireProjectUser(user))
     if (!canWithdrawMoney(row.status)) throw new ApiError(409, 'INVALID_TRANSITION', 'Khoản này đã có kết cục nên không rút được.')
     row.status = 'withdrawn'
     row.decidedAt = now()
   } else {
     if (!isOwner) throw row.contributorId === user.id ? new ApiError(403, 'SELF_CONFIRMATION', 'Người góp không tự xác nhận khoản của mình.') : notFound()
+    ensure(requireProjectUser(user))
     if (row.status !== 'submitted') throw new ApiError(409, 'INVALID_TRANSITION', 'Khoản này đã được xử lý. Tải lại hàng chờ.')
     if (input.action === 'confirm') {
       row.status = 'confirmed'

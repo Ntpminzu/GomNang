@@ -113,7 +113,7 @@ test('SCRUM-20 HTTP permissions and private dossier projections', async (t) => {
     assert.equal(submitted.body.permissions.actions.submit, false); assert.equal(submitted.body.permissions.view.assessment, true)
     const waiting = await call('GET', `/api/projects/${id}`, verifier.token)
     assert.equal(waiting.body.permissions.actions.review, true)
-    const approved = await call('POST', `/api/projects/${id}/review`, verifier.token, { decision: 'approve' })
+    const approved = await call('POST', `/api/projects/${id}/review`, verifier.token, { expectedSubmissionNo: 1, decision: 'approve' })
     assert.equal(approved.status, 200); assert.equal(approved.body.permissions.actions.review, false)
     assert.equal(approved.body.latestAssessment, null)
     const started = await call('POST', `/api/projects/${id}/start`, owner.token)
@@ -124,7 +124,7 @@ test('SCRUM-20 HTTP permissions and private dossier projections', async (t) => {
   await t.test('reject acknowledges success without returning draft; owner retains reason and history', async () => {
     const [p] = await db.insert(projects).values({ ...baseProject, status: 'pending_verification' }).returning()
     const reason = 'Please specify the delivery location.'
-    const result = await call('POST', `/api/projects/${p.id}/review`, verifier.token, { decision: 'reject', reason })
+    const result = await call('POST', `/api/projects/${p.id}/review`, verifier.token, { expectedSubmissionNo: null, decision: 'reject', reason })
     assert.equal(result.status, 200)
     assert.deepEqual(result.body, { id: p.id, status: 'draft', accessLost: true })
     assert.equal((await call('GET', `/api/projects/${p.id}`, verifier.token)).status, 404)

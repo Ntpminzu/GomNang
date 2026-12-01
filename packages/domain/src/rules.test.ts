@@ -4,6 +4,7 @@ import {
   allowedTransitions,
   canCancelProject,
   canCommit,
+  canRecordOwnContribution,
   canCompleteProject,
   canDeleteProject,
   canUploadReceipt,
@@ -35,6 +36,14 @@ const project = (status: ProjectStatus) => ({
 const delivered = { status: 'delivered' as const, contributorId: 'an' }
 const committed = { status: 'committed' as const, contributorId: 'an' }
 
+test('project ownership and an open need do not grant participant actions to staff accounts', () => {
+  for (const role of ['admin', 'verifier'] as const) {
+    assertFails(canEditProject(project('draft'), { id: COORDINATOR.id, role }), 'USER_ROLE_REQUIRED')
+    assertFails(canCommit(project('published'), { kind: 'goods', targetQty: 3, committedQty: 0 }, 1,
+      { ...CONTRIBUTOR, role }), 'USER_ROLE_REQUIRED')
+  }
+})
+
 function assertFails(result: RuleResult, code: string) {
   assert.equal(result.ok, false, `mong đợi bị từ chối với ${code}`)
   if (!result.ok) assert.equal(result.code, code)
@@ -60,7 +69,7 @@ test('chỉ người điều phối sửa được, và chỉ khi còn là bản
 test('Q-03 xoá dự án: chỉ người điều phối, chỉ bản nháp — dự án đã công khai phải huỷ', () => {
   assertFails(canDeleteProject(project('draft'), STRANGER), 'NOT_COORDINATOR')
   assertFails(canDeleteProject(project('draft'), TREASURER), 'NOT_COORDINATOR')
-  assertFails(canDeleteProject(project('draft'), VERIFIER), 'NOT_COORDINATOR')
+  assertFails(canDeleteProject(project('draft'), VERIFIER), 'USER_ROLE_REQUIRED')
   for (const status of ['pending_verification', 'published', 'in_progress', 'completed', 'cancelled'] as const)
     assertFails(canDeleteProject(project(status), COORDINATOR), 'PROJECT_NOT_DRAFT')
   assert.equal(canDeleteProject(project('draft'), COORDINATOR).ok, true)
@@ -229,13 +238,15 @@ test('chốt sổ bị chặn khi còn khoản chi chờ duyệt', () => {
   assertFails(canCompleteProject(project('in_progress'), COORDINATOR, report, [], 2), 'PENDING_EXPENSES')
 })
 
-test('người điều phối chỉ tự cam kết khi có người thứ hai xác nhận được', () => {
+test('chủ dùng luồng tự khai cho mọi loại nhu cầu', () => {
   const goods = { targetQty: 100, committedQty: 0, kind: 'goods' as const }
   const money = { ...goods, kind: 'money' as const }
   const noTreasurer = { ...project('published'), treasurerId: null }
   assertFails(canCommit(project('published'), money, 10, COORDINATOR), 'SELF_PLEDGE')
   assertFails(canCommit(noTreasurer, goods, 10, COORDINATOR), 'SELF_PLEDGE')
-  assert.equal(canCommit(project('published'), goods, 10, COORDINATOR).ok, true, 'có người tài chính xác nhận hộ')
+  assertFails(canCommit(project('published'), goods, 10, COORDINATOR), 'SELF_PLEDGE')
+  assert.equal(canRecordOwnContribution(project('published'), goods, 10, COORDINATOR).ok, true)
+  assertFails(canRecordOwnContribution(project('published'), goods, 10, CONTRIBUTOR), 'NOT_COORDINATOR')
   assert.equal(canCommit(project('published'), money, 10, TREASURER).ok, true, 'người điều phối xác nhận tiền của người tài chính')
 })
 

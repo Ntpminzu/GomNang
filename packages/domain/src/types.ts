@@ -71,12 +71,8 @@ export type ProjectRow = {
   rejectionReason: string | null
   /** Phương án xử lý tiền/hiện vật khi huỷ (SCRUM-30), công khai. Optional cho dữ liệu cũ. */
   dispositionPlan?: string | null
-  /** Verifier đang giữ hồ sơ, thời điểm và mã lượt nhận (SCRUM-38). */
-  claimedBy?: string | null
-  claimId?: string | null
   /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt (SCRUM-32). */
   payoutChangedAt?: string | null
-  claimedAt?: string | null
   /** Báo cáo tổng kết, có khi dự án hoàn thành. */
   report: string | null
   createdAt: string
@@ -98,6 +94,7 @@ export type NeedRow = {
 }
 
 export type ContributionRow = {
+  source?: 'owner_declared'
   id: string
   projectId: string
   needItemId: string
@@ -234,6 +231,7 @@ export type ChatReply = {
 }
 
 export type Contribution = {
+  source?: 'owner_declared'
   id: string
   needItemId: string
   needLabel: string
@@ -287,8 +285,6 @@ export type ProjectDetailData = ProjectSummary & {
   report: string | null
   /** Công khai cùng lý do huỷ (SCRUM-30). Optional đến khi BE trả trường này. */
   dispositionPlan?: string | null
-  /** Hồ sơ chờ xác minh đang do ai giữ (SCRUM-38); chỉ verifier/admin/chủ dự án thấy. Optional đến khi BE trả. */
-  claim?: import('./claim.ts').VerificationClaim | null
   /** Lần đổi tài khoản nhận tiền gần nhất qua đề nghị sửa đã duyệt; công khai để hiện banner 30 ngày. */
   payoutChangedAt?: string | null
   /** Hướng dẫn chuyển khoản theo người xem (SCRUM-43); null kèm lý do. Optional đến khi BE trả. */
@@ -308,8 +304,6 @@ export type ReviewProjectResult = ProjectDetail | { id: string; status: 'draft';
 
 export type QueueItem = ProjectSummary & {
   coordinator: UserRef
-  /** Ai đang giữ hồ sơ (SCRUM-38). Optional đến khi BE trả trường này; null = chưa ai nhận. */
-  claim?: import('./claim.ts').VerificationClaim | null
   latestAssessment: Assessment | null
 }
 
@@ -340,6 +334,11 @@ export type ProjectInput = {
 export type ReviewInput = import('./verification.ts').VerificationRoundInput & {
   decision: import('./verification.ts').VerificationDecision['decision']
   reason?: string
+}
+export type OwnerContributionInput = {
+  needItemId: string
+  quantity: number
+  idempotencyKey: string
 }
 export type CommitInput = { needItemId: string; quantity: number }
 export type TransitionTarget = 'delivered' | 'confirmed' | 'cancelled'

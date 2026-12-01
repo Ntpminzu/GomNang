@@ -64,6 +64,7 @@ export type Store = {
   changeRequests?: ChangeRequestDetail[]
   /** Khoản tiền khai báo kèm ảnh (SCRUM-45…51). Optional để đọc được dữ liệu mock cũ. */
   money?: MoneyRow[]
+  ownerDeclarations?: { projectId: string; actorId: string; key: string; contributionId: string; digest: string | null }[]
 }
 
 // v3: thêm bảng tin, sổ chi, ca tình nguyện — đổi khoá để dữ liệu cũ (thiếu các trường này) không làm vỡ trang.
@@ -186,7 +187,7 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
   // SCRUM-43: hướng dẫn chuyển khoản khi dự án có nhu cầu tiền và đang nhận; không thì kèm lý do.
   if (visible.needs.some((n) => n.kind === 'money')) {
     const eligible = eligibleMoneyNeeds(store, project.id)
-    const reason = transferReason(project, user?.id ?? null, eligible)
+    const reason = transferReason(project, user, eligible)
     const payout = project.payout
     visible.transferInstructions =
       reason || !payout || !user ? null : { ...payout, bankName: findBank(payout.bankCode)?.name ?? payout.bankCode, eligibleNeedItemIds: eligible, suggestedContent: suggestedContent(project.id, user.id) }

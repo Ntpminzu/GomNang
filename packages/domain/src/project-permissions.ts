@@ -1,5 +1,5 @@
 import { PUBLIC_PROJECT_STATUSES, type ProjectDetailData, type ProjectRow } from './types.ts'
-import { canCancelProjectState, canCommit, canCompleteProjectState, canDeleteProject, canEditProject, canPostUpdateState,
+import { canCancelProjectState, canRecordOwnContribution, canCommit, canCompleteProjectState, canDeleteProject, canEditProject, canPostUpdateState,
   canRecordExpenseState, canRequestAiAssessment, canReviewExpense, canReviewProject, canStartProject, canSubmitProject,
   canUploadReceipt, canViewProject, type Actor } from './rules.ts'
 
@@ -10,7 +10,7 @@ export type ProjectDetailPermissions = {
   actions: {
     editDraft: boolean; deleteDraft: boolean; submit: boolean
     review: boolean; requestAi: boolean; start: boolean; complete: boolean; cancel: boolean
-    postUpdate: boolean; contribute: boolean
+    postUpdate: boolean; contribute: boolean; recordOwnContribution: boolean
     recordExpense: boolean; uploadReceipt: boolean; reviewExpenses: boolean
   }
 }
@@ -39,6 +39,7 @@ export function buildProjectPermissions(data: ProjectDetailData, viewer: Actor |
       requestAi: !!actor && canRequestAiAssessment(ref, actor).ok, start: !!actor && canStartProject(ref, actor).ok,
       complete: !!actor && canCompleteProjectState(ref, actor, data.contributions, data.expenses.filter((e) => e.status === 'pending').length).ok,
       cancel: !!actor && canCancelProjectState(ref, actor).ok, postUpdate: !!actor && canPostUpdateState(ref, actor).ok,
+      recordOwnContribution: !!actor && data.needs.some((need) => canRecordOwnContribution(ref, need, 1, actor).ok),
       contribute: !!actor && data.needs.some((need) => canCommit(ref, need, 1, actor).ok),
       recordExpense: !!actor && hasMoney && canRecordExpenseState(ref, actor).ok,
       uploadReceipt: !!actor && hasMoney && canUploadReceipt(ref, actor).ok,

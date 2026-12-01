@@ -95,7 +95,7 @@ test('SCRUM-22/24 HTTP contract and transactional snapshots', async (t) => {
   })
 
   await t.test('resubmit creates next snapshot and old snapshot stays immutable', async () => {
-    const reviewed = await call('POST', `/api/projects/${id}/review`, reviewer.token, { decision: 'reject', reason: 'Can bo sung ho so day du' })
+    const reviewed = await call('POST', `/api/projects/${id}/review`, reviewer.token, { expectedSubmissionNo: 1, decision: 'reject', reason: 'Can bo sung ho so day du' })
     assert.equal(reviewed.status, 200, JSON.stringify(reviewed.body))
     const updated = await call('PUT', `/api/projects/${id}`, owner.token, { ...draft, goal: draft.goal + ' Da bo sung.' })
     assert.equal(updated.status, 200)

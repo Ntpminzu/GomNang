@@ -10,6 +10,8 @@ Tài liệu ghi yêu cầu mục tiêu đã chốt ngày 01/12/2026. Mẫu API v
 - Chấm dứt phạm vi C9b về nhận, nhả, hết hạn 24 giờ và giao lại hồ sơ. Ràng buộc quyền dùng AI/Agent chuyển sang quyền trên hồ sơ của Verifier tại thời điểm truy cập. AI/Agent hỗ trợ đánh giá, tra cứu và soạn nháp.
 - Kiểm quyền trên API và dùng quyền từ API khi hiển thị thao tác. Quyền đọc công khai và phạm vi dữ liệu riêng tiếp tục áp dụng theo contract từng chức năng.
 
+Chủ dự án được ghi khoản tự đóng góp bằng tiền, hiện vật hoặc công sức với nguồn “chủ tự khai”. Tiền đã đưa vào quỹ tăng tổng thu và tiến độ một lần. Hiện vật/công sức tăng thực nhận khi ghi đã bàn giao/hoàn thành. Chủ phải đính kèm ảnh chứng từ khi tự góp tiền. Hiện vật và công sức được ghi nhận khi không có ảnh. Khoản tự khai không vào hàng chờ đối soát của chủ.
+
 ## Nội dung cần thống nhất trước khi triển khai
 
 - Rà môi trường đã áp migration 0022, lịch sử giao hồ sơ và dữ liệu cũ có tài khoản Admin/Verifier đứng tên dự án hoặc có khoản góp đang mở.

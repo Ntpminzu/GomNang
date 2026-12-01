@@ -95,6 +95,7 @@ function ContributionRows({ project, user, mode, onChanged }: PanelProps) {
                 </Link>
                 <span className="font-normal text-muted-foreground"> · {c.needLabel}</span>
               </p>
+              {c.source === 'owner_declared' && <p className="text-sm">Chủ dự án tự đóng góp · chủ tự khai</p>}
               <p className="text-xs text-muted-foreground">{formatTime(c.createdAt)}</p>
               {notes.has(c.id) && <p className="mt-1 text-xs text-muted-foreground italic">“{notes.get(c.id)}”</p>}
             </div>

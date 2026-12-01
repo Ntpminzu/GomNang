@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'Open verification dossier'
+method: GET
+url: '{{base_url}}/api/projects/{{project_id}}?view=verification'
+order: 2500
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.collectionVariables.unset('submission_no');
+      if (pm.response.code === 200) {
+        const round = pm.response.json().submissionHistory.activeSubmissionNo;
+        if (round === null || Number.isInteger(round)) pm.collectionVariables.set('submission_no', JSON.stringify(round));
+      }
+    language: text/javascript

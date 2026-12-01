@@ -60,7 +60,13 @@ export function canWriteProject(project: Pick<ProjectRow, 'hiddenAt'>): RuleResu
   return project.hiddenAt ? fail('conflict', 'PROJECT_HIDDEN', 'Dự án đang bị ẩn, thao tác này tạm dừng.') : OK
 }
 
+export function requireProjectUser(actor: Actor): RuleResult {
+  return actor.role === 'user' ? OK : fail('forbidden', 'USER_ROLE_REQUIRED', 'Chỉ tài khoản User được thực hiện thao tác này.')
+}
+
 export function canEditProject(project: ProjectRef, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối của dự án mới được sửa dự án.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -70,6 +76,8 @@ export function canEditProject(project: ProjectRef, actor: Actor): RuleResult {
 }
 
 export function canSubmitProject(project: ProjectRef, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối của dự án mới được gửi dự án đi xác minh.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -83,6 +91,8 @@ export function canSubmitProject(project: ProjectRef, actor: Actor): RuleResult 
  * Dự án đã công khai dùng Huỷ dự án để giữ lịch sử minh bạch. Xoá là xoá mềm; sổ ghi vết vẫn giữ.
  */
 export function canDeleteProject(project: ProjectRef, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối của dự án mới được xoá dự án.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -113,7 +123,7 @@ export function canViewSubmissionHistory(project: ProjectRef, actor: Actor): boo
   )
 }
 
-export function canReviewProject(project: ProjectRef, actor: Actor, input: ReviewInput): RuleResult {
+export function canReviewProject(project: ProjectRef, actor: Actor, input: Pick<ReviewInput, 'decision' | 'reason'>): RuleResult {
   const access = canVerifyProject(project, actor)
   if (!access.ok) return access
   if (input.decision === 'reject' && !input.reason?.trim())
@@ -131,6 +141,8 @@ export const MIN_CANCEL_REASON_LENGTH = 10
 
 /** Đang kêu gọi → Đang thực hiện. Người điều phối bấm khi hoạt động bắt đầu; vẫn nhận thêm đóng góp trong lúc thực hiện. */
 export function canStartProject(project: ProjectRef, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối mới chuyển dự án sang giai đoạn thực hiện.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -160,6 +172,8 @@ export function canCompleteProject(
 /** Quyền mở thao tác hoàn thành, chưa có nội dung report do người dùng nhập. */
 export function canCompleteProjectState(project: ProjectRef, actor: Actor,
   contributions: readonly { status: ContributionStatus }[], pendingExpenses = 0): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối mới hoàn thành được dự án.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -193,6 +207,8 @@ export function canCancelProject(project: ProjectRef, actor: Actor, input: Cance
 }
 
 export function canCancelProjectState(project: ProjectRef, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối mới huỷ được dự án.')
   if (project.status !== 'published' && project.status !== 'in_progress')
@@ -200,28 +216,29 @@ export function canCancelProjectState(project: ProjectRef, actor: Actor): RuleRe
   return OK
 }
 
-/**
- * Cam kết góp sức. Người điều phối tự cam kết cho dự án của mình chỉ khi có người thứ hai xác nhận được:
- * tiền thì chỉ người điều phối được xác nhận (BR-003), còn hiện vật / công sức cần người phụ trách tài chính.
- * Không chặn ở đây thì cam kết đó kẹt mãi ở "đã bàn giao" và dự án không bao giờ chốt sổ được.
- */
-export function canCommit(
-  project: ProjectRef,
-  need: { targetQty: number; committedQty: number; kind: NeedKind; unit?: string; moneyUnitReviewRequired?: boolean },
-  quantity: number,
-  actor: Pick<Actor, 'id'>,
-): RuleResult {
+type ContributionNeed = { targetQty: number; committedQty: number; kind: NeedKind; unit?: string; moneyUnitReviewRequired?: boolean }
+
+export function canCommit(project: ProjectRef, need: ContributionNeed, quantity: number, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
+  if (project.hiddenAt) return canWriteProject(project)
+  if (actor.id === project.coordinatorId)
+    return fail('forbidden', 'SELF_PLEDGE', 'Hãy dùng chức năng Chủ dự án tự đóng góp.')
+  return canAcceptQuantity(project, need, quantity)
+}
+
+export function canRecordOwnContribution(project: ProjectRef, need: ContributionNeed, quantity: number, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
+  if (actor.id !== project.coordinatorId)
+    return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ chủ dự án được ghi khoản tự đóng góp.')
+  return canAcceptQuantity(project, need, quantity)
+}
+
+function canAcceptQuantity(project: ProjectRef, need: ContributionNeed, quantity: number): RuleResult {
   if (project.hiddenAt) return canWriteProject(project)
   if (!ACCEPTING_STATUSES.includes(project.status))
     return fail('conflict', 'PROJECT_NOT_ACCEPTING', 'Dự án chưa mở hoặc đã ngừng nhận đóng góp.')
-  if (actor.id === project.coordinatorId && (need.kind === 'money' || !project.treasurerId))
-    return fail(
-      'forbidden',
-      'SELF_PLEDGE',
-      need.kind === 'money'
-        ? 'Người điều phối không tự cam kết tiền cho dự án của mình: không ai khác được xác nhận khoản tiền đó (BR-003).'
-        : 'Dự án không có người phụ trách tài chính nên không ai xác nhận được đóng góp của chính người điều phối. Phần bạn tự lo hãy kể trong Bảng tin.',
-    )
   if (need.kind === 'money' && (
     Object.keys(validatePayout(project.payout)).length > 0
     || need.moneyUnitReviewRequired
@@ -258,6 +275,8 @@ export function canTransitionContribution(
   needKind: NeedKind,
   actor: Actor,
 ): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   // Khi ẩn, chủ vẫn xử lý khoản cũ; người góp chỉ được rút cam kết chưa bàn giao.
   if (project.hiddenAt && actor.id !== project.coordinatorId &&
     !(actor.id === contribution.contributorId && contribution.status === 'committed' && to === 'cancelled'))
@@ -329,6 +348,8 @@ export function canPostUpdate(project: ProjectRef, actor: Actor, input: UpdateIn
 }
 
 export function canPostUpdateState(project: ProjectRef, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.coordinatorId && actor.id !== project.treasurerId)
     return fail('forbidden', 'NOT_TEAM_MEMBER', 'Chỉ người điều phối hoặc người phụ trách tài chính mới đăng tin cho dự án.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -363,6 +384,8 @@ export function canRecordExpense(project: ProjectRef, actor: Actor, line: Ledger
 
 /** Q-04: người phụ trách tài chính tải chứng từ khi dự án còn nhận đóng góp, rồi gắn vào khoản chi. */
 export function canRecordExpenseState(project: ProjectRef, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.treasurerId)
     return fail('forbidden', 'NOT_TREASURER', 'Chỉ người phụ trách tài chính của dự án mới ghi được khoản chi.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -372,6 +395,8 @@ export function canRecordExpenseState(project: ProjectRef, actor: Actor): RuleRe
 }
 
 export function canUploadReceipt(project: ProjectRef, actor: Actor): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.treasurerId)
     return fail('forbidden', 'NOT_TREASURER', 'Chỉ người phụ trách tài chính của dự án mới tải được chứng từ.')
   if (project.hiddenAt) return canWriteProject(project)
@@ -403,6 +428,8 @@ export function canReviewExpense(
   expense: Pick<ExpenseRow, 'status' | 'recordedBy'>,
   input: ExpenseReviewInput,
 ): RuleResult {
+  const access = requireProjectUser(actor)
+  if (!access.ok) return access
   if (actor.id !== project.coordinatorId)
     return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ người điều phối mới duyệt được khoản chi.')
   if (actor.id === expense.recordedBy)

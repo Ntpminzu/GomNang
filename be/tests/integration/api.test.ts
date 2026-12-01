@@ -9,6 +9,7 @@ import { after, before, describe, test } from 'node:test'
 import { desc, eq, gt, sql } from 'drizzle-orm'
 import { hashSync } from 'bcryptjs'
 import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import type { ApiErrorBody, Contribution } from '@gomnang/domain/types.ts'
 import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
 import { RELEASED_BY_CANCEL } from '@gomnang/domain/rules.ts'
 import { createApp } from '../../src/app.ts'
@@ -431,18 +432,18 @@ describe('API GOM NẮNG', () => {
     const publicList = await s.call('GET', '/api/projects?pageSize=48')
     assert.ok(!publicList.body.items.some((p: { id: string }) => p.id === id), 'dự án chờ xác minh không được hiện công khai')
 
-    const notVerifier = await s.call('POST', `/api/projects/${id}/review`, { token: khanh, body: { decision: 'approve' } })
+    const notVerifier = await s.call('POST', `/api/projects/${id}/review`, { token: khanh, body: { expectedSubmissionNo: 1, decision: 'approve' } })
     assert.equal(notVerifier.status, 403)
     assert.equal(notVerifier.body.error.code, 'NOT_VERIFIER')
 
     const queue = await s.call('GET', '/api/verification-queue', { token: tam })
     assert.ok(queue.body.some((p: { id: string }) => p.id === id))
 
-    const noReason = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { decision: 'reject' } })
+    const noReason = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { expectedSubmissionNo: 1, decision: 'reject' } })
     assert.equal(noReason.status, 422)
     assert.equal(noReason.body.error.code, 'REASON_REQUIRED')
 
-    const approved = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { decision: 'approve' } })
+    const approved = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { expectedSubmissionNo: 1, decision: 'approve' } })
     assert.equal(approved.body.status, 'published')
 
     const committed = await s.call('POST', `/api/projects/${id}/contributions`, {
@@ -490,7 +491,7 @@ describe('API GOM NẮNG', () => {
     const id = created.body.id
     const riceId = created.body.needs[0].id
     await s.call('POST', `/api/projects/${id}/submit`, { token: khanh })
-    await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { decision: 'approve' } })
+    await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { expectedSubmissionNo: 1, decision: 'approve' } })
 
     const pledge = async (quantity: number) =>
       (await s.call('POST', `/api/projects/${id}/contributions`, { token: an, body: { needItemId: riceId, quantity } })).body.id as string
@@ -534,7 +535,7 @@ describe('API GOM NẮNG', () => {
     const created = await s.call('POST', `/api/projects`, { token: khanh, body: projectBody({ name: 'Nồi cháo tình thương khu phố 4' }) })
     const id = created.body.id
     await s.call('POST', `/api/projects/${id}/submit`, { token: khanh })
-    await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { decision: 'approve' } })
+    await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { expectedSubmissionNo: 1, decision: 'approve' } })
     const pledge = await s.call('POST', `/api/projects/${id}/contributions`, {
       token: an,
       body: { needItemId: created.body.needs[0].id, quantity: 1 },
@@ -555,7 +556,7 @@ describe('API GOM NẮNG', () => {
 
   test('người xác minh không được duyệt dự án mà chính mình điều phối → 403', async () => {
     const created = await s.call('POST', '/api/projects', {
-      token: tam,
+      token: khanh,
       body: projectBody({
         name: 'Góc sách cộng đồng tổ dân phố 3',
         treasurerId: null,
@@ -563,9 +564,10 @@ describe('API GOM NẮNG', () => {
       }),
     })
     const id = created.body.id
-    assert.equal((await s.call('POST', `/api/projects/${id}/submit`, { token: tam })).status, 200)
+    assert.equal((await s.call('POST', `/api/projects/${id}/submit`, { token: khanh })).status, 200)
+    await s.db.execute(sql`update projects set coordinator_id = ${U.tam} where id = ${id}`)
 
-    const res = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { decision: 'approve' } })
+    const res = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { expectedSubmissionNo: 1, decision: 'approve' } })
     assert.equal(res.status, 403)
     assert.equal(res.body.error.code, 'CONFLICT_OF_INTEREST')
   })
@@ -708,6 +710,48 @@ describe('API GOM NẮNG', () => {
     assert.ok(wrong.body.error.details['needItems.0.shift'])
   })
 
+  test('chủ tự đóng góp tiền cần ảnh, hiện vật và công sức gửi được body rỗng', async () => {
+    const needItems = [
+      { label: 'Quỹ tiền', unit: 'VND', kind: 'money', targetQty: 500000 },
+      { label: 'Gạo', unit: 'kg', kind: 'goods', targetQty: 10 },
+      { label: 'Nấu ăn', unit: 'giờ', kind: 'labor', targetQty: 10 },
+    ]
+    const created = await s.call('POST', '/api/projects', { token: khanh, body: projectBody({ needItems }) })
+    assert.equal(created.status, 201, JSON.stringify(created.body))
+    const path = `/api/projects/${created.body.id}`
+    await s.call('POST', path + '/submit', { token: khanh })
+    assert.equal((await s.call('POST', path + '/review', { token: tam, body: { expectedSubmissionNo: 1, decision: 'approve' } })).status, 200)
+    for (const need of created.body.needs) {
+      const key = crypto.randomUUID()
+      const send = (quantity: number, token: string, body?: Uint8Array<ArrayBuffer>) => s.send(
+        `${path}/owner-contributions?needItemId=${need.id}&quantity=${quantity}`,
+        { method: 'POST', headers: { authorization: `Bearer ${token}`, 'Idempotency-Key': key, 'Content-Type': 'application/octet-stream' }, body })
+      const money = need.kind === 'money'
+      const proof = money ? Uint8Array.of(0xff, 0xd8, 0xff, 0xe0) : undefined
+      assert.equal((await send(1, an, proof)).status, 403)
+      assert.equal((await send(1, tam, proof)).status, 403)
+      if (money) {
+        const missing = await send(1, khanh)
+        assert.equal(missing.status, 422)
+        assert.equal((await missing.json() as ApiErrorBody).error.code, 'PROOF_REQUIRED')
+        assert.equal((await send(1, khanh, Uint8Array.of(37, 80, 68, 70, 45))).status, 415)
+      }
+      const accepted = await send(need.targetQty, khanh, proof)
+      assert.equal(accepted.status, 201)
+      const receipt = await accepted.json() as Contribution
+      assert.equal(receipt.source, 'owner_declared')
+      assert.equal(receipt.status, 'confirmed')
+      const retry = await send(need.targetQty, khanh, proof)
+      assert.equal(retry.status, 200)
+      assert.equal((await retry.json() as Contribution).id, receipt.id)
+      assert.equal((await send(2, khanh, proof)).status, 409)
+    }
+    const detail = (await s.call('GET', path)).body
+    assert.equal(detail.contributions.length, 3)
+    assert.ok(detail.needs.every((need: { confirmedQty: number; targetQty: number }) => need.confirmedQty === need.targetQty))
+    assert.equal(detail.auditLog.filter((e: { entityType: string }) => e.entityType === 'contribution').length, 3)
+  })
+
   test('người điều phối không tự cam kết tiền cho dự án của mình (không ai xác nhận được)', async () => {
     const res = await s.call('POST', `/api/projects/${DEMO_IDS.projects.hoaMai}/contributions`, {
       token: khanh,
@@ -732,7 +776,7 @@ describe('API GOM NẮNG', () => {
     const id = created.body.id
     assert.equal((await s.call('POST', `/api/projects/${id}/submit`, { token: khanh })).status, 200)
     const reason = 'Cần ghi rõ giờ phát quà.'
-    const rejected = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { decision: 'reject', reason } })
+    const rejected = await s.call('POST', `/api/projects/${id}/review`, { token: tam, body: { expectedSubmissionNo: 1, decision: 'reject', reason } })
     assert.equal(rejected.status, 200)
     assert.equal(rejected.body.status, 'draft')
     assert.deepEqual(rejected.body, { id, status: 'draft', accessLost: true })
@@ -782,14 +826,14 @@ describe('API GOM NẮNG', () => {
 
   test('đánh giá AI: chỉ người xác minh, chỉ khi chờ xác minh; kết quả JSON đúng schema được gộp và lưu', async () => {
     const boKenh = DEMO_IDS.projects.boKenh
-    assert.equal((await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { body: {} })).status, 401)
-    const notVerifier = await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { token: an, body: {} })
+    assert.equal((await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { body: { expectedSubmissionNo: null } })).status, 401)
+    const notVerifier = await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { token: an, body: { expectedSubmissionNo: null } })
     assert.equal(notVerifier.status, 404, 'người ngoài không thấy dự án chưa công khai')
-    const published = await s.call('POST', `/api/projects/${DEMO_IDS.projects.hoaMai}/ai-assessment`, { token: tam, body: {} })
+    const published = await s.call('POST', `/api/projects/${DEMO_IDS.projects.hoaMai}/ai-assessment`, { token: tam, body: { expectedSubmissionNo: null } })
     assert.equal(published.body.error.code, 'PROJECT_NOT_PENDING')
 
     s.aiReplies.push(['```json', JSON.stringify({ verdict: 'PASS', signals: [{ code: 'PERSONAL_DATA', field: 'goal', message: 'Mục tiêu ghi số điện thoại riêng của người thụ hưởng.' }] }), '```'].join(String.fromCharCode(10)))
-    const res = await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { token: tam, body: { model: 'ollama' } })
+    const res = await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { token: tam, body: { model: 'ollama', expectedSubmissionNo: null } })
     assert.equal(res.status, 200)
     assert.equal(res.body.latestAssessment.source, 'ai')
     assert.equal(res.body.latestAssessment.verdict, 'FLAG', 'lộ dữ liệu cá nhân luôn bị gắn cờ dù model nói PASS')
@@ -806,7 +850,7 @@ describe('API GOM NẮNG', () => {
     const before = (await s.call('GET', `/api/projects/${boKenh}`, { token: tam })).body.latestAssessment
 
     s.aiReplies.push('không phải JSON', '{"verdict":"MAYBE","signals":[]}')
-    const failed = await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { token: tam, body: {} })
+    const failed = await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { token: tam, body: { expectedSubmissionNo: null } })
     assert.equal(failed.status, 502)
     assert.equal(failed.body.error.code, 'AI_INVALID_OUTPUT')
     const logged = (await s.db.execute(sql`select outcome, attempts, input_tokens, error_code from ai_requests where project_id = ${boKenh} order by created_at desc limit 1`)).rows as { outcome: string; attempts: number; input_tokens: number; error_code: string }[]
@@ -814,7 +858,7 @@ describe('API GOM NẮNG', () => {
     assert.deepEqual((await s.call('GET', `/api/projects/${boKenh}`, { token: tam })).body.latestAssessment, before)
 
     s.aiReplies.push('{"verdict":"NEEDS_INFO"}', '{"verdict":"NEEDS_INFO","signals":[{"code":"SCHEDULE_UNCLEAR","field":"dates","message":"Chưa rõ giờ tập trung buổi sáng."}]}')
-    const retried = await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { token: tam, body: {} })
+    const retried = await s.call('POST', `/api/projects/${boKenh}/ai-assessment`, { token: tam, body: { expectedSubmissionNo: null } })
     assert.equal(retried.status, 200)
     assert.equal(retried.body.latestAssessment.verdict, 'NEEDS_INFO')
     const retryPrompt = s.aiCalls.at(-1)!.at(-1)!.content

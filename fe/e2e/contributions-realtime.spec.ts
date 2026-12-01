@@ -138,7 +138,7 @@ test('empty public table gets its first row and project cancellation updates onl
     const base = `http://127.0.0.1:3100/api/projects/${project.id}`
     expect((await guest.context.request.get(base + '/contributions/events')).status()).toBe(404)
     expect((await owner.context.request.post(base + '/submit', { headers })).status()).toBe(200)
-    expect((await reviewer.context.request.post(base + '/review', { headers: { authorization: `Bearer ${reviewer.token}` }, data: { decision: 'approve' } })).status()).toBe(200)
+    expect((await reviewer.context.request.post(base + '/review', { headers: { authorization: `Bearer ${reviewer.token}` }, data: { expectedSubmissionNo: 1, decision: 'approve' } })).status()).toBe(200)
     const list = await table(guest.page, project.id)
     await expect(guest.page.getByText('Chưa có ai đóng góp')).toBeVisible()
     const contribution = await contributor.context.request.post(base + '/contributions', { headers: { authorization: `Bearer ${contributor.token}` }, data: { needItemId: project.needs[0].id, quantity: 1 } })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
-import { getProject, configureMock, resetMockData, getVerificationQueue, reviewProject } from '../src/libs/api/mock/index.ts'
+import { getProject, configureMock, resetMockData, getVerificationQueue, getSubmissionHistory, reviewProject } from '../src/libs/api/mock/index.ts'
 import { readStore, writeStore } from '../src/libs/api/mock/store.ts'
 import { setSessionUser } from '../src/libs/api/mock/session.ts'
 const memory = new Map<string, string>()
@@ -58,7 +58,7 @@ test('mock rejection acknowledges success then denies draft to verifier', async 
   const project = store.projects.find((p) => p.coordinatorId !== verifier.id && p.treasurerId !== verifier.id)!
   project.status = 'pending_verification'
   writeStore(store); setSessionUser(verifier.id)
-  assert.deepEqual(await reviewProject(project.id, { decision: 'reject', reason: 'Please provide more information.' }),
+  assert.deepEqual(await reviewProject(project.id, { expectedSubmissionNo: (await getSubmissionHistory(project.id)).activeSubmissionNo, decision: 'reject', reason: 'Please provide more information.' }),
     { id: project.id, status: 'draft', accessLost: true })
   await assert.rejects(getProject(project.id), (e: any) => e.status === 404)
   setSessionUser(project.coordinatorId)

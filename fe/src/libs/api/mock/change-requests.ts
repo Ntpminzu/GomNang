@@ -1,4 +1,6 @@
 import type { ChangeRequestDetail, ChangeRequestQueueItem, ChangeReviewInput, ChangeSet } from '@gomnang/domain/change-request.ts'
+import { requireProjectUser } from '@gomnang/domain/rules.ts'
+import { ensure } from './store.ts'
 import { validateChangeSet } from '@gomnang/domain/change-request.ts'
 import { PUBLIC_PROJECT_STATUSES } from '@gomnang/domain/types.ts'
 import { toNeedItems, userRef } from '@gomnang/domain/views.ts'
@@ -20,6 +22,7 @@ export async function submitChangeRequest(projectId: string, input: ChangeSet, m
   const store = readStore()
   const user = requireUser(store)
   const project = findVisibleProject(store, projectId, user)
+  ensure(requireProjectUser(user))
   if (project.coordinatorId !== user.id) throw new ApiError(403, 'NOT_COORDINATOR', 'Chỉ chủ dự án được đề nghị sửa.')
   if (!PUBLIC_PROJECT_STATUSES.includes(project.status) || ['completed', 'cancelled'].includes(project.status) || project.hiddenAt)
     throw new ApiError(409, 'PROJECT_NOT_EDITABLE', 'Chỉ đề nghị sửa được dự án đang công khai và chưa kết thúc.')
@@ -53,6 +56,7 @@ export async function withdrawChangeRequest(projectId: string, requestId: string
   const user = requireUser(store)
   const request = requests(store).find((r) => r.id === requestId && r.projectId === projectId)
   if (!request || store.projects.find((p) => p.id === projectId)?.coordinatorId !== user.id) throw notFound()
+  ensure(requireProjectUser(user))
   if (request.status !== 'pending') throw new ApiError(409, 'CHANGE_REQUEST_DECIDED', 'Đề nghị này đã được xử lý.')
   request.status = 'withdrawn'
   request.decidedAt = now()

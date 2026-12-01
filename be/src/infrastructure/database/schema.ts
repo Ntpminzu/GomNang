@@ -236,6 +236,7 @@ export const contributions = pgTable(
       .notNull()
       .references(() => users.id),
     quantity: bigint('quantity', { mode: 'number' }).notNull(),
+    ownerDeclarationKey: uuid('owner_declaration_key'),
     status: contributionStatus('status').notNull().default('committed'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -243,6 +244,8 @@ export const contributions = pgTable(
   (t) => [
     check('contributions_quantity_positive', sql`${t.quantity} > 0 AND ${t.quantity} <= 9007199254740991`),
     index('contributions_project_idx').on(t.projectId),
+    uniqueIndex('owner_declaration_key_idx').on(t.projectId, t.contributorId, t.ownerDeclarationKey),
+    check('owner_declaration_confirmed', sql`${t.ownerDeclarationKey} IS NULL OR ${t.status} = 'confirmed'`),
     index('contributions_need_idx').on(t.needItemId),
   ],
 )
@@ -338,6 +341,17 @@ export const projectUpdates = pgTable(
 )
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => 'bytea' })
+
+export const ownerContributionProofs = pgTable('owner_contribution_proofs', {
+  contributionId: uuid('contribution_id').primaryKey().references(() => contributions.id),
+  mime: text('mime').notNull(),
+  digest: text('digest').notNull(),
+  data: bytea('data').notNull(),
+}, (t) => [
+  check('owner_proof_size', sql`octet_length(${t.data}) BETWEEN 1 AND 3145728`),
+  check('owner_proof_image', sql`${t.mime} IN ('image/png', 'image/jpeg', 'image/webp')`),
+]).enableRLS()
+
 
 /**
  * Chứng từ chi tải lên (US-5, Q-04): lưu ngay trong PostgreSQL nên không cần dịch vụ lưu file riêng.

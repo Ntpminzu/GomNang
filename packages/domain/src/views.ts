@@ -16,7 +16,6 @@ import type {
   UserRow,
 } from './types.ts'
 import { isPublicProject } from './public-projects.ts'
-import { activeClaim, CLAIM_TTL_MS, type VerificationClaim } from './claim.ts'
 
 /**
  * Ghép các dòng dữ liệu thô thành đúng hình dạng API trả về.
@@ -121,7 +120,6 @@ export function toDetail(src: DetailSource): ProjectDetailData {
     rejectionReason: project.rejectionReason,
     report: project.report,
     dispositionPlan: project.dispositionPlan ?? null,
-    claim: claimOf(users, project),
     payoutChangedAt: project.payoutChangedAt ?? null,
     contributions: [...contributions].sort(byTime((c) => c.createdAt)).map((c) => {
       const need = needById.get(c.needItemId)
@@ -133,6 +131,7 @@ export function toDetail(src: DetailSource): ProjectDetailData {
         unit: need?.unit ?? '',
         quantity: c.quantity,
         status: c.status,
+        ...(c.source ? { source: c.source } : {}),
         contributor: userRef(users, c.contributorId),
         createdAt: c.createdAt,
       }
@@ -217,11 +216,4 @@ export function ledgerLines(
         balance: n.confirmedQty - spent,
       }
     })
-}
-
-/** Hồ sơ đang được giữ (SCRUM-38): quá 24 giờ thì coi như đã nhả. */
-export function claimOf(users: ReadonlyMap<string, UserRow>, project: Pick<ProjectRow, 'claimedBy' | 'claimedAt' | 'claimId'>, now = Date.now()): VerificationClaim | null {
-  if (!project.claimedBy || !project.claimedAt || !project.claimId) return null
-  const expiresAt = new Date(Date.parse(project.claimedAt) + CLAIM_TTL_MS).toISOString()
-  return activeClaim({ claimId: project.claimId, claimedBy: userRef(users, project.claimedBy), claimedAt: project.claimedAt, expiresAt }, now)
 }

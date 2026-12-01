@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { MAX_SUBMISSION_NO, VERIFICATION_DECISIONS } from '@gomnang/domain/verification.ts'
 
-const expectedSubmissionNo = z.number().int().positive().max(MAX_SUBMISSION_NO).nullable().optional()
+const expectedSubmissionNo = z.number().int().positive().max(MAX_SUBMISSION_NO).nullable()
 export const reviewBody = z.object({
   decision: z.enum(VERIFICATION_DECISIONS),
   reason: z.string().trim().max(1000).optional(),

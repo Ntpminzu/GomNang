@@ -10,6 +10,7 @@ import {
   deleteProject,
   getProject,
   getVerificationQueue,
+  getSubmissionHistory,
   listProjects,
   resetMockData,
   reviewProject,
@@ -140,8 +141,8 @@ test('luồng đầy đủ chạy được trên mock: tạo → gửi xác minh
   assert.ok(submitted.latestAssessment, 'phải có kết quả của người gác cổng')
 
   verifierFixture()
-  await rejectsWith(reviewProject(created.id, { decision: 'reject' }), 422, 'REASON_REQUIRED')
-  assert.equal((await reviewProject(created.id, { decision: 'approve' })).status, 'published')
+  await rejectsWith(reviewProject(created.id, { expectedSubmissionNo: 1, decision: 'reject' }), 422, 'REASON_REQUIRED')
+  assert.equal((await reviewProject(created.id, { expectedSubmissionNo: 1, decision: 'approve' })).status, 'published')
 
   setSessionUser(U.an)
   const contribution = await commitContribution(created.id, { needItemId: needId, quantity: 150 })
@@ -260,10 +261,10 @@ test('US-5 chứng từ ở bản chạy thử: kiểm quyền như backend rồ
 test('đánh giá AI ở bản chạy thử: kiểm quyền như backend, rồi báo không có máy chủ AI', async () => {
   const P = DEMO_IDS.projects
   setSessionUser(U.an)
-  await rejectsWith(requestAiAssessment(P.boKenh), 404, 'PROJECT_NOT_FOUND')
+  await rejectsWith(requestAiAssessment(P.boKenh, { expectedSubmissionNo: null }), 404, 'PROJECT_NOT_FOUND')
   verifierFixture()
-  await rejectsWith(requestAiAssessment(P.hoaMai), 409, 'PROJECT_NOT_PENDING')
-  await rejectsWith(requestAiAssessment(P.boKenh), 503, 'AI_MODEL_UNAVAILABLE')
+  await rejectsWith(requestAiAssessment(P.hoaMai, { expectedSubmissionNo: null }), 409, 'PROJECT_NOT_PENDING')
+  await rejectsWith(requestAiAssessment(P.boKenh, { expectedSubmissionNo: (await getSubmissionHistory(P.boKenh)).activeSubmissionNo }), 503, 'AI_MODEL_UNAVAILABLE')
 })
 
 test('khoản tiền: chặn chủ dự án tự khai, cảnh báo trùng chỉ cho chủ dự án, xác nhận đúng một lần, tối đa 3 lần nộp lại', async () => {

@@ -1,5 +1,6 @@
 'use client'
 
+import { useSession } from '@/presentation/providers/SessionProvider.tsx'
 import { useRouter } from 'next/navigation'
 import { createProject, withDemoMode } from '@/libs/api/index.ts'
 import { PageHeader } from '@/presentation/components/index.ts'
@@ -7,6 +8,9 @@ import { ProjectForm } from '../index.ts'
 
 export default function NewProjectPage() {
   const router = useRouter()
+  const { ready, user } = useSession()
+  if (!ready) return <p role="status">Đang kiểm tra phiên làm việc…</p>
+  if (user?.role !== 'user') return <p>Đăng nhập bằng tài khoản User để tạo dự án.</p>
 
   return (
     <div className="mx-auto max-w-3xl">

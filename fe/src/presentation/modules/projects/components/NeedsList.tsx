@@ -7,6 +7,7 @@ import { ACCEPTING_STATUSES, NEED_KIND_LABEL, type NeedItem } from '@gomnang/dom
 import { calendarLink, formatDay } from '@/libs/utils/project.ts'
 import { linkClass } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
+import { OwnerContributionForm } from '@/presentation/modules/contributions/components/OwnerContributionForm.tsx'
 import { CommitDialog } from '@/presentation/modules/contributions/components/CommitDialog.tsx'
 import { MoneyProofDialog } from '@/presentation/modules/contributions/components/MoneyProofDialog.tsx'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
@@ -94,8 +95,9 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
 function NeedAction({ need, project, user, mode, onChanged }: PanelProps & { need: NeedItem }) {
   const isOwner = user?.id === project.coordinator.id
   const moneyNeeds = project.needs.filter((n) => n.kind === 'money')
-  // Chủ dự án không tự cam kết hay tự khai tiền: không còn người thứ hai xác nhận (C4).
-  if (isOwner) return <span className="text-xs text-muted-foreground">Bạn là chủ dự án: người khác góp, bạn xác nhận khi nhận được.</span>
+  if (user && user.role !== 'user') return null
+  if (isOwner) return project.permissions.actions.recordOwnContribution
+    ? <OwnerContributionForm {...{ project, need, user, mode, onChanged }} /> : null
   if (!user)
     return (
       <Button asChild variant="outline" size="lg">

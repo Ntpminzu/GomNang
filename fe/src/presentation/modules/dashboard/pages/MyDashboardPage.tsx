@@ -51,10 +51,10 @@ export default function MyDashboardPage() {
         </Button>
       </EmptyState>
     )
-  return <Dashboard name={user.name} />
+  return <Dashboard name={user.name} canCreate={user.role === 'user'} />
 }
 
-function Dashboard({ name }: { name: string }) {
+function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
   const { mode, state, reload } = useLoad(getMyDashboard)
 
   return (
@@ -112,7 +112,7 @@ function Dashboard({ name }: { name: string }) {
           <section aria-labelledby="my-projects-title">
             <SectionHeading
               id="my-projects-title"
-              action={
+              action={canCreate &&
                 <Button asChild variant="cta" size="lg">
                   <Link href={withDemoMode('/projects/new', mode)}>Tạo dự án</Link>
                 </Button>
@@ -122,7 +122,7 @@ function Dashboard({ name }: { name: string }) {
             </SectionHeading>
             {state.data.projects.length === 0 ? (
               <EmptyState title="Bạn chưa điều phối dự án nào">
-                <p>Có việc tốt muốn làm cùng hàng xóm? Tạo dự án, ghi rõ cần gì, người xác minh sẽ duyệt trước khi công khai.</p>
+                {canCreate && <p>Có việc tốt muốn làm cùng hàng xóm? Tạo dự án, ghi rõ cần gì, người xác minh sẽ duyệt trước khi công khai.</p>}
               </EmptyState>
             ) : (
               <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

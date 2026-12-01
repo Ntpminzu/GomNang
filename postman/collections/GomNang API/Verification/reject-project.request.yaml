@@ -7,6 +7,7 @@ body:
   type: json
   content: |-
     {
+      "expectedSubmissionNo": {{submission_no}},
       "decision": "reject",
       "reason": "Cần bổ sung địa điểm và thời gian tiếp nhận rõ ràng."
     }

@@ -1,5 +1,8 @@
 'use client'
 
+import { useSession } from '@/presentation/providers/SessionProvider.tsx'
+
+
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, ChevronLeft, ChevronRight, ClipboardList, Plus, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
@@ -40,6 +43,7 @@ function readFilters(): Filters {
 }
 
 export default function ProjectListPage() {
+  const { user } = useSession()
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS)
   // Chưa đọc bộ lọc từ URL thì chưa tải và chưa ghi đè URL (React dev chạy effect hai lần sẽ xoá mất link được chia sẻ).
   const [urlRead, setUrlRead] = useState(false)
@@ -126,12 +130,12 @@ export default function ProjectListPage() {
                 <ArrowRight data-icon="inline-end" aria-hidden="true" />
               </a>
             </Button>
-            <Button asChild variant="outline" size="xl">
+            {user?.role === 'user' && <Button asChild variant="outline" size="xl">
               <Link href={withDemoMode('/projects/new', mode)}>
                 <Plus data-icon="inline-start" aria-hidden="true" />
                 Khởi xướng dự án
               </Link>
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -277,9 +281,9 @@ export default function ProjectListPage() {
         {state.status !== 'error' && result && result.total === 0 && !filtered && (
           <EmptyState title="Chưa có dự án nào">
             <p>Khu vực của bạn chưa có hoạt động nào đang kêu gọi. Bạn có thể là người khởi xướng đầu tiên.</p>
-            <Button asChild variant="cta">
+            {user?.role === 'user' && <Button asChild variant="cta">
               <Link href={withDemoMode('/projects/new', mode)}>Tạo dự án đầu tiên</Link>
-            </Button>
+            </Button>}
           </EmptyState>
         )}
 
