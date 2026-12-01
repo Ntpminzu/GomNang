@@ -39,6 +39,7 @@ export type Task = { kind: TaskKind; projectId: string; projectName: string; cou
 export type MyProject = ProjectSummary & { role: 'coordinator' | 'treasurer' }
 
 export type MyContribution = {
+  availability?: 'unavailable'
   id: string
   projectId: string
   projectName: string
@@ -105,6 +106,7 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
     .map((p): MyProject => ({ ...toSummary(p, src.needs, src.contributions), role: p.coordinatorId === user.id ? 'coordinator' : 'treasurer' }))
 
   const nameOf = new Map(src.projects.filter((p) => canViewProject(p, actor)).map((p) => [p.id, p.name]))
+  const hiddenIds = new Set(src.projects.filter((p) => p.hiddenAt).map((p) => p.id))
   const contributions = src.contributions
     .filter((c) => c.contributorId === user.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -114,6 +116,7 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
         id: c.id,
         projectId: c.projectId,
         projectName: nameOf.get(c.projectId) ?? '',
+        ...(hiddenIds.has(c.projectId) ? { availability: 'unavailable' as const } : {}),
         needLabel: need?.label ?? '',
         unit: need?.unit ?? '',
         quantity: c.quantity,

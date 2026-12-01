@@ -34,6 +34,9 @@ test('0018 data upgrades through moderation schema and immutable log without dat
     assert.equal(after[0].hidden_at, null)
     assert.equal(after[0].hidden_by, null)
     assert.equal(after[0].hidden_reason, null)
+    for (const table of ['project_transfer_codes', 'user_transfer_codes']) {
+      assert.equal((await client.query(`select code_number from ${table}`)).rows.length, 1)
+    }
     assert.equal((await client.query('select * from admin_actions')).rows.length, 0)
     const rls = (await client.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class where oid='admin_actions'::regclass")).rows[0]
     assert.equal(rls.relrowsecurity, true)

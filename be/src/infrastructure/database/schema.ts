@@ -200,6 +200,16 @@ export const projectPayoutVersions = pgTable('project_payout_versions', {
     foreignColumns: [projectChangeRequests.projectId, projectChangeRequests.id] }),
 ]).enableRLS()
 
+export const projectTransferCodes = pgTable('project_transfer_codes', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.id),
+  codeNumber: bigint('code_number', { mode: 'bigint' }).generatedAlwaysAsIdentity().unique(),
+}).enableRLS()
+
+export const userTransferCodes = pgTable('user_transfer_codes', {
+  userId: uuid('user_id').primaryKey().references(() => users.id),
+  codeNumber: bigint('code_number', { mode: 'bigint' }).generatedAlwaysAsIdentity().unique(),
+}).enableRLS()
+
 /**
  * Chỉ mục RAG đã được embedding. Chỉ dữ liệu công khai mới được đồng bộ vào đây;
  * projectId null dành cho các hướng dẫn tĩnh ở trang /help.

@@ -20,6 +20,7 @@ export const listProjects = (deps: ProjectsDeps): RequestHandler => async (_req,
 export const getProject = (deps: ProjectDetailDeps): RequestHandler => async (_req, res) => {
   const id = idOf(res)
   const { view } = inputOf<ProjectDetailQuery>(res)
+  if (view !== 'verification' && maybeUser(res)) res.set('Cache-Control', 'private, no-store')
   const result = view === 'verification'
     ? await service.getVerificationDetail(deps, id, currentUser(res))
     : await service.getProject(deps, id, maybeUser(res))

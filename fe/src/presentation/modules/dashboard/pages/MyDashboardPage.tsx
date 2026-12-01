@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { TaskKind } from '@gomnang/domain/dashboard.ts'
+import { HIDDEN_PARTICIPATION_NOTICE } from '@gomnang/domain/money-transfer.ts'
 import { getMyDashboard, withDemoMode } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader, SectionHeading, StatTile, linkClass } from '@/presentation/components/index.ts'
@@ -155,9 +156,13 @@ function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
                 {state.data.contributions.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
                     <div className="min-w-0 flex-1 basis-56">
-                      <Link href={withDemoMode(`/projects/${c.projectId}?tab=contributions`, mode)} className={`${linkClass} text-sm`}>
-                        {c.projectName}
-                      </Link>
+                        {c.availability === 'unavailable' ? (
+                          <p className="text-sm text-muted-foreground">{HIDDEN_PARTICIPATION_NOTICE}</p>
+                        ) : (
+                          <Link href={withDemoMode(`/projects/${c.projectId}?tab=contributions`, mode)} className={`${linkClass} text-sm`}>
+                            {c.projectName}
+                          </Link>
+                        )}
                       <p className="text-xs text-muted-foreground">
                         {c.needLabel} · {formatTime(c.createdAt)}
                       </p>

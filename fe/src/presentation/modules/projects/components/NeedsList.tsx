@@ -10,6 +10,7 @@ import { Button } from '@/presentation/components/ui/button.tsx'
 import { OwnerContributionForm } from '@/presentation/modules/contributions/components/OwnerContributionForm.tsx'
 import { CommitDialog } from '@/presentation/modules/contributions/components/CommitDialog.tsx'
 import { MoneyProofDialog } from '@/presentation/modules/contributions/components/MoneyProofDialog.tsx'
+import { TransferInstructionsDialog } from '@/presentation/modules/contributions/components/TransferInstructionsDialog.tsx'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { NEED_KIND_ICON, NeedBar, ProgressLegend } from './status.tsx'
 
@@ -81,6 +82,7 @@ export function NeedsList({ project, user, mode, onChanged }: PanelProps) {
                     </span>
                   )}
                 </span>
+                {user?.role === 'user' && project.transferInstructions?.eligibleNeedItemIds.includes(need.id) && <TransferInstructionsDialog project={project} mode={mode} need={need} />}
                 {accepting && remaining > 0 && <NeedAction need={need} project={project} user={user} mode={mode} onChanged={onChanged} />}
               </div>
             </li>

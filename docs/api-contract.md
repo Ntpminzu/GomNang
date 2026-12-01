@@ -215,8 +215,18 @@ Khanh có thể đối chiếu DTO đề xuất với màn hình tương ứng. 
 | [SCRUM-38 / 80](superpowers/plans/2026-12-01-scrum-38.md) | Duyệt/trả trực tiếp, một quyết định mỗi lần nộp. Xem contract mục tiêu ở dưới. |
 | [SCRUM-32 / 33](superpowers/plans/2026-12-01-scrum-32.md) | BE và banner đã kiểm local trên `An_feature_scrum32`. FE-33 có thể tích hợp màn đề nghị và so sánh. |
 | [SCRUM-39 / 40](superpowers/plans/2026-12-01-scrum-39.md) | Đã triển khai local trên `An_feature_scrum39`, chờ review nhánh. |
-| [SCRUM-43 / 44](superpowers/plans/2026-12-01-scrum-43.md) | Hướng dẫn chuyển tiền theo người xem, hạng mục và phiên bản tài khoản. |
+| [SCRUM-43 / 44](superpowers/plans/2026-12-01-scrum-43.md) | Hướng dẫn chuyển tiền và thông báo riêng đã kiểm local trên `An_feature_scrum43`. |
 | [SCRUM-45 / 46](superpowers/plans/2026-12-01-scrum-45.md) | “Tôi đã góp tiền” mở form nhập số tiền và gửi ảnh bill. Chủ tự đối chiếu trước khi xác nhận. |
+
+### SCRUM-43 / FE-44 — hướng dẫn chuyển khoản và thông báo riêng
+
+**Sẵn sàng tích hợp local trên nhánh `An_feature_scrum43`.** Migration 0025/0026 cấp mã ổn định và đã kiểm trên PGlite. Suite 309/309, typecheck đạt.
+
+`GET /api/projects/{id}` trả ba trường cho trang thường. `moneyContributionNeedIds` là UUID của các hạng mục VND còn mở cho người đang đăng nhập, khác chủ. Chỉ khoản đã xác nhận mới ảnh hưởng điều kiện còn mở. `transferInstructions` là null hoặc `{bankCode,bankName,accountName,accountNumber,eligibleNeedItemIds,suggestedContent}`, dựa trên bản tài khoản được duyệt gần nhất khớp thông tin hiện hành. Số tài khoản là chuỗi, giữ số 0 đầu. `suggestedContent` có dạng `GN P000A U0018`. Khối này cá nhân hóa và trả `Cache-Control: private, no-store` cho request có phiên.
+
+`transferUnavailableReason` là null khi có hướng dẫn, hoặc một trong `LOGIN_REQUIRED`, `OWNER_CANNOT_CONTRIBUTE`, `PROJECT_NOT_ACCEPTING`, `NO_OPEN_MONEY_NEED` và `PAYOUT_NOT_VERIFIED`. Khách được dẫn đăng nhập, người quản lý vẫn dùng trường payout theo quyền hồ sơ. Chi tiết ẩn ngoài quyền đọc trả 404.
+
+Nút “Tôi đã góp tiền” ở FE-46 dùng `moneyContributionNeedIds`. Thao tác này độc lập với việc đã mở hướng dẫn hoặc dự án vừa đổi tài khoản. Khi dự án bị ẩn, `GET /api/me/dashboard` chỉ trả `availability:"unavailable"` trên chính dòng đóng góp của người đã tham gia. FE hiện “Hiện tại dự án này chưa sẵn sàng.” tại đó. [Ma trận và ví dụ DTO](superpowers/plans/2026-12-01-scrum-43.md)
 
 ### SCRUM-39 / FE-40 — quyền cam kết và xác nhận
 

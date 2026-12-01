@@ -1,5 +1,6 @@
 import { requireProjectUser } from '@gomnang/domain/rules.ts'
 import { assessProject } from '@gomnang/domain/assess.ts'
+import { isMoneyNeedOpen, isProjectOpenForMoney } from '@gomnang/domain/money-transfer.ts'
 import { queryProjects, type ProjectListQuery, type ProjectPage } from '@gomnang/domain/catalog.ts'
 import {
   DEMO_ASSESSMENTS,
@@ -65,7 +66,12 @@ export async function getProject(id: string, mode: DemoMode = 'normal', options?
   options?.signal?.throwIfAborted()
   if (mode === 'empty') throw projectNotFound()
   const store = readStore()
-  return detailOf(store, findVisibleProject(store, id, currentUser(store)))
+  const viewer = currentUser(store)
+  const project = findVisibleProject(store, id, viewer)
+  const detail = detailOf(store, project)
+  const canContribute = isProjectOpenForMoney(project.status, !!project.hiddenAt) && viewer && viewer.id !== project.coordinatorId
+  return { ...detail, transferInstructions: null, transferUnavailableReason: null,
+    moneyContributionNeedIds: canContribute ? detail.needs.filter(isMoneyNeedOpen).map((need) => need.id) : [] }
 }
 
 export async function createProject(raw: ProjectInput, mode: DemoMode = 'normal'): Promise<ProjectDetail> {

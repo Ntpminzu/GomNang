@@ -50,7 +50,7 @@ test('SCRUM-20 HTTP permissions and private dossier projections', async (t) => {
       const res = await call('GET', `/api/projects/${p.id}`, token)
       assert.equal(res.status, readable ? 200 : 404, `${p.status}/${who}`)
       if (!readable) continue
-      assert.equal(res.cache, 'no-store')
+      assert.equal(res.cache, token ? 'private, no-store' : 'no-store')
       const privateDossier = who === 'owner' || who === 'admin' || (p.status === 'pending_verification' && who === 'verifier')
       assert.equal(res.body.permissions.view.privateDossier, privateDossier)
       assert.equal(JSON.stringify(res.body).includes('PRIVATE_SECRET_SENTINEL'), privateDossier)

@@ -651,6 +651,12 @@ Mỗi mục ứng với một đợt việc có thay đổi đáng kể, xếp t
 - **Đóng góp.** Kiểm trạng thái khi ghi và phát SSE sau commit. Subagent rà điều kiện trên UI và thứ tự trả lỗi. Giữ mã vòng đời và mã xác nhận tiền cũ.
 - **Kiểm chứng.** Ca domain và HTTP kiểm khoản của thủ quỹ cũ và hai lượt xác nhận đồng thời. [Kế hoạch và số liệu](docs/superpowers/plans/2026-12-01-scrum-39.md)
 
+## 01/12/2026 · Triển khai SCRUM-43
+
+- **Yêu cầu và công cụ.** An duyệt hướng dẫn chuyển khoản theo hạng mục và thông báo dự án ẩn cho người đã tham gia. Codex kết nối API, migration, thẻ hướng dẫn và dashboard.
+- **Đóng góp và quyết định.** Dùng sequence riêng cho mã dự án và mã người dùng. Subagent đối chiếu bằng chứng duyệt tài khoản, quyền đọc và quan hệ với nút gửi bill của 45.
+- **Kiểm chứng.** HTTP/PGlite kiểm hai người góp, tài khoản đổi, quyền khi ẩn và hạng mục được phép gửi bill. Workspace 309/309 và typecheck đạt.
+
 ## Giới hạn kiểm chứng và xác nhận của thành viên
 
 Các checks hiện có được ghi ngày 25/10/2026 tại [verification](docs/evidence/verification.md). Chưa chạy lại toàn bộ backend API/RAG, E2E, build/typecheck, provider thật hoặc deploy trong lần kiểm này. Test xanh ở các nhóm riêng không đồng nghĩa toàn dự án đạt.

@@ -18,6 +18,7 @@ import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
 import type { ProjectDetailDeps, ProjectsDeps } from './projects.types.ts'
 import { activePayoutChangeDate } from './project-payout.repository.ts'
+import { getTransferState } from './transfer-instructions.ts'
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 import { checkProjectRules } from '../projects/projects.validation.ts'
@@ -30,8 +31,13 @@ export async function getProject(deps: ProjectsDeps, id: string, user: UserRow |
   return deps.db.transaction(async (tx) => {
     const detail = await deps.projects.loadVisibleDetail(tx, id, user)
     if (!detail) throw projectNotFound()
-    return { ...detail, payoutChangedAt: PUBLIC_PROJECT_STATUSES.includes(detail.status)
-      ? await activePayoutChangeDate(tx, id) : null }
+    // The public projection filters payout. Compare the approved version against the internal current value.
+    const project = user && detail.needs.some((need) => need.kind === 'money') ? await deps.projects.findProject(tx, id) : null
+    return {
+      ...detail,
+      payoutChangedAt: PUBLIC_PROJECT_STATUSES.includes(detail.status) ? await activePayoutChangeDate(tx, id) : null,
+      ...await getTransferState(tx, detail, project?.payout ?? null, user),
+    }
   }, { isolationLevel: 'repeatable read' })
 }
 
