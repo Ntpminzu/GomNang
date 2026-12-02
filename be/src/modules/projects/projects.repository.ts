@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, ne, notExists } from 'drizzle-orm'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import { PUBLIC_PROJECT_STATUSES, type AssessmentRow, type AuditRow, type ContributionRow, type ContributionStatus, type ExpenseRow, type NeedItem, type NeedRow, type ProjectDetail, type ProjectDetailData, type ProjectInput, type ProjectRow, type ProjectStatus, type ProjectSummary, type QueueItem, type UserRow } from '@gomnang/domain/types.ts'
 import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
@@ -10,7 +10,7 @@ import { publicProjectCondition } from './projects.public.ts'
 import { visibleAssessmentReferences } from '../verification/verification.visibility.ts'
 import { confirmedMoneyByNeed, pendingMoneyCounts } from '../contributions/money-contributions.repository.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { aiRequests, assessments, auditLog, contributions, expenses, files, needItems, projectUpdates, projects, users } from '../../infrastructure/database/schema.ts'
+import { aiRequests, assessments, auditLog, contributionProofs, contributions, expenses, files, moneyPublicImages, needItems, projectUpdates, projects, users } from '../../infrastructure/database/schema.ts'
 import { toExpenseRow, toUpdateRow } from '../transparency/transparency.mapper.ts'
 import { toUserRow } from '../users/users.mapper.ts'
 import { toProjectRow } from '../projects/projects.mapper.ts'
@@ -62,7 +62,10 @@ export async function loadDetail(exec: Exec, id: string, viewer?: UserRow | null
   const expenseRows = await listExpenses(exec, id)
   const receiptIds = expenseRows.flatMap((e) => (e.receiptFileId ? [e.receiptFileId] : []))
   const receipts = receiptIds.length
-    ? await exec.select({ id: files.id, name: files.name, mime: files.mime, size: files.size }).from(files).where(inArray(files.id, receiptIds))
+    ? await exec.select({ id: files.id, name: files.name, mime: files.mime, size: files.size }).from(files)
+      .where(and(inArray(files.id, receiptIds), eq(files.projectId, project.id), eq(files.purpose, 'expense_receipt'),
+        notExists(exec.select({ id: contributionProofs.id }).from(contributionProofs).where(eq(contributionProofs.originalFileId, files.id))),
+        notExists(exec.select({ id: moneyPublicImages.fileId }).from(moneyPublicImages).where(eq(moneyPublicImages.fileId, files.id)))))
     : []
 
   const userMap = await usersById(exec, [

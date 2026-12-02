@@ -17,12 +17,11 @@ export async function insertExpense(
     needItemId: string
     amount: number
     description: string
-    receiptUrl: string | null
-    receiptFileId: string | null
+    receiptFileId: string
     recordedBy: string
   },
 ): Promise<string> {
-  const [row] = await exec.insert(expenses).values(values).returning({ id: expenses.id })
+  const [row] = await exec.insert(expenses).values({ ...values, status: 'approved' }).returning({ id: expenses.id })
   return row.id
 }
 
@@ -50,6 +49,7 @@ export async function findFile(exec: Exec, id: string) {
       redactedStatus: redactedContribution.status,
       redactedPublishedAt: moneyPublicImages.publishedAt,
       expenseStatus: expenses.status,
+      expenseProjectId: expenses.projectId,
     })
     .from(files)
     .leftJoin(expenses, eq(expenses.receiptFileId, files.id))

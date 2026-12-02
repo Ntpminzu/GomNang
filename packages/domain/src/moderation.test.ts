@@ -33,7 +33,7 @@ test('hidden project blocks new writes but retains valid owner cancellation and 
   ]) assert.ok(!result.ok && result.code === 'PROJECT_HIDDEN')
   assert.equal(canCancelProject(hidden, owner, { reason: 'Unable to continue safely.' }).ok, true)
   assert.equal(canViewReceipt({ uploadedBy: 'old-treasurer', expenseStatus: 'approved' }, hidden, null), false)
-  assert.equal(canViewReceipt({ uploadedBy: 'old-treasurer', expenseStatus: 'approved' }, hidden, owner), true)
+  assert.equal(canViewReceipt({ uploadedBy: 'old-treasurer', expenseStatus: 'approved' }, hidden, owner), false)
 })
 
 test('dashboards hide inaccessible projects/tasks and public profiles exclude hidden stats', () => {

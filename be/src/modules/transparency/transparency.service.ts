@@ -1,10 +1,11 @@
 import { RECEIPT_MAX_BYTES, safeFileName, sniffReceiptType } from '@gomnang/domain/files.ts'
-import { canPostUpdate, canRecordExpense, canReviewExpense, canUploadReceipt, canViewProject, canViewReceipt } from '@gomnang/domain/rules.ts'
-import { PUBLIC_PROJECT_STATUSES, type ExpenseInput, type ExpenseReviewInput, type UpdateInput, type UserRow } from '@gomnang/domain/types.ts'
+import { canPostUpdate, canRecordExpense, canRecordExpenseState, canReviewExpense, canUploadReceipt, canViewProject, canViewReceipt } from '@gomnang/domain/rules.ts'
+import { PUBLIC_PROJECT_STATUSES, type NewExpenseInput, type ExpenseReviewInput, type UpdateInput, type UserRow } from '@gomnang/domain/types.ts'
 import { ledgerLines, toNeedItems } from '@gomnang/domain/views.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
 import type { TransparencyDeps } from './transparency.types.ts'
+import { invalidExpenseReceipt } from './transparency.schema.ts'
 const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const expenseNotFound = () => new HttpError(404, 'EXPENSE_NOT_FOUND', 'Không tìm thấy khoản chi.')
 const fileNotFound = () => new HttpError(404, 'FILE_NOT_FOUND', 'Không tìm thấy file, hoặc bạn không có quyền xem.')
@@ -21,46 +22,50 @@ export async function postUpdate(deps: TransparencyDeps, projectId: string, inpu
   return detail?.updates.find((u) => u.id === id)
 }
 
-export async function recordExpense(deps: TransparencyDeps, projectId: string, input: ExpenseInput, user: UserRow) {
-  const id = await deps.db.transaction(async (tx) => {
+export async function recordExpense(deps: TransparencyDeps, projectId: string, input: NewExpenseInput, user: UserRow) {
+  const expense = await deps.db.transaction(async (tx) => {
     // Khoá dòng dự án: hai khoản chi ghi cùng lúc không thể cùng tiêu một phần số dư.
     const project = await deps.projects.findProject(tx, projectId, { lock: true })
     if (!project || !canViewProject(project, user)) throw projectNotFound()
-    const { needs, contributions, confirmedMoney } = await deps.projects.loadChildren(tx, [projectId])
-    const expenses = await deps.projects.listExpenses(tx, projectId)
-    const line = ledgerLines(toNeedItems(needs, contributions, confirmedMoney), expenses).find((l) => l.needItemId === input.needItemId)
+    ensure(canRecordExpenseState(project, user))
+    const expenses = await deps.projects.listExpenses(tx, project.id)
+    if (expenses.some((row) => row.status === 'pending'))
+      throw new HttpError(409, 'PENDING_LEGACY_EXPENSES', 'Xử lý hết khoản chi cũ đang chờ duyệt trước khi ghi khoản mới.')
+    const file = await deps.transparency.findFile(tx, input.receiptFileId)
+    if (!file || file.projectId !== project.id || file.uploadedBy !== user.id || file.expenseStatus !== null ||
+      file.purpose !== 'expense_receipt' || file.proofContributorId || file.redactedStatus) throw invalidExpenseReceipt()
+
+    const { needs, contributions, confirmedMoney } = await deps.projects.loadChildren(tx, [project.id])
+    const need = needs.find((item) => item.id === input.needItemId)
+    if (!need || need.kind !== 'money' || need.unit !== 'VND' || need.moneyUnitReviewRequired)
+      throw new HttpError(422, 'NOT_MONEY_NEED', 'Khoản chi phải trừ vào hạng mục VND hợp lệ của dự án.')
+    const line = ledgerLines(toNeedItems([need], contributions, confirmedMoney), expenses)[0]
     ensure(canRecordExpense(project, user, line, input))
-    if (input.receiptFileId) {
-      // Chỉ gắn được file chính mình vừa tải cho đúng dự án này và chưa gắn vào khoản chi nào.
-      const file = await deps.transparency.findFile(tx, input.receiptFileId)
-      if (!file || file.projectId !== projectId || file.uploadedBy !== user.id || file.expenseStatus !== null ||
-        file.purpose !== 'expense_receipt' || file.proofContributorId)
-        throw new HttpError(422, 'INVALID_RECEIPT_FILE', 'Chứng từ không hợp lệ hoặc đã gắn vào khoản chi khác. Hãy tải lại file.')
-    }
 
     const newId = await deps.transparency.insertExpense(tx, {
-      projectId,
+      projectId: project.id,
       needItemId: input.needItemId,
       amount: input.amount,
       description: input.description.trim(),
-      receiptUrl: input.receiptUrl?.trim() || null,
-      receiptFileId: input.receiptFileId ?? null,
+      receiptFileId: input.receiptFileId,
       recordedBy: user.id,
     })
     await deps.audit.appendAudit(tx, {
-      projectId,
+      projectId: project.id,
       entityType: 'expense',
       entityId: newId,
       fromState: null,
-      toState: 'pending',
+      toState: 'approved',
       actorId: user.id,
       reason: null,
     })
-    return newId
+    const detail = await deps.projects.loadVisibleDetail(tx, project.id, user)
+    const recorded = detail?.expenses.find((row) => row.id === newId)
+    if (!recorded) throw expenseNotFound()
+    return recorded
   })
-  log('info', 'expense recorded', { projectId, expenseId: id, userId: user.id, amount: input.amount })
-  const detail = await deps.projects.loadDetail(deps.db, projectId)
-  return detail?.expenses.find((e) => e.id === id)
+  log('info', 'expense recorded', { projectId, expenseId: expense.id, userId: user.id, amount: input.amount })
+  return expense
 }
 
 export async function assertReceiptUploadAccess(deps: TransparencyDeps, projectId: string, user: UserRow) {
@@ -106,13 +111,15 @@ export async function readReceipt(deps: TransparencyDeps, id: string, user: User
         !project.hiddenAt && PUBLIC_PROJECT_STATUSES.includes(project.status)
       const isOwner = !!file.redactedStatus && user?.role === 'user' && user.id === project.coordinatorId
       if (!isPublic && !isOwner) throw fileNotFound()
-    } else if (!canViewReceipt(file, project, user)) throw fileNotFound()
+    } else if ((file.expenseProjectId && file.expenseProjectId !== project.id) || !canViewReceipt(file, project, user)) {
+      throw fileNotFound()
+    }
     return { ...file, data: await deps.transparency.fileData(tx, id) }
   }, { isolationLevel: 'repeatable read' })
 }
 
 export async function reviewExpense(deps: TransparencyDeps, id: string, input: ExpenseReviewInput, user: UserRow) {
-  const projectId = await deps.db.transaction(async (tx) => {
+  const reviewed = await deps.db.transaction(async (tx) => {
     const initial = await deps.transparency.findExpense(tx, id)
     if (!initial) throw expenseNotFound()
     const project = await deps.projects.findProject(tx, initial.projectId, { lock: true })
@@ -133,9 +140,11 @@ export async function reviewExpense(deps: TransparencyDeps, id: string, input: E
       actorId: user.id,
       reason,
     })
-    return project.id
+    const detail = await deps.projects.loadVisibleDetail(tx, project.id, user)
+    const updated = detail?.expenses.find((row) => row.id === expense.id)
+    if (!updated) throw expenseNotFound()
+    return updated
   })
   log('info', 'expense reviewed', { expenseId: id, userId: user.id, decision: input.decision })
-  const detail = await deps.projects.loadDetail(deps.db, projectId)
-  return detail?.expenses.find((e) => e.id === id)
+  return reviewed
 }

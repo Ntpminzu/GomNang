@@ -374,8 +374,8 @@ export function canPostUpdateState(project: ProjectRef, actor: Actor): RuleResul
 }
 
 /**
- * Ghi khoản chi: chỉ người phụ trách tài chính, trừ vào đúng một hạng mục tiền,
- * không vượt số dư sau khi đã giữ chỗ cho các khoản đang chờ duyệt.
+ * Chủ dự án ghi chi trong số dư của một hạng mục. BE kiểm khoản chờ theo dự án
+ * trước khi áp dụng luật số dư. Caller dùng dữ liệu cũ vẫn tính phần đã giữ chỗ.
  */
 export function canRecordExpense(project: ProjectRef, actor: Actor, line: LedgerLine | undefined, input: ExpenseInput): RuleResult {
   const state = canRecordExpenseState(project, actor)
@@ -388,7 +388,7 @@ export function canRecordExpense(project: ProjectRef, actor: Actor, line: Ledger
     return fail(
       'conflict',
       'EXCEEDS_BALANCE',
-      `Quỹ "${line.label}" chỉ còn ${available} ${line.unit} (đã trừ khoản đang chờ duyệt). Chỉ chi từ tiền đã được xác nhận nhận.`,
+      `Quỹ "${line.label}" chỉ còn ${available} ${line.unit}. Chỉ chi từ tiền đã xác nhận.`,
     )
   if (input.description.trim().length < MIN_EXPENSE_DESCRIPTION_LENGTH)
     return fail('invalid', 'DESCRIPTION_TOO_SHORT', `Ghi rõ đã chi cho việc gì (ít nhất ${MIN_EXPENSE_DESCRIPTION_LENGTH} ký tự).`)
@@ -397,12 +397,12 @@ export function canRecordExpense(project: ProjectRef, actor: Actor, line: Ledger
   return OK
 }
 
-/** Q-04: người phụ trách tài chính tải chứng từ khi dự án còn nhận đóng góp, rồi gắn vào khoản chi. */
+/** Chủ dự án ghi chi và tải chứng từ khi dự án đang mở. */
 export function canRecordExpenseState(project: ProjectRef, actor: Actor): RuleResult {
   const access = requireProjectUser(actor)
   if (!access.ok) return access
-  if (actor.id !== project.treasurerId)
-    return fail('forbidden', 'NOT_TREASURER', 'Chỉ người phụ trách tài chính của dự án mới ghi được khoản chi.')
+  if (actor.id !== project.coordinatorId)
+    return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ chủ dự án mới ghi được khoản chi.')
   if (project.hiddenAt) return canWriteProject(project)
   if (!ACCEPTING_STATUSES.includes(project.status))
     return fail('conflict', 'PROJECT_NOT_ACTIVE', 'Chỉ ghi khoản chi khi dự án đang kêu gọi hoặc đang thực hiện.')
@@ -412,8 +412,8 @@ export function canRecordExpenseState(project: ProjectRef, actor: Actor): RuleRe
 export function canUploadReceipt(project: ProjectRef, actor: Actor): RuleResult {
   const access = requireProjectUser(actor)
   if (!access.ok) return access
-  if (actor.id !== project.treasurerId)
-    return fail('forbidden', 'NOT_TREASURER', 'Chỉ người phụ trách tài chính của dự án mới tải được chứng từ.')
+  if (actor.id !== project.coordinatorId)
+    return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ chủ dự án mới tải được chứng từ.')
   if (project.hiddenAt) return canWriteProject(project)
   if (!ACCEPTING_STATUSES.includes(project.status))
     return fail('conflict', 'PROJECT_NOT_ACTIVE', 'Chỉ tải chứng từ khi dự án đang kêu gọi hoặc đang thực hiện.')
@@ -421,19 +421,18 @@ export function canUploadReceipt(project: ProjectRef, actor: Actor): RuleResult 
 }
 
 /**
- * Ai mở được một chứng từ: khoản chi đã duyệt của dự án công khai thì ai cũng xem (như sao kê công khai);
- * khoản chờ duyệt hoặc bị từ chối chỉ người điều phối và người phụ trách tài chính; file chưa gắn khoản chi chỉ người tải lên.
+ * Quyền đọc chứng từ khoản chi trên dự án đang hiển thị. Ảnh góp tiền có chính sách riêng.
  */
 export function canViewReceipt(
-  file: { uploadedBy: string; expenseStatus: ExpenseStatus | null },
+  file: { uploadedBy: string; expenseStatus: ExpenseStatus | null } | { expenseStatus: ExpenseStatus },
   project: ProjectRef,
   actor: Actor | null,
 ): boolean {
-  if (project.hiddenAt) return canViewProject(project, actor)
+  if (project.hiddenAt) return false
   if (file.expenseStatus === 'approved' && PUBLIC_PROJECT_STATUSES.includes(project.status)) return true
   if (!actor) return false
   if (file.expenseStatus === null) return actor.id === file.uploadedBy
-  return actor.id === project.coordinatorId || actor.id === project.treasurerId
+  return actor.role === 'user' && actor.id === project.coordinatorId
 }
 
 /** Duyệt chi: người điều phối, không phải người đã ghi khoản đó (tách người ghi và người duyệt như BR-003). */

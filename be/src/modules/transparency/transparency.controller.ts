@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express'
-import type { ExpenseInput, ExpenseReviewInput, UpdateInput } from '@gomnang/domain/types.ts'
+import type { NewExpenseInput, ExpenseReviewInput, UpdateInput } from '@gomnang/domain/types.ts'
 import { idOf, inputOf } from '../../common/middleware/validation.ts'
 import { currentUser, maybeUser } from '../auth/auth.middleware.ts'
 import * as service from './transparency.service.ts'
@@ -10,7 +10,7 @@ export const postUpdate = (deps: TransparencyDeps): RequestHandler => async (_re
 }
 
 export const recordExpense = (deps: TransparencyDeps): RequestHandler => async (_req, res) => {
-  res.status(201).json(await service.recordExpense(deps, idOf(res), inputOf<ExpenseInput>(res), currentUser(res)))
+  res.status(201).json(await service.recordExpense(deps, idOf(res), inputOf<NewExpenseInput>(res), currentUser(res)))
 }
 
 export const reviewExpense = (deps: TransparencyDeps): RequestHandler => async (_req, res) => {

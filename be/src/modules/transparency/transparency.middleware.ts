@@ -2,7 +2,7 @@ import express, { type RequestHandler } from 'express'
 import { RECEIPT_MAX_BYTES } from '@gomnang/domain/files.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
 import { validateBody, validateId } from '../../common/middleware/validation.ts'
-import { expenseBody, expenseReviewBody, updateBody } from './transparency.schema.ts'
+import { expenseReviewBody, parseExpenseBody, updateBody } from './transparency.schema.ts'
 export const projectId = validateId('PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 export const expenseId = validateId('EXPENSE_NOT_FOUND', 'Không tìm thấy khoản chi.')
 export const fileId = validateId('FILE_NOT_FOUND', 'Không tìm thấy file, hoặc bạn không có quyền xem.')
@@ -16,5 +16,8 @@ export const receiptUpload: RequestHandler = (req, res, next) =>
       : next(err),
   )
 export const updateBodyInput = validateBody(updateBody)
-export const expenseBodyInput = validateBody(expenseBody)
+export const expenseBodyInput: RequestHandler = (req, res, next) => {
+  res.locals.input = parseExpenseBody(req.body)
+  next()
+}
 export const expenseReviewBodyInput = validateBody(expenseReviewBody)

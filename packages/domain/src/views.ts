@@ -186,7 +186,7 @@ export function toDetail(src: DetailSource): ProjectDetailData {
 /**
  * Một dòng ngân sách của sổ thu chi = một hạng mục tiền.
  * Thu = tiền đã được người điều phối xác nhận; chi = khoản đã duyệt; số dư = thu − chi.
- * Khoản đang chờ duyệt không trừ vào số dư nhưng giữ chỗ khi ghi khoản mới (xem canRecordExpense).
+ * Tổng pending phục vụ hiển thị khoản cũ. BE chỉ nhận khoản chi mới khi dự án đã xử lý hết pending.
  */
 export type LedgerLine = {
   needItemId: string

@@ -64,18 +64,19 @@ test('contribute applies to non-money pledges while money uses separate per-need
   assert.equal(buildProjectPermissions(money, null).tabs.ledger, true)
 })
 
-test('expense forms need money/legacy role; completion and review obey pending items and self-approval', () => {
+test('expense forms need VND and owner rights; legacy review and completion respect pending items', () => {
   const money = { ...base, needs: [{ ...base.needs[0], kind: 'money' as const, unit: 'VND' }] }
   const treasurer = { id: 'treasurer', role: 'user' as const }
-  const forms = buildProjectPermissions(money, treasurer).actions
+  const forms = buildProjectPermissions(money, owner).actions
   assert.equal(forms.recordExpense, true); assert.equal(forms.uploadReceipt, true)
-  assert.equal(buildProjectPermissions(base, treasurer).actions.recordExpense, false)
-  assert.equal(buildProjectPermissions(money, owner).actions.recordExpense, false)
+  assert.equal(buildProjectPermissions(base, owner).actions.recordExpense, false)
+  assert.equal(buildProjectPermissions(money, treasurer).actions.recordExpense, false)
   const expense = { id: 'expense', needItemId: 'need', needLabel: 'Money', unit: 'VND', amount: 1, description: 'Old expense',
     receiptUrl: null, receipt: null, status: 'pending' as const, recordedBy: { id: treasurer.id, name: 'Treasurer' },
     reviewedBy: null, reviewReason: null, createdAt: base.createdAt }
   const pending = { ...money, status: 'in_progress' as const, expenses: [expense] }
   assert.equal(buildProjectPermissions(pending, owner).actions.complete, false)
+  assert.equal(buildProjectPermissions(pending, owner).actions.recordExpense, false)
   assert.equal(buildProjectPermissions(pending, owner).actions.reviewExpenses, true)
   assert.equal(buildProjectPermissions({ ...pending, moderation: { hiddenAt: base.createdAt, reason: 'Hidden for review' } }, owner).actions.reviewExpenses, true)
   assert.equal(buildProjectPermissions({ ...pending, expenses: [{ ...expense, recordedBy: base.coordinator }] }, owner).actions.reviewExpenses, false)

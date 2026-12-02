@@ -187,7 +187,7 @@ test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
       for (const s of streams.slice(0, 2)) { assert.match(s.text, /access-lost/); assert.equal(s.ended, true) }
       for (const s of streams.slice(2)) { assert.match(s.text, /contributions-changed/); assert.equal(s.ended, false) }
       for (const token of [undefined, verifier.token, donor.token]) assert.equal(await fileStatus(token), 404)
-      for (const token of [owner.token, admin.token]) assert.equal(await fileStatus(token), 200)
+      for (const token of [owner.token, admin.token]) assert.equal(await fileStatus(token), 404)
       assert.equal((await call('GET', `/api/projects?q=Moderation%20surfaces`)).body.total, 0)
       assert.equal((await call('GET', '/api/verification-queue', verifier.token)).status, 200)
       const blocked = await call('POST', `/api/projects/${p.id}/updates`, owner.token, { body: 'A valid project update with more than twenty characters.' })

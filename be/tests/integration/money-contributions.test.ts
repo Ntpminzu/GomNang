@@ -134,7 +134,7 @@ test('only amount and bill are needed to create a private pending contribution',
     projectId: project.id, needItemId: need.id, contributorId: other.id, quantity: 1_000, status: 'confirmed',
   })
   const reusedFile = await fetch(base + projectUrl + '/expenses', {
-    method: 'POST', headers: { ...headers(sender.token), 'content-type': 'application/json' },
+    method: 'POST', headers: { ...headers(owner.token), 'content-type': 'application/json' },
     body: JSON.stringify({ needItemId: need.id, receiptFileId: file.id, amount: 100, description: 'Vật tư cần bổ sung' }),
   })
   assert.equal(reusedFile.status, 422)

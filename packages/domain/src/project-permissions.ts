@@ -28,6 +28,8 @@ export function buildProjectPermissions(data: ProjectDetailData, viewer: Actor |
   const privateDossier = readable && (isOwner || viewer?.role === 'admin' || (viewer?.role === 'verifier' && data.status === 'pending_verification' && !ref.hiddenAt))
   const payout = readable && (isOwner || viewer?.role === 'verifier' || (context === 'admin' && viewer?.role === 'admin'))
   const hasMoney = data.needs.some((need) => need.kind === 'money')
+  const hasVnd = data.needs.some((need) => need.kind === 'money' && need.unit === 'VND' && !need.moneyUnitReviewRequired)
+  const pendingExpenses = data.expenses.filter((expense) => expense.status === 'pending').length
   const hasPublicLifecycle = readable && PUBLIC_PROJECT_STATUSES.includes(data.status)
   const actor = readable ? viewer : null
   return {
@@ -38,12 +40,12 @@ export function buildProjectPermissions(data: ProjectDetailData, viewer: Actor |
       submit: !!actor && canSubmitProject(ref, actor).ok, review: !!actor && canReviewProject(ref, actor, { decision: 'approve' }).ok,
       requestAi: !!actor && canRequestAiAssessment(ref, actor).ok, start: !!actor && canStartProject(ref, actor).ok,
       complete: !!actor && canCompleteProjectState(ref, actor, data.contributions,
-        data.expenses.filter((e) => e.status === 'pending').length, data.pendingMoneyContributionCount).ok,
+        pendingExpenses, data.pendingMoneyContributionCount).ok,
       cancel: !!actor && canCancelProjectState(ref, actor).ok, postUpdate: !!actor && canPostUpdateState(ref, actor).ok,
       recordOwnContribution: !!actor && data.needs.some((need) => canRecordOwnContribution(ref, need, 1, actor).ok),
       contribute: !!actor && data.needs.some((need) => need.kind !== 'money' && canCommit(ref, need, 1, actor).ok),
-      recordExpense: !!actor && hasMoney && canRecordExpenseState(ref, actor).ok,
-      uploadReceipt: !!actor && hasMoney && canUploadReceipt(ref, actor).ok,
+      recordExpense: !!actor && hasVnd && pendingExpenses === 0 && canRecordExpenseState(ref, actor).ok,
+      uploadReceipt: !!actor && hasVnd && canUploadReceipt(ref, actor).ok,
       reviewExpenses: !!actor && data.expenses.some((expense) => canReviewExpense(ref, actor, { status: expense.status, recordedBy: expense.recordedBy.id }, { decision: 'approve' }).ok),
     },
   }

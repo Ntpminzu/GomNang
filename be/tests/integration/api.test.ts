@@ -672,40 +672,29 @@ describe('API GOM NẮNG', () => {
     assert.deepEqual(ownerDetail.body.updates, visible.body.updates)
   })
 
-  test('sổ thu chi: thủ quỹ ghi, không vượt số dư, người điều phối duyệt, có ghi vết', async () => {
+  test('sổ thu chi: chủ xử lý khoản chờ lịch sử và giữ người ghi, người duyệt, audit', async () => {
     const hoaMai = DEMO_IDS.projects.hoaMai
-    const gas = DEMO_IDS.needs.gas
     const mai = await s.login('mai@gomnang.test')
-    // Quỹ gas: đã xác nhận 300, đã duyệt chi 180, đang chờ 60 → còn ghi được 60.
-    const expense = { needItemId: gas, amount: 60, description: 'Mua thêm 1 bình gas mini cho nồi canh' }
-    const over = await s.call('POST', `/api/projects/${hoaMai}/expenses`, { token: mai, body: { ...expense, amount: 61 } })
-    assert.equal(over.status, 409)
-    assert.equal(over.body.error.code, 'EXCEEDS_BALANCE')
-    assert.equal((await s.call('POST', `/api/projects/${hoaMai}/expenses`, { token: khanh, body: expense })).status, 403)
-    const notMoney = { ...expense, needItemId: DEMO_IDS.needs.com }
-    assert.equal((await s.call('POST', `/api/projects/${hoaMai}/expenses`, { token: mai, body: notMoney })).status, 422)
-
-    const recorded = await s.call('POST', `/api/projects/${hoaMai}/expenses`, { token: mai, body: expense })
-    assert.equal(recorded.status, 201)
-    assert.equal(recorded.body.status, 'pending')
-    const id = recorded.body.id
+    const previous = await s.call('GET', `/api/projects/${hoaMai}`, { token: khanh })
+    const id = previous.body.expenses.find((expense: { status: string }) => expense.status === 'pending').id
 
     assert.equal((await s.call('POST', `/api/expenses/${id}/review`, { token: mai, body: { decision: 'approve' } })).status, 403)
     assert.equal((await s.call('POST', `/api/expenses/${id}/review`, { token: khanh, body: { decision: 'reject' } })).status, 422)
     const approved = await s.call('POST', `/api/expenses/${id}/review`, { token: khanh, body: { decision: 'approve' } })
     assert.equal(approved.status, 200)
     assert.equal(approved.body.status, 'approved')
+    assert.equal(approved.body.recordedBy.id, U.mai)
     assert.equal(approved.body.reviewedBy.name, 'Võ Tuấn Khanh')
     const again = await s.call('POST', `/api/expenses/${id}/review`, { token: khanh, body: { decision: 'approve' } })
     assert.equal(again.body.error.code, 'EXPENSE_NOT_PENDING')
 
     const detail = await s.call('GET', `/api/projects/${hoaMai}`)
     const trail = detail.body.auditLog.filter((e: { entityId: string }) => e.entityId === id).map((e: { toState: string }) => e.toState)
-    assert.deepEqual(trail, ['pending', 'approved'])
+    assert.equal(trail.at(-1), 'approved')
     assert.equal((await s.call('POST', `/api/expenses/not-a-uuid/review`, { token: khanh, body: { decision: 'approve' } })).status, 404)
   })
 
-  test('US-5 chứng từ: thủ quỹ tải ảnh/PDF thật rồi gắn vào khoản chi; ai xem được tuỳ trạng thái khoản chi', async () => {
+  test('SCRUM-53/55: chủ tải chứng từ và file đọc công khai ngay khi khoản chi có hiệu lực', async () => {
     const hoaMai = DEMO_IDS.projects.hoaMai
     const mai = await s.login('mai@gomnang.test')
     const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
@@ -718,41 +707,40 @@ describe('API GOM NẮNG', () => {
     const read = (id: string, token?: string) => s.send(`/api/files/${id}`, { headers: token ? { authorization: `Bearer ${token}` } : {} })
 
     assert.equal((await upload(null, png)).status, 401)
-    assert.equal((await upload(khanh, png)).status, 403, 'người điều phối không phải người giữ tiền')
-    assert.equal((await upload(mai, new TextEncoder().encode('<html><script>alert(1)</script>'))).status, 415, 'khai là ảnh nhưng nội dung là HTML')
-    assert.equal((await upload(mai, new Uint8Array(0))).status, 400)
-    const big = await upload(mai, new Uint8Array(3 * 1024 * 1024 + 1))
+    assert.equal((await upload(mai, png)).status, 403, 'người giữ tiền cũ không được tải')
+    assert.equal((await upload(khanh, new TextEncoder().encode('<html>Not an image</html>'))).status, 415)
+    assert.equal((await upload(khanh, new Uint8Array(0))).status, 400)
+    const big = await upload(khanh, new Uint8Array(3 * 1024 * 1024 + 1))
     assert.equal(big.status, 413)
     assert.equal(((await big.json()) as { error: { code: string } }).error.code, 'FILE_TOO_LARGE')
 
-    const created = await upload(mai, png)
+    const created = await upload(khanh, png)
     assert.equal(created.status, 201)
     const meta = (await created.json()) as { id: string; name: string; mime: string; size: number }
     assert.deepEqual([meta.name, meta.mime, meta.size], ['hoá đơn gas.png', 'image/png', png.length])
     assert.equal((await read(meta.id)).status, 404, 'chưa gắn khoản chi: khách không xem được')
-    assert.equal((await read(meta.id, khanh)).status, 404, 'chưa gắn khoản chi: chỉ người tải lên xem được')
-    const own = await read(meta.id, mai)
+    assert.equal((await read(meta.id, mai)).status, 404, 'chưa gắn khoản chi: chỉ người tải lên xem được')
+    const own = await read(meta.id, khanh)
     assert.equal(own.status, 200)
     assert.equal(own.headers.get('content-type'), 'image/png')
     assert.equal(own.headers.get('x-content-type-options'), 'nosniff')
     assert.deepEqual(new Uint8Array(await own.arrayBuffer()), png)
 
-    // Từ chối khoản mẫu đang chờ để quỹ gas còn số dư cho khoản chi mới.
-    const seeded = (await s.call('GET', `/api/projects/${hoaMai}`)).body.expenses.find((e: { status: string }) => e.status === 'pending')
-    assert.equal((await s.call('POST', `/api/expenses/${seeded.id}/review`, { token: khanh, body: { decision: 'reject', reason: 'Thiếu hoá đơn' } })).status, 200)
-    const expense = { needItemId: DEMO_IDS.needs.gas, amount: 20, description: 'Mua gas mini, có hoá đơn kèm theo' }
-    const recorded = await s.call('POST', `/api/projects/${hoaMai}/expenses`, { token: mai, body: { ...expense, receiptFileId: meta.id } })
+    const [need] = await s.db.insert(needItems).values({ projectId: hoaMai, label: 'Mua sách', unit: 'VND',
+      kind: 'money', targetQty: 1000, position: 9 }).returning()
+    await s.db.insert(contributions).values({ projectId: hoaMai, needItemId: need.id, contributorId: U.mai, status: 'confirmed', quantity: 1000 })
+    const expense = { needItemId: need.id, amount: 20, description: 'Mua sách có hoá đơn kèm theo', receiptFileId: meta.id }
+    const recorded = await s.call('POST', `/api/projects/${hoaMai}/expenses`, { token: khanh, body: expense })
     assert.equal(recorded.status, 201)
     assert.deepEqual(recorded.body.receipt, meta)
-    const reused = await s.call('POST', `/api/projects/${hoaMai}/expenses`, { token: mai, body: { ...expense, receiptFileId: meta.id } })
+    const reused = await s.call('POST', `/api/projects/${hoaMai}/expenses`, { token: khanh, body: expense })
     assert.equal(reused.status, 422)
     assert.equal(reused.body.error.code, 'INVALID_RECEIPT_FILE', 'một chứng từ không gắn được vào hai khoản chi')
 
-    assert.equal((await read(meta.id)).status, 404, 'chờ duyệt: người ngoài chưa xem được')
-    assert.equal((await read(meta.id, an)).status, 404)
-    assert.equal((await read(meta.id, khanh)).status, 200, 'người điều phối xem để duyệt')
-    assert.equal((await s.call('POST', `/api/expenses/${recorded.body.id}/review`, { token: khanh, body: { decision: 'approve' } })).status, 200)
-    assert.equal((await read(meta.id)).status, 200, 'đã duyệt: công khai như sao kê')
+    assert.equal(recorded.body.status, 'approved')
+    assert.equal(recorded.body.reviewedBy, null)
+    assert.equal((await read(meta.id)).status, 200)
+    assert.equal((await read(meta.id, an)).status, 200)
     assert.equal((await read('not-a-uuid')).status, 404)
   })
 

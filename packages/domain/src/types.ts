@@ -353,6 +353,8 @@ export type CompleteInput = { report: string }
 export type CancelInput = { reason: string; dispositionPlan?: string }
 export type UpdateInput = { body: string }
 export type ExpenseInput = { needItemId: string; amount: number; description: string; receiptUrl?: string; receiptFileId?: string }
+/** Input đã kiểm của luồng ghi chi có hiệu lực ngay. */
+export type NewExpenseInput = Pick<ExpenseInput, 'needItemId' | 'amount' | 'description'> & { receiptFileId: string }
 /** Thông tin file đã tải lên, không kèm nội dung. Nội dung lấy qua GET /api/files/:id theo quyền. */
 export type FileMeta = { id: string; name: string; mime: string; size: number }
 export type ExpenseReviewInput = { decision: 'approve' | 'reject'; reason?: string }

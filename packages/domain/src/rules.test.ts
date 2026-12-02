@@ -204,27 +204,28 @@ test('sổ thu chi: số dư = tiền đã xác nhận − khoản đã duyệt;
   assert.equal(ledgerLines(needs, []).length, 1, 'chỉ hạng mục tiền mới có dòng ngân sách')
 
   const input = { needItemId: 'gas', amount: 130, description: 'Mua 2 bình gas ở đại lý Linh Trung' }
-  assertFails(canRecordExpense(project('in_progress'), COORDINATOR, line, input), 'NOT_TREASURER')
-  assertFails(canRecordExpense(project('completed'), TREASURER, line, input), 'PROJECT_NOT_ACTIVE')
-  assertFails(canRecordExpense(project('in_progress'), TREASURER, undefined, input), 'NOT_MONEY_NEED')
-  const over = canRecordExpense(project('in_progress'), TREASURER, line, { ...input, amount: 131 })
+  assertFails(canRecordExpense(project('in_progress'), TREASURER, line, input), 'NOT_COORDINATOR')
+  assertFails(canRecordExpense(project('completed'), COORDINATOR, line, input), 'PROJECT_NOT_ACTIVE')
+  assertFails(canRecordExpense(project('in_progress'), COORDINATOR, undefined, input), 'NOT_MONEY_NEED')
+  const over = canRecordExpense(project('in_progress'), COORDINATOR, line, { ...input, amount: 131 })
   assertFails(over, 'EXCEEDS_BALANCE')
   if (!over.ok) assert.match(over.message, /chỉ còn 130 nghìn đồng/)
-  assertFails(canRecordExpense(project('in_progress'), TREASURER, line, { ...input, description: 'gas' }), 'DESCRIPTION_TOO_SHORT')
-  assertFails(canRecordExpense(project('in_progress'), TREASURER, line, { ...input, receiptUrl: 'drive/abc' }), 'INVALID_RECEIPT_URL')
-  assert.equal(canRecordExpense(project('in_progress'), TREASURER, line, { ...input, receiptUrl: 'https://drive.google.com/x' }).ok, true)
+  assertFails(canRecordExpense(project('in_progress'), COORDINATOR, line, { ...input, description: 'gas' }), 'DESCRIPTION_TOO_SHORT')
+  assertFails(canRecordExpense(project('in_progress'), COORDINATOR, line, { ...input, receiptUrl: 'drive/abc' }), 'INVALID_RECEIPT_URL')
+  assert.equal(canRecordExpense(project('in_progress'), COORDINATOR, line, { ...input, receiptUrl: 'https://drive.google.com/x' }).ok, true)
 })
 
 test('US-5 chứng từ: chỉ người giữ tiền tải khi dự án còn nhận đóng góp; quyền xem theo trạng thái khoản chi', () => {
-  assertFails(canUploadReceipt(project('published'), COORDINATOR), 'NOT_TREASURER')
-  assertFails(canUploadReceipt(project('completed'), TREASURER), 'PROJECT_NOT_ACTIVE')
-  assert.equal(canUploadReceipt(project('in_progress'), TREASURER).ok, true)
+  assertFails(canUploadReceipt(project('published'), TREASURER), 'NOT_COORDINATOR')
+  assertFails(canUploadReceipt(project('completed'), COORDINATOR), 'PROJECT_NOT_ACTIVE')
+  assert.equal(canUploadReceipt(project('in_progress'), COORDINATOR).ok, true)
 
   const loose = { uploadedBy: 'mai', expenseStatus: null }
   assert.equal(canViewReceipt(loose, project('published'), TREASURER), true)
   assert.equal(canViewReceipt(loose, project('published'), COORDINATOR), false, 'chưa gắn khoản chi: chỉ người tải')
   const pending = { uploadedBy: 'mai', expenseStatus: 'pending' as const }
   assert.equal(canViewReceipt(pending, project('published'), COORDINATOR), true)
+  assert.equal(canViewReceipt(pending, project('published'), TREASURER), false)
   assert.equal(canViewReceipt(pending, project('published'), STRANGER), false)
   assert.equal(canViewReceipt(pending, project('published'), null), false)
   const approved = { uploadedBy: 'mai', expenseStatus: 'approved' as const }

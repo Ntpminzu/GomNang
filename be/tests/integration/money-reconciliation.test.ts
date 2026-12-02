@@ -154,8 +154,14 @@ test('owners reconcile money once and see their actionable bills on the dashboar
     await expectError(await patch(first.id, owner, { action: 'confirm', amountVnd: 12 }), 400, 'BAD_REQUEST')
     await expectError(await patch(first.id, owner, { action: 'reject', reason: 'x' }), 422, 'VALIDATION_FAILED')
     assert.equal(((await (await get(live.path)).json()) as ProjectDetail).needs[0].confirmedQty, 2_000)
-    const expense = { needItemId: live.need.id, amount: 125_000, description: 'Vật tư cho thư viện' }
-    await expectError(await post(live.path + '/expenses', other, expense), 409, 'EXCEEDS_BALANCE')
+    const receipt = await fetch(base + live.path + '/receipts', {
+      method: 'POST', headers: { ...headers(owner), 'content-type': 'image/png' },
+      body: Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3),
+    })
+    assert.equal(receipt.status, 201)
+    const expense = { needItemId: live.need.id, amount: 125_000, description: 'Vật tư cho thư viện',
+      receiptFileId: (await receipt.json() as { id: string }).id }
+    await expectError(await post(live.path + '/expenses', owner, expense), 409, 'EXCEEDS_BALANCE')
     const responses = await Promise.all([patch(first.id, owner), patch(first.id, owner)])
     assert.deepEqual(responses.map((response) => response.status).sort(), [200, 409])
     const changed = await responses.find((response) => response.status === 200)!.json() as MoneyContribution
@@ -192,7 +198,7 @@ test('owners reconcile money once and see their actionable bills on the dashboar
     assert.equal((await dashboard(owner)).projects.find((item) => item.id === live.project.id)?.needs[0].confirmedQty, 127_000)
     const targetChange = await post(live.path + '/change-requests', owner, { needItems: [{ id: live.need.id, targetQty: 126_000 }] })
     await expectError(targetChange, 422, 'VALIDATION_FAILED')
-    assert.equal((await post(live.path + '/expenses', other, expense)).status, 201)
+    assert.equal((await post(live.path + '/expenses', owner, expense)).status, 201)
   })
 
   await t.test('failed audit rolls back and removes no work from the dashboard', async () => {

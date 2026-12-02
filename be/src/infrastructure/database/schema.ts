@@ -504,8 +504,8 @@ export const moneyPublicImages = pgTable('money_public_images', {
 ]).enableRLS()
 
 /**
- * Sổ chi công khai. Mỗi khoản trừ vào một hạng mục tiền; người phụ trách tài chính ghi, người điều phối duyệt.
- * Tách người ghi và người duyệt được giữ cả ở database, giống BR-003.
+ * Mỗi khoản chi trừ vào một hạng mục tiền. Luồng ghi mới lưu approved ngay.
+ * Ràng buộc tách người ghi và người duyệt vẫn áp dụng cho khoản chi lịch sử.
  */
 export const expenses = pgTable(
   'expenses',

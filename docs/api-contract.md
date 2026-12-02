@@ -86,9 +86,9 @@ Lỗi từ error handler có dạng `{ "error": { "code": "...", "message": "...
 | POST | `/api/projects/{id}/contributions` | JWT, dự án nhận đóng góp, số lượng/quyền hợp lệ | 201 `Contribution` |
 | POST | `/api/contributions/{id}/transition` | Theo actor và loại đóng góp | 200 `Contribution` |
 | POST | `/api/projects/{id}/updates` | User là chủ, dự án đang hiển thị và đã công khai | 201 `ProjectUpdate` |
-| POST | `/api/projects/{id}/expenses` | Tài chính, dự án đang nhận đóng góp | 201 `Expense` |
-| POST | `/api/expenses/{id}/review` | Điều phối khác người ghi | 200 `Expense` |
-| POST | `/api/projects/{id}/receipts` | Người phụ trách tài chính, dự án đang nhận đóng góp; body là nội dung file, tên ở header `x-file-name` | 201 `FileMeta` `{ id, name, mime, size }` |
+| POST | `/api/projects/{id}/expenses` | User là chủ, dự án đang mở và không còn khoản chi chờ cũ | 201 `Expense` có hiệu lực ngay |
+| POST | `/api/expenses/{id}/review` | User là chủ, khác người ghi, chỉ xử lý khoản chi cũ đang chờ | 200 `Expense` |
+| POST | `/api/projects/{id}/receipts` | User là chủ, dự án đang mở; body là nội dung file, tên ở header `x-file-name` | 201 `FileMeta` `{ id, name, mime, size }` |
 | GET | `/api/files/{id}` | Theo quyền xem chứng từ; không có quyền trả 404 | 200 nội dung file, `nosniff`, CSP sandbox |
 | GET | `/api/me/dashboard` | JWT, công việc cá nhân | 200 `Dashboard` |
 | GET | `/api/users/{id}/profile` | Công khai, chỉ dữ kiện hồ sơ được công khai | 200 `Profile` |
@@ -113,7 +113,7 @@ Lỗi từ error handler có dạng `{ "error": { "code": "...", "message": "...
 | Cam kết | `{ needItemId, quantity }`; nguyên dương, không vượt phần còn thiếu |
 | Chuyển đóng góp | `{ to: "delivered" hoặc "confirmed" hoặc "cancelled", note? }`, note tối đa 500 |
 | Cập nhật | `UpdateInput { body: string }`. Tối đa 2.000 ký tự trước trim và tối thiểu 20 ký tự sau trim. |
-| Ghi chi | `{ needItemId, amount, description, receiptFileId?, receiptUrl? }`; amount nguyên dương trong giới hạn quỹ, description 10–500; `receiptFileId` là file vừa tải của chính người ghi, cùng dự án, chưa gắn khoản chi khác (sai → 422 `INVALID_RECEIPT_FILE`); `receiptUrl` giữ cho dữ liệu cũ |
+| Ghi chi | `{ needItemId, amount, description, receiptFileId }`; amount số nguyên 1–1.000.000.000 VND trong số dư hạng mục, description 10–500 sau trim. File của chính chủ tải lên, cùng dự án, chưa gắn. `receiptUrl` chỉ dùng khi đọc dữ liệu cũ. |
 | Tải chứng từ | Nội dung file thô (không multipart), JPEG/PNG/WebP/PDF ≤ 3 MB, loại nhận theo byte đầu file: rỗng 400 `EMPTY_FILE`, quá lớn 413 `FILE_TOO_LARGE`, sai loại 415 `UNSUPPORTED_FILE_TYPE` |
 
 Quyền và constraints chi tiết ở [rules.ts](../packages/domain/src/rules.ts), các schema [verification](../be/src/modules/verification/verification.schema.ts), [contributions](../be/src/modules/contributions/contributions.schema.ts), [transparency](../be/src/modules/transparency/transparency.schema.ts). Tham chiếu [types.ts](../packages/domain/src/types.ts) cho DTO đầy đủ, không nhân bản toàn bộ types trong doc.
@@ -122,7 +122,7 @@ Quyền và constraints chi tiết ở [rules.ts](../packages/domain/src/rules.t
 
 - Project: `draft → pending_verification → published → in_progress → completed`; trả lại từ pending về draft; hủy chỉ ở trạng thái được domain cho phép. Đăng công khai không tự có nghĩa đủ điều kiện chuyển tiếp.
 - Contribution tạo mới hiện là `committed`; có chuyển delivered/confirmed/cancelled đúng luật. `proposed` có trong enum nhưng chưa có endpoint tạo, không mô tả một flow proposed đã chạy.
-- Số lượng/số dư tính từ dữ liệu nguồn; tiền giữ tách người ghi/người xác nhận, không tự xác nhận; chi chờ duyệt giữ chỗ, audit không sửa/xóa.
+- Số lượng/số dư tính từ dữ liệu nguồn. Người góp tiền không tự xác nhận bill. Khoản chi cũ chờ duyệt chặn ghi chi mới trên cùng dự án. Audit chỉ thêm.
 - Submit gọi checklist quy tắc/Jaccard. Đánh giá bằng LLM chỉ chạy khi người xác minh bấm, xem mục US-8.
 
 ## 6. Chat RAG hiện tại
@@ -357,6 +357,35 @@ Khi xác nhận, gửi `{"action":"confirm"}` để ghi nhận tiền chưa kèm
 
 `GET /api/files/{id}` chỉ cho người góp và chủ đọc ảnh gốc. Ảnh đã che sau khi gắn chỉ công khai nếu dự án đang công khai; chủ có thể đọc bản đã che của dữ liệu mình quản lý. Ngoài quyền trả `404 FILE_NOT_FOUND`. Response giữ `nosniff`, CSP `sandbox` và `private, no-store`. Khi thiếu bản đã che, `publicImage: null` để FE hiển thị đang chuẩn bị.
 
+### SCRUM-53 / FE-54 — ghi chi có hiệu lực ngay
+
+**BE đã kiểm thử cục bộ** cho 53/55, gồm hai kịch bản trên PostgreSQL 18 tạm. Dùng schema DB hiện tại. [Kết quả kiểm thử](superpowers/plans/2026-12-02-scrum-53-55.md#kết-quả-triển-khai-be)
+
+`POST /api/projects/{id}/receipts` dành cho User là chủ dự án ở `published` hoặc `in_progress` và đang hiển thị. Body là bytes JPEG/PNG/WebP/PDF tối đa 3 MiB, tên qua `x-file-name` mã hóa URI. Trả `201 FileMeta {id,name,mime,size}`. Thiếu ảnh `400 EMPTY_FILE`, quá cỡ `413 FILE_TOO_LARGE`, loại không hỗ trợ `415 UNSUPPORTED_FILE_TYPE`.
+
+`POST /api/projects/{id}/expenses` cùng quyền upload, nhận JSON như sau.
+
+```json
+{"needItemId":"ce000000-0000-4000-8000-000000000001","amount":75000,"description":"Mua sách cho thư viện","receiptFileId":"ce000000-0000-4000-8000-000000000002"}
+```
+
+Trả `201 Expense` với `status: "approved"`, `reviewedBy: null`, `reviewReason: null`, `receiptUrl: null` và `receipt: FileMeta`. Khoản có hiệu lực ngay khi commit. Thu chỉ gồm tiền góp xác nhận, chi gồm khoản `approved`, số dư = thu − chi theo từng hạng mục. Kiểm số dư và khoản chờ dưới khóa dự án; audit ghi cùng giao dịch.
+
+Nếu dự án còn khoản chi cũ `pending`, BE trả `409 PENDING_LEGACY_EXPENSES` khi ghi chi mới. Dự án khác vẫn ghi được. Chủ xử lý khoản cũ qua `POST /api/expenses/{id}/review` với `{decision: "approve" | "reject", reason?}` theo quy tắc hiện có. Người ghi, người duyệt và quyết định cũ được giữ lại.
+
+| HTTP | Lỗi ghi chi |
+|---|---|
+| 400 | `BAD_REQUEST` cho body sai cấu trúc hoặc có `receiptUrl`. |
+| 401 | `AUTH_REQUIRED` khi thiếu phiên. |
+| 403 | `NOT_COORDINATOR` nếu User khác chủ, `USER_ROLE_REQUIRED` nếu staff gọi thao tác riêng User trên dự án họ được đọc. |
+| 404 | `PROJECT_NOT_FOUND` nếu ID sai, đã xóa hoặc ngoài quyền đọc. |
+| 409 | `PROJECT_HIDDEN`, `PROJECT_NOT_ACTIVE`, `PENDING_LEGACY_EXPENSES` hoặc `EXCEEDS_BALANCE`. |
+| 422 | `INVALID_RECEIPT_FILE` nếu thiếu, sai kiểu/ID file, khác dự án/chủ, sai mục đích hoặc đã gắn. `NOT_MONEY_NEED` nếu hạng mục không phải quỹ VND hợp lệ. `VALIDATION_FAILED` với lỗi biên, có `details.amount` hoặc `details.description`. |
+
+### SCRUM-55 — quyền đọc chứng từ khoản chi
+
+`GET /api/files/{id}` trả bytes với MIME, `nosniff`, CSP `sandbox` và `private, no-store`. Chứng từ chi chưa gắn chỉ người tải đọc. Chứng từ chi cũ `pending`/`rejected` chỉ chủ có role User đọc. File gắn khoản `approved` ở dự án công khai mở cho mọi người, gồm khách. Ở dự án hiện nhưng chưa thuộc vòng đời công khai, chỉ chủ được đọc chứng từ đã gắn. Dự án bị ẩn hoặc xóa trả `404 FILE_NOT_FOUND` cho mọi người, gồm cả chủ và người tải. `ProjectDetail.expenses[]` dùng cùng quyền và trả `receipt: null`, `receiptUrl: null` ngoài quyền. Ảnh bill góp tiền vẫn áp chính sách SCRUM-51.
+
 ### SCRUM-43 / FE-44 — hướng dẫn chuyển khoản và thông báo riêng
 
 **Sẵn sàng tích hợp local trên nhánh `An_feature_scrum43`.** Migration 0025/0026 cấp mã ổn định và đã kiểm trên PGlite. Suite 309/309, typecheck đạt.
@@ -588,7 +617,8 @@ Body hide/restore chỉ có `reason` bắt buộc, trim rồi đếm **Unicode c
 | Đường đọc/ghi khi ẩn | Hành vi |
 | --- | --- |
 | Danh sách/tìm kiếm công khai, hồ sơ công khai | Loại dự án trước total/phân trang/stats. |
-| Detail/file/SSE | Chủ/admin còn đọc; guest, người khác, verifier khác và thủ quỹ cũ nhận 404. SSE đang mở nhận access-lost rồi đóng, chủ/admin nhận contributions-changed. |
+| Detail/SSE | Chủ/admin còn đọc; guest, người khác, verifier khác và thủ quỹ cũ nhận 404. SSE đang mở nhận access-lost rồi đóng, chủ/admin nhận contributions-changed. |
+| File | Chứng từ khoản chi trả 404 cho mọi người theo SCRUM-55. Ảnh bill tiền theo quyền riêng tại SCRUM-51. |
 | Chủ sửa/gửi nháp/xóa nháp/bắt đầu/hoàn thành/đăng tin | Chặn 409 PROJECT_HIDDEN khi actor có quyền thao tác. Quyền và schema được kiểm trước theo endpoint. |
 | Khoản góp mới, ghi chi mới, tải chứng từ, duyệt/đánh giá AI | Bị chặn; ngoài quyền đọc nhận 404, actor đủ quyền nhưng bị cờ ẩn chặn nhận 409. |
 | Khoản góp/chi cũ | Chủ xử lý theo luật cũ; người góp chỉ rút cam kết committed của chính mình nếu trạng thái dự án còn cho phép. Hủy dự án vẫn theo luật cũ. |
@@ -848,8 +878,8 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | [SCRUM-47](https://phaman0301.atlassian.net/browse/SCRUM-47) [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | `GET /api/projects/{id}/money-contributions?status=`, `PATCH /api/money-contributions/{id}` | Chủ dự án có role User đọc `MoneyContribution[]` theo thứ tự cũ nhất. Dùng `{"action":"confirm"}` cho khoản `submitted` của người khác. | PATCH trả `MoneyContribution` đã xác nhận, cộng đủ tiền một lần và phát SSE sau commit. Xác nhận lặp trả `409 MONEY_CONTRIBUTION_NOT_SUBMITTED`. | Yêu cầu bổ sung/từ chối ở 49 và ảnh đã che ở 51. Kiểm luồng FE khi bật màn đối soát. |
 | [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49) [SCRUM-50](https://phaman0301.atlassian.net/browse/SCRUM-50) | `PATCH /api/money-contributions/{id}`, `POST /api/money-contributions/{id}/proofs`, `GET /api/me/money-contributions` | Chủ yêu cầu bổ sung hoặc từ chối. Người góp nộp lại ảnh khi dự án đang mở và hiển thị hoặc rút khoản còn chờ của mình. | Trả `MoneyContribution`. Lần thử nộp lại thứ tư trả `200` với trạng thái `rejected`. Sai trạng thái trả `409`. | FE xử lý UI ở giới hạn nộp lại và kiểm luồng sau khi bật chế độ HTTP. |
 | [SCRUM-51](https://phaman0301.atlassian.net/browse/SCRUM-51) [SCRUM-52](https://phaman0301.atlassian.net/browse/SCRUM-52) | `POST /api/money-contributions/{id}/public-image`, `GET /api/projects/{id}/money-history`, `GET /api/files/{id}` | Upload và gắn bản che chỉ dành cho chủ. Lịch sử dành cho người xem dự án công khai. Ảnh gốc chỉ người góp và chủ đọc. | Lịch sử chỉ nhận khoản đã xác nhận, hỗ trợ ẩn danh và `publicImage: null`. Khoản tiền chủ tự góp có `source: "owner_declared"`. | FE hiển thị nhãn khoản chủ tự góp và kiểm luồng ảnh đã che sau khi bật chế độ HTTP. |
-| [SCRUM-53](https://phaman0301.atlassian.net/browse/SCRUM-53) [SCRUM-54](https://phaman0301.atlassian.net/browse/SCRUM-54) | `POST /api/projects/{id}/expenses`, `POST /api/projects/{id}/receipts` | Chủ dự án ghi chi. Khoản chi theo hạng mục, số tiền 1–1.000.000.000 VND, mục đích 10–500 ký tự, chứng từ đúng dự án (JPEG/PNG/WebP/PDF ≤ 3 MiB). | Chi có hiệu lực ngay, tổng thu chỉ tính khoản đã xác nhận, số dư = thu − chi theo hạng mục. `409 EXCEEDS_BALANCE`, `422 INVALID_RECEIPT_FILE`. Xử lý khoản chi chờ cũ theo quy trình cũ trước khi bật luồng mới. | DTO trạng thái và sổ thu chi, điều kiện giữ hoặc ngừng gọi endpoint review chi cũ. |
-| [SCRUM-55](https://phaman0301.atlassian.net/browse/SCRUM-55) | `GET /api/files/{id}` | File chưa gắn chỉ người tải xem. Chứng từ khoản chi cũ chờ hoặc bị từ chối chỉ chủ dự án xem. | Chứng từ khoản chi có hiệu lực của dự án công khai đọc được ngay. Không có quyền hoặc dự án bị ẩn → `404` theo ticket. | — |
+| [SCRUM-53](https://phaman0301.atlassian.net/browse/SCRUM-53) [SCRUM-54](https://phaman0301.atlassian.net/browse/SCRUM-54) | `POST /api/projects/{id}/expenses`, `POST /api/projects/{id}/receipts` | Chủ dự án ghi chi theo hạng mục VND và nộp kèm `receiptFileId`. | Trả `201 Expense` trạng thái `approved`, `reviewedBy: null`. Ghi chi trả `409 PENDING_LEGACY_EXPENSES` riêng ở dự án còn khoản cũ chờ. Endpoint review xử lý các khoản cũ. | Đợt tích hợp cập nhật mock đang tạo `pending`, rồi kiểm lại hiển thị trạng thái và số dư. |
+| [SCRUM-55](https://phaman0301.atlassian.net/browse/SCRUM-55) | `GET /api/files/{id}` | File chưa gắn chỉ người tải xem. Chứng từ khoản chi cũ chờ hoặc bị từ chối chỉ chủ dự án xem. | Chứng từ khoản chi có hiệu lực của dự án công khai đọc được ngay. Dự án bị ẩn trả `404` cho tất cả. Chi tiết dự án ẩn cả metadata/link ngoài quyền. | Kiểm tải và xem chứng từ qua giao diện ở đợt tích hợp. |
 
 Các action PATCH tiền Jira đã nêu có thể dùng để thống nhất enum giữa BE và FE. Mẫu là thao tác yêu cầu bổ sung. Các trường ảnh khi xác nhận vẫn cần chốt theo 47/51.
 
