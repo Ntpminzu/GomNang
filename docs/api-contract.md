@@ -386,6 +386,29 @@ Nếu dự án còn khoản chi cũ `pending`, BE trả `409 PENDING_LEGACY_EXPE
 
 `GET /api/files/{id}` trả bytes với MIME, `nosniff`, CSP `sandbox` và `private, no-store`. Chứng từ chi chưa gắn chỉ người tải đọc. Chứng từ chi cũ `pending`/`rejected` chỉ chủ có role User đọc. File gắn khoản `approved` ở dự án công khai mở cho mọi người, gồm khách. Ở dự án hiện nhưng chưa thuộc vòng đời công khai, chỉ chủ được đọc chứng từ đã gắn. Dự án bị ẩn hoặc xóa trả `404 FILE_NOT_FOUND` cho mọi người, gồm cả chủ và người tải. `ProjectDetail.expenses[]` dùng cùng quyền và trả `receipt: null`, `receiptUrl: null` ngoài quyền. Ảnh bill góp tiền vẫn áp chính sách SCRUM-51.
 
+### SCRUM-30 / FE-31 — lý do hủy và phương án xử lý
+
+**BE đã kiểm thử cục bộ** với migration 0031 trên PGlite và PostgreSQL 18 tạm. [Kết quả kiểm thử](superpowers/plans/2026-12-02-scrum-30.md#kết-quả-triển-khai-be)
+
+`POST /api/projects/{id}/cancel` dùng UUID dự án và phiên User là chủ ở `published` hoặc `in_progress`. Chủ có thể hủy dự án bị ẩn. Body gồm `reason` bắt buộc (10–1.000 ký tự theo kiểm tra hiện tại) và `dispositionPlan` là chuỗi tùy chọn về cấu trúc. Bắt buộc phương án nếu đã có tiền hoặc hiện vật xác nhận tại thời điểm hủy. Điều kiện tính cả bill đã đối soát, tiền chủ tự góp và tiền/hiện vật đời cũ. Chỉ có công sức xác nhận hoặc bill chưa xác nhận thì phương án tùy chọn. Nếu nhập, độ dài sau trim là 10–1.000 ký tự.
+
+```json
+{"reason":"Không thể tiếp tục dự án theo lịch đã công bố.","dispositionPlan":"Liên hệ người góp để thống nhất cách hoàn lại tiền đã nhận."}
+```
+
+Trả `200 ProjectDetail` với `status: "cancelled"` và `dispositionPlan` đã trim hoặc null. `auditLog` có chuyển trạng thái `project` sang `cancelled` và `reason` đã trim. Dự án đã hủy từ trước giữ lý do trong audit và trả `dispositionPlan: null` nếu thiếu dữ liệu. Người có quyền đọc dự án thấy lý do và phương án. Khóa dự án để kiểm khoản đã xác nhận cùng lúc với cập nhật, audit và hủy cam kết `committed`. Lịch sử khoản đã xác nhận và khoản đã bàn giao được giữ.
+
+| HTTP | Lỗi hủy dự án |
+|---|---|
+| 400 | `BAD_REQUEST` khi JSON sai kiểu, `dispositionPlan: null` hoặc `reason` vượt trần schema. |
+| 401 | `AUTH_REQUIRED` khi thiếu phiên. |
+| 403 | `NOT_COORDINATOR` cho User khác chủ có quyền đọc, `USER_ROLE_REQUIRED` cho staff có quyền đọc. |
+| 404 | `PROJECT_NOT_FOUND` trên ID sai hoặc dự án ngoài quyền đọc, bị xóa. |
+| 409 | `PROJECT_NOT_CANCELLABLE` nếu trạng thái không hủy được, gồm hủy lặp. |
+| 422 | `REASON_REQUIRED` cho lý do ngắn sau trim, `VALIDATION_FAILED` với `details.dispositionPlan` cho phương án thiếu khi bắt buộc hoặc sai độ dài. |
+
+Sau hủy, chặn đóng góp mới và nộp lại bill. Vẫn cho rút khoản đang mở hoặc xác nhận bill cũ đủ điều kiện theo 47/49. Nếu hủy trước khi bill được xác nhận và chưa có khoản đã nhận, xác nhận sau hủy giữ `dispositionPlan: null` nếu chủ bỏ trống khi hủy. Form FE hiện kiểm `project.contributions`; `details.dispositionPlan` hiển thị lỗi từ BE. Đợt tích hợp rà điều kiện bắt buộc của form theo loại khoản và nguồn bill đã xác nhận.
+
 ### SCRUM-43 / FE-44 — hướng dẫn chuyển khoản và thông báo riêng
 
 **Sẵn sàng tích hợp local trên nhánh `An_feature_scrum43`.** Migration 0025/0026 cấp mã ổn định và đã kiểm trên PGlite. Suite 309/309, typecheck đạt.
@@ -803,7 +826,7 @@ Mọi trường mới trên `ProjectDetail` là **optional**: `undefined` nghĩa
 | 50 | `GET /me/money-contributions` | `MoneyContribution[]` của chính mình, `duplicate: null`. |
 | 16/17 | `GET /me/dashboard` | `tasks` thêm loại `reconcile_money`, FE mở `/projects/{id}?tab=reconcile`. |
 | 28/29 | `POST /projects/{id}/complete` (không đổi) | Còn khoản tiền chờ → 409 kèm message nêu nguyên nhân; FE giữ báo cáo đã gõ. |
-| 30/31 | `POST /projects/{id}/cancel` `{reason, dispositionPlan?}` | Luật [cancellation.ts](../packages/domain/src/cancellation.ts): bắt buộc 10–1000 ký tự khi đã có khoản `confirmed`, sai → 422 `details.dispositionPlan`. `ProjectDetail.dispositionPlan` công khai. |
+| 30/31 | `POST /projects/{id}/cancel` `{reason, dispositionPlan?}` | Bắt buộc nếu đã có tiền/hiện vật xác nhận tại thời điểm hủy, kiểm 10–1.000 ký tự sau trim. Sai trả 422 `details.dispositionPlan`. `ProjectDetail.dispositionPlan` theo quyền đọc dự án. |
 | 53/54 | `POST /projects/{id}/expenses` (không đổi) | `Expense.status` có thể `approved` ngay; hết số dư khi ghi đồng thời → 409 `EXCEEDS_BALANCE` (FE hiện dưới ô số tiền). |
 | 39/40 | `rules.ts` (`canCommit`, `canTransitionContribution`) | FE lấy nút từ `allowedTransitions` và ẩn nút góp với chủ dự án; BE 39 chỉ cần đổi luật domain. |
 
@@ -840,7 +863,7 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | [SCRUM-24](https://phaman0301.atlassian.net/browse/SCRUM-24) [SCRUM-25](https://phaman0301.atlassian.net/browse/SCRUM-25) | `POST /api/projects/{id}/submit` | Chủ dự án gửi bản nháp đã lưu. Kiểm lại dữ liệu và thông tin nhận tiền nếu có nhu cầu tiền. | Thành công chuyển `pending_verification` và lưu bản chụp hồ sơ cùng đánh giá/audit trong transaction. Lỗi nghiệp vụ `422 VALIDATION_FAILED` theo field, giữ nháp. Response giữ ProjectDetail, API đọc lịch sử thực hiện ở 36/37. | Duyệt schema snapshot và phương án lưu trong kế hoạch 22–24. |
 | [SCRUM-26](https://phaman0301.atlassian.net/browse/SCRUM-26) [SCRUM-27](https://phaman0301.atlassian.net/browse/SCRUM-27) | `POST /api/projects/{id}/updates` | User là chủ ở một trong bốn trạng thái công khai và dự án đang hiển thị. JSON `{ body: string }`. | `201 ProjectUpdate`. User khác chủ có quyền đọc nhận `403 NOT_COORDINATOR`. | Xem quyền, schema và ví dụ ở mục SCRUM-26 / FE-27. |
 | [SCRUM-28](https://phaman0301.atlassian.net/browse/SCRUM-28) [SCRUM-29](https://phaman0301.atlassian.net/browse/SCRUM-29) | `POST /api/projects/{id}/complete` | Chủ dự án, body hiện tại `{ report }`. | Chặn khi còn khoản tiền chờ xác nhận hoặc cần bổ sung và còn khoản chi cũ thuộc diện chờ xử lý. Thành công đóng nhận đóng góp mới và phát sự kiện sau commit. | Mã lỗi và chi tiết khoản còn mở để FE hiển thị. |
-| [SCRUM-30](https://phaman0301.atlassian.net/browse/SCRUM-30) [SCRUM-31](https://phaman0301.atlassian.net/browse/SCRUM-31) | `POST /api/projects/{id}/cancel` | Chủ dự án gửi lý do. Phương án xử lý dài 10–1000 ký tự và bắt buộc nếu đã có tiền hoặc hiện vật được xác nhận. | Thiếu phương án trong trường hợp bắt buộc → `422`. Dự án đã hủy hiển thị lý do và phương án công khai, giữ khoản đã xác nhận và chặn góp hoặc nộp minh chứng mới. | Tên field gửi/trả và mã lỗi nghiệp vụ. Xem mẫu đề xuất bên dưới. |
+| [SCRUM-30](https://phaman0301.atlassian.net/browse/SCRUM-30) [SCRUM-31](https://phaman0301.atlassian.net/browse/SCRUM-31) | `POST /api/projects/{id}/cancel` | Chủ gửi `reason` và `dispositionPlan` khi đã nhận tiền/hiện vật xác nhận. Công sức và bill chờ không làm phương án bắt buộc. | Trả `200 ProjectDetail`. Thiếu/sai phương án trả `422 VALIDATION_FAILED` kèm `details.dispositionPlan`. | Đợt tích hợp rà điều kiện bắt buộc trên form với bill đã xác nhận và ca chỉ có công sức. |
 | [SCRUM-32](https://phaman0301.atlassian.net/browse/SCRUM-32) [SCRUM-33](https://phaman0301.atlassian.net/browse/SCRUM-33) | Đề nghị sửa dự án công khai và duyệt/trả yêu cầu. | Chủ dự án chỉ sửa mục tiêu, chỉ tiêu nhu cầu và tài khoản nhận tiền. Verifier độc lập duyệt/trả có lý do. | Trường ngoài phạm vi `400`. Đã có yêu cầu chờ `409`. Chỉ tiêu mới thấp hơn số đã xác nhận `422`. Bản công khai chỉ đổi sau khi duyệt. Khoản đã chuyển vào tài khoản cũ vẫn hợp lệ, banner đổi tài khoản hiện 30 ngày. | Method/path, DTO so sánh trước/sau, trạng thái và ngày đổi tài khoản. |
 | [SCRUM-34](https://phaman0301.atlassian.net/browse/SCRUM-34) [SCRUM-35](https://phaman0301.atlassian.net/browse/SCRUM-35) | `GET /api/projects/{id}?view=verification`, `POST /api/projects/{id}/review`, `POST /api/projects/{id}/ai-assessment` | Verifier khác chủ; `treasurerId` cũ không chặn. | Trả `payoutBankName` và `submissionHistory`; lỗi 403 xung đột, 409 hồ sơ đã xử lý hoặc lệch lần nộp. | FE-35 nối view và gửi `expectedSubmissionNo`; xử lý đồng thời theo contract mục tiêu 38/80. |
 | [SCRUM-36](https://phaman0301.atlassian.net/browse/SCRUM-36) [SCRUM-37](https://phaman0301.atlassian.net/browse/SCRUM-37) | `GET /api/projects/{id}/submissions` | Chủ hoặc verifier ở pending/công khai không ẩn. | `VerificationSubmissionHistory` mới nhất trước; dữ liệu cũ dùng fallback lý do và `legacyDecision` nếu có. | FE-37 nối timeline và banner. |
@@ -858,7 +881,7 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 }
 ```
 
-**Đề xuất tên trường cho 30/31.** Body hủy gửi `reason` cùng `dispositionPlan`. Cần chốt tên hai trường tương ứng trong chi tiết dự án và lỗi cho trường phương án.
+**Mẫu request 30/31.** Body hủy gửi `reason` cùng `dispositionPlan`. Chi tiết trả `dispositionPlan` và lý do hủy trong `auditLog`.
 
 ```json
 {

@@ -30,7 +30,13 @@ test('0021 upgrades a populated 0020 schema and preserves its project and snapsh
   for (const migration of migrations.slice(0, 21)) await client.exec(migration.sql.join('\n'))
   const [owner] = await db.insert(users).values({ email: 'migration@example.test', displayName: 'Owner', phone: '0901234567' }).returning()
   const { needItems: _needItems, ...content } = draft
-  const [project] = await db.insert(projects).values({ ...content, status: 'draft', coordinatorId: owner.id, rejectionReason: rejection.reason }).returning()
+  const { rows: [project] } = await client.query<{ id: string }>(
+    `insert into projects (name,goal,beneficiary_group,location,start_date,end_date,payout,coordinator_id,status,rejection_reason)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) returning id`,
+    [content.name, content.goal, content.beneficiaryGroup, content.location, content.startDate, content.endDate,
+      JSON.stringify(content.payout), owner.id, rejection.reason],
+  )
+  const beforeProjects = (await client.query('select * from projects')).rows
   const [submission] = await db.insert(verificationSubmissions).values({
     projectId: project.id, submittedBy: owner.id, submissionNo: 1,
     snapshot: { ...content, treasurerId: null, bankName: 'Vietcombank', needItems: [] },
@@ -38,7 +44,7 @@ test('0021 upgrades a populated 0020 schema and preserves its project and snapsh
   }).returning()
   assert.deepEqual((await client.query("select to_regclass('verification_decisions') as relation")).rows, [{ relation: null }])
   await client.exec(migrations[21].sql.join('\n'))
-  assert.deepEqual(await db.select().from(projects), [project])
+  assert.deepEqual((await client.query('select * from projects')).rows, beforeProjects)
   assert.deepEqual(await db.select().from(verificationSubmissions), [submission])
   assert.deepEqual((await client.query('select id from verification_decisions')).rows, [])
   assert.deepEqual((await client.query("select relrowsecurity from pg_class where oid = 'verification_decisions'::regclass")).rows,

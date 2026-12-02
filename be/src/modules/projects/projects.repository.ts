@@ -188,8 +188,9 @@ export async function softDeleteProject(exec: Exec, id: string) {
   await exec.update(projects).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(projects.id, id))
 }
 
-export async function setProjectStatus(exec: Exec, id: string, status: ProjectStatus, rejectionReason: string | null) {
-  await exec.update(projects).set({ status, rejectionReason, updatedAt: new Date() }).where(eq(projects.id, id))
+export async function setProjectStatus(exec: Exec, id: string, status: ProjectStatus, rejectionReason: string | null,
+  dispositionPlan?: string | null) {
+  await exec.update(projects).set({ status, rejectionReason, dispositionPlan, updatedAt: new Date() }).where(eq(projects.id, id))
 }
 
 /** Huỷ dự án thì giải phóng mọi cam kết chưa bàn giao; trả về id để ghi vết từng cái. */

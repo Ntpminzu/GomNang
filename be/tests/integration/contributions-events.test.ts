@@ -122,7 +122,8 @@ test('SSE HTTP: rights, post-commit transitions, rollback, project isolation, re
     assert.equal((await call(`/api/contributions/${another.body.id}/transition`, an, { to: 'cancelled', note: 'Không tham gia được' })).status, 200)
     await guest.wait('event: contributions-changed', 5)
     await call('/api/auth/logout', an)
-    assert.equal((await call(`/api/projects/${P.hoaMai}/cancel`, khanh, { reason: 'Kiểm thử hủy dự án' })).status, 200)
+    assert.equal((await call(`/api/projects/${P.hoaMai}/cancel`, khanh, { reason: 'Kiểm thử hủy dự án',
+      dispositionPlan: 'Liên hệ người góp để hoàn lại các khoản đã nhận.' })).status, 200)
     await guest.wait('event: contributions-changed', 6)
     await member.wait('event: auth-required')
     const detail = await (await fetch(`${origin}/api/projects/${P.hoaMai}`)).json() as ProjectDetail

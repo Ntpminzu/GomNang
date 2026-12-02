@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "disposition_plan" text;

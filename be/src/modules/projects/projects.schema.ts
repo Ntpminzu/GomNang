@@ -6,7 +6,7 @@ const str = (max: number) => z.string().trim().max(max)
 
 // Chỉ kiểm định dạng (400). Độ dài tối thiểu của báo cáo / lý do là quy tắc nghiệp vụ trong packages/domain (422).
 export const completeBody = z.object({ report: z.string().max(5000) })
-export const cancelBody = z.object({ reason: z.string().max(1000) })
+export const cancelBody = z.object({ reason: z.string().max(1000), dispositionPlan: z.string().optional() })
 export const projectDetailQuery = z.object({ view: z.literal('verification').optional() })
 export type ProjectDetailQuery = z.output<typeof projectDetailQuery>
 

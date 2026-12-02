@@ -30,10 +30,11 @@ test('0018 data upgrades through moderation schema and immutable log without dat
     await migrate(db, { migrationsFolder: source })
     assert.deepEqual((await client.query('select * from users')).rows, beforeUsers)
     const after = (await client.query<Record<string, unknown>>('select * from projects')).rows
-    assert.deepEqual(after.map(({ hidden_at, hidden_by, hidden_reason, ...row }) => row), beforeProjects)
+    assert.deepEqual(after.map(({ hidden_at, hidden_by, hidden_reason, disposition_plan, ...row }) => row), beforeProjects)
     assert.equal(after[0].hidden_at, null)
     assert.equal(after[0].hidden_by, null)
     assert.equal(after[0].hidden_reason, null)
+    assert.equal(after[0].disposition_plan, null)
     for (const table of ['project_transfer_codes', 'user_transfer_codes']) {
       assert.equal((await client.query(`select code_number from ${table}`)).rows.length, 1)
     }

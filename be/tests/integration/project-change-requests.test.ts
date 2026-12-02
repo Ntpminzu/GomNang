@@ -171,10 +171,12 @@ test('verified payout backfill requires an exact immutable approved round and pr
     name: 'Historical project', goal: 'Historical goal of a project', location: 'Town hall', beneficiaryGroup: 'Students',
     startDate: '2026-01-01', endDate: '2026-01-02', payout,
   }
-  const projectsToMigrate = await db.insert(projects).values([details, details, details].map((item) => ({
-    ...item, coordinatorId: owner.id, status: 'published' as const,
-  }))).returning()
-  const [trusted, changed, legacy] = projectsToMigrate
+  const { rows: [trusted, changed, legacy] } = await client.query<{ id: string }>(
+    `insert into projects (name, goal, beneficiary_group, location, start_date, end_date, payout, coordinator_id, status)
+     select $1, $2, $3, $4, $5::date, $6::date, $7::jsonb, $8::uuid, 'published'::project_status
+     from generate_series(1, 3) returning id`,
+    [details.name, details.goal, details.beneficiaryGroup, details.location, details.startDate, details.endDate, JSON.stringify(payout), owner.id],
+  )
   for (const row of [trusted, changed]) {
     await db.insert(verificationSubmissions).values({
       projectId: row.id, submissionNo: 1, submittedBy: owner.id,

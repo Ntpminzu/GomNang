@@ -1,12 +1,12 @@
 import { requireProjectUser } from '@gomnang/domain/rules.ts'
 import { RELEASED_BY_CANCEL, canCancelProject, canCompleteProject, canDeleteProject, canEditProject, canStartProject, canVerifyProject, canViewProject, type RuleResult } from '@gomnang/domain/rules.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
+import { needsDispositionPlan, validateDispositionPlan } from '@gomnang/domain/cancellation.ts'
 import type { VerificationProjectDetail } from '@gomnang/domain/verification.ts'
 import {
   PUBLIC_PROJECT_STATUSES,
   type CancelInput,
   type CompleteInput,
-  type ContributionRow,
   type ExpenseRow,
   type ProjectInput,
   type ProjectRow,
@@ -126,15 +126,16 @@ async function changeStatus(
   id: string,
   user: UserRow,
   to: ProjectStatus,
-  check: (project: ProjectRow, contributions: ContributionRow[], expenses: ExpenseRow[], exec: Exec) => RuleResult | Promise<RuleResult>,
-  extra: { reason?: string; report?: string } = {},
+  check: (project: ProjectRow, children: Awaited<ReturnType<ProjectsDeps['projects']['loadChildren']>>,
+    expenses: ExpenseRow[], exec: Exec) => RuleResult | Promise<RuleResult>,
+  extra: { reason?: string; report?: string; dispositionPlan?: string | null } = {},
 ) {
   await deps.db.transaction(async (tx) => {
     const project = await deps.projects.findProject(tx, id, { lock: true })
     if (!project || !canViewProject(project, user)) throw projectNotFound()
-    const { contributions } = await deps.projects.loadChildren(tx, [id])
-    ensure(await check(project, contributions, await deps.projects.listExpenses(tx, id), tx))
-    await deps.projects.setProjectStatus(tx, id, to, null)
+    const children = await deps.projects.loadChildren(tx, [project.id])
+    ensure(await check(project, children, await deps.projects.listExpenses(tx, project.id), tx))
+    await deps.projects.setProjectStatus(tx, project.id, to, null, extra.dispositionPlan)
     if (extra.report !== undefined) await deps.projects.setProjectReport(tx, id, extra.report)
     await deps.audit.appendAudit(tx, {
       projectId: id,
@@ -173,7 +174,7 @@ export const completeProject = (deps: ProjectsDeps, id: string, input: CompleteI
     id,
     user,
     'completed',
-    async (project, contributions, expenses, exec) =>
+    async (project, { contributions }, expenses, exec) =>
       canCompleteProject(project, user, input, contributions, expenses.filter((e) => e.status === 'pending').length,
         (await pendingMoneyCounts(exec, [id])).get(id)),
     {
@@ -181,4 +182,12 @@ export const completeProject = (deps: ProjectsDeps, id: string, input: CompleteI
   })
 
 export const cancelProject = (deps: ProjectsDeps, id: string, input: CancelInput, user: UserRow) =>
-  changeStatus(deps, id, user, 'cancelled', (project) => canCancelProject(project, user, input), { reason: input.reason.trim() })
+  changeStatus(deps, id, user, 'cancelled', (project, { needs, contributions, confirmedMoney }) => {
+    const rule = canCancelProject(project, user, input)
+    if (!rule.ok) return rule
+    const materialNeeds = new Set(needs.filter((need) => need.kind === 'money' || need.kind === 'goods').map((need) => need.id))
+    const planRequired = confirmedMoney.size > 0 || needsDispositionPlan(contributions.filter((row) => materialNeeds.has(row.needItemId)))
+    const error = validateDispositionPlan(input.dispositionPlan, planRequired)
+    if (error) throw new HttpError(422, 'VALIDATION_FAILED', 'Chưa hủy được dự án.', { dispositionPlan: error })
+    return rule
+  }, { reason: input.reason.trim(), dispositionPlan: input.dispositionPlan?.trim() || null })

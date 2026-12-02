@@ -196,7 +196,8 @@ test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
       assert.equal((await call('POST', `/api/contributions/${cs[1].id}/transition`, owner.token, { to: 'confirmed' })).status, 200)
       assert.equal((await call('POST', `/api/contributions/${cs[4].id}/transition`, donor.token, { to: 'delivered' })).status, 404)
       assert.equal((await call('POST', `/api/contributions/${cs[4].id}/transition`, donor.token, { to: 'cancelled' })).status, 200)
-      assert.equal((await call('POST', `/api/projects/${p.id}/cancel`, owner.token, { reason: 'Không thể tiếp tục dự án.' })).status, 200)
+      assert.equal((await call('POST', `/api/projects/${p.id}/cancel`, owner.token, { reason: 'Không thể tiếp tục dự án.',
+        dispositionPlan: 'Liên hệ người góp để thống nhất cách xử lý số tiền đã nhận.' })).status, 200)
       assert.equal((await call('POST', `/api/admin/projects/${p.id}/restore`, admin.token, { reason })).body.status, 'cancelled')
     } finally { for (const s of streams) s.controller.abort() }
   })

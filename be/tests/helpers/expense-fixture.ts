@@ -46,13 +46,13 @@ export async function expenseFixture(t: TestContext, open: () => Promise<{ db: D
   const donor = await register('donor')
   const admin = await register('admin', 'admin')
   const verifier = await register('verifier', 'verifier')
-  async function makeProject(name: string, funds = 100_000) {
+  async function makeProject(name: string, funds = 100_000, withConfirmedFunds = true) {
     const [project] = await db.insert(projects).values({ name, goal: 'Fund supplies for local students', location: 'Town hall',
       beneficiaryGroup: 'Students', startDate: '2026-12-01', endDate: '2026-12-10', status: 'in_progress',
       coordinatorId: owner.id, treasurerId: treasurer.id }).returning()
     const [need] = await db.insert(needItems).values({ projectId: project.id, targetQty: funds, kind: 'money',
       label: 'Books', unit: 'VND', position: 0 }).returning()
-    await db.insert(contributions).values({ projectId: project.id, needItemId: need.id, contributorId: donor.id,
+    if (withConfirmedFunds) await db.insert(contributions).values({ projectId: project.id, needItemId: need.id, contributorId: donor.id,
       status: 'confirmed', quantity: funds })
     return { id: project.id, needId: need.id, path: `/api/projects/${project.id}` }
   }
@@ -77,5 +77,8 @@ export async function expenseFixture(t: TestContext, open: () => Promise<{ db: D
   const hide = (projectId: string) => db.update(projects).set({ hiddenAt: new Date(), hiddenBy: admin.id,
     hiddenReason: 'Fixture checks expense file privacy' }).where(eq(projects.id, projectId))
   const readFile = (id: string, actor?: Actor) => get(`/api/files/${id}`, actor)
-  return { db, owner, treasurer, donor, admin, verifier, makeProject, seedFile, upload, uploadedFile, post, detail, hide, readFile }
+  const patch = (path: string, body: unknown, actor?: Actor) => fetch(base + path, {
+    method: 'PATCH', headers: { ...auth(actor), 'content-type': 'application/json' }, body: JSON.stringify(body),
+  })
+  return { db, owner, treasurer, donor, admin, verifier, makeProject, seedFile, upload, uploadedFile, get, post, patch, detail, hide, readFile }
 }
