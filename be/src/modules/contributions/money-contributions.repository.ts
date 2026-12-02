@@ -1,8 +1,8 @@
-import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import { OPEN_MONEY_CONTRIBUTION_STATUSES, type MoneyContributionReceipt, type MoneyContributionStatus, type PrivateMoneyContribution } from '@gomnang/domain/money-contributions.ts'
 import type { MoneyContribution } from '@gomnang/domain/money.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { contributionProofs, contributions, files, moneyContributions, needItems, projects, users } from '../../infrastructure/database/schema.ts'
+import { contributionProofs, contributions, files, moneyContributions, moneyPublicImages, needItems, projects, users } from '../../infrastructure/database/schema.ts'
 
 type MoneyRow = typeof moneyContributions.$inferSelect
 
@@ -23,15 +23,16 @@ export function firstReceipt(row: MoneyRow): MoneyContributionReceipt {
 }
 
 // Caller holds the project lock. Mark both matching rows and the new receipt for the owner's queue.
-export async function insertFirstProof(exec: Exec, input: typeof contributionProofs.$inferInsert) {
-  const duplicateImage = await flagMatchingProofs(exec, input.projectId, eq(contributionProofs.sha256, input.sha256), 'duplicateImage')
-  const duplicateTransactionCode = input.transactionCode ? await flagMatchingProofs(exec, input.projectId,
+export async function insertProof(exec: Exec, input: typeof contributionProofs.$inferInsert) {
+  const duplicateImage = await flagMatchingProofs(exec, input, eq(contributionProofs.sha256, input.sha256), 'duplicateImage')
+  const duplicateTransactionCode = input.transactionCode ? await flagMatchingProofs(exec, input,
     eq(contributionProofs.transactionCode, input.transactionCode), 'duplicateTransactionCode') : false
   await exec.insert(contributionProofs).values({ ...input, duplicateImage, duplicateTransactionCode })
 }
 
-async function flagMatchingProofs(exec: Exec, projectId: string, match: SQL, flag: 'duplicateImage' | 'duplicateTransactionCode') {
-  const criteria = and(eq(contributionProofs.projectId, projectId), match)
+async function flagMatchingProofs(exec: Exec, input: Pick<typeof contributionProofs.$inferInsert, 'projectId' | 'contributionId'>,
+  match: SQL, flag: 'duplicateImage' | 'duplicateTransactionCode') {
+  const criteria = and(eq(contributionProofs.projectId, input.projectId), ne(contributionProofs.contributionId, input.contributionId), match)
   const [found] = await exec.select({ id: contributionProofs.id }).from(contributionProofs).where(criteria).limit(1)
   if (!found) return false
   await exec.update(contributionProofs).set({ [flag]: true }).where(and(criteria, eq(contributionProofs[flag], false)))
@@ -70,23 +71,39 @@ export async function findMoneyContribution(exec: Exec, id: string) {
   return row ?? null
 }
 
-export async function listMoneyForOwner(exec: Exec, projectId: string, statuses: MoneyContributionStatus[],
+export function listMoneyForOwner(exec: Exec, projectId: string, statuses: MoneyContributionStatus[], contributionId?: string) {
+  return listMoney(exec, { projectId, statuses }, contributionId)
+}
+
+export function listMoneyForDonor(exec: Exec, contributorId: string, contributionId?: string) {
+  return listMoney(exec, { contributorId }, contributionId)
+}
+
+async function listMoney(exec: Exec, scope: { projectId: string; statuses: MoneyContributionStatus[] } | { contributorId: string },
   contributionId?: string): Promise<MoneyContribution[]> {
+  const ownerView = 'projectId' in scope
+  const scopeFilter = ownerView
+    ? and(eq(moneyContributions.projectId, scope.projectId), inArray(moneyContributions.status, scope.statuses))
+    : eq(moneyContributions.contributorId, scope.contributorId)
   const rows = await exec.select({ money: moneyContributions, projectName: projects.name,
     needLabel: needItems.label, contributorName: users.displayName,
+    publicImage: { id: files.id, name: files.name, mime: files.mime, size: files.size },
   }).from(moneyContributions)
     .innerJoin(projects, eq(projects.id, moneyContributions.projectId))
     .innerJoin(needItems, eq(needItems.id, moneyContributions.needItemId))
     .innerJoin(users, eq(users.id, moneyContributions.contributorId))
-    .where(and(eq(moneyContributions.projectId, projectId), inArray(moneyContributions.status, statuses),
+    .leftJoin(moneyPublicImages, and(eq(moneyPublicImages.contributionId, moneyContributions.id),
+      isNotNull(moneyPublicImages.publishedAt), eq(moneyContributions.status, 'confirmed')))
+    .leftJoin(files, and(eq(files.id, moneyPublicImages.fileId), eq(files.purpose, 'money_proof_redacted')))
+    .where(and(isNull(projects.deletedAt), scopeFilter,
       contributionId ? eq(moneyContributions.id, contributionId) : undefined))
-    .orderBy(asc(moneyContributions.submittedAt), asc(moneyContributions.id))
+    .orderBy(ownerView ? asc(moneyContributions.submittedAt) : desc(moneyContributions.submittedAt), asc(moneyContributions.id))
   if (!rows.length) return []
 
   const proofs = await exec.select({ proof: contributionProofs,
     image: { id: files.id, name: files.name, mime: files.mime, size: files.size },
   }).from(contributionProofs).innerJoin(files, eq(files.id, contributionProofs.originalFileId))
-    .where(and(eq(contributionProofs.projectId, projectId), inArray(contributionProofs.contributionId, rows.map(({ money }) => money.id))))
+    .where(inArray(contributionProofs.contributionId, rows.map(({ money }) => money.id)))
     .orderBy(asc(contributionProofs.submissionNo))
   const proofsByContribution = new Map<string, typeof proofs>()
   for (const entry of proofs) {
@@ -96,30 +113,44 @@ export async function listMoneyForOwner(exec: Exec, projectId: string, statuses:
     else proofsByContribution.set(id, [entry])
   }
 
-  return rows.map(({ money, projectName, needLabel, contributorName }) => {
+  return rows.map(({ money, projectName, needLabel, contributorName, publicImage }) => {
     const entries = proofsByContribution.get(money.id) ?? []
     const lastProof = entries.at(-1)?.proof
     return {
       id: money.id, projectId: money.projectId, projectName, needItemId: money.needItemId, needLabel,
-      amountVnd: money.amountVnd, anonymous: money.anonymous, status: money.status, reason: null,
+      amountVnd: money.amountVnd, anonymous: money.anonymous, status: money.status, reason: money.reason,
       contributor: { id: money.contributorId, name: contributorName },
       proofs: entries.map(({ proof, image }) => ({
         submissionNo: proof.submissionNo, submittedAt: proof.submittedAt.toISOString(),
         transactionCode: proof.transactionCode, transferTime: proof.transferTime?.toISOString() ?? null, image,
       })),
-      createdAt: money.submittedAt.toISOString(), decidedAt: money.confirmedAt?.toISOString() ?? null,
-      duplicate: lastProof ? { image: lastProof.duplicateImage, transactionCode: lastProof.duplicateTransactionCode } : null,
-      publicImage: null,
+      createdAt: money.submittedAt.toISOString(), decidedAt: (money.lastActionAt ?? money.confirmedAt)?.toISOString() ?? null,
+      duplicate: ownerView && lastProof ? { image: lastProof.duplicateImage, transactionCode: lastProof.duplicateTransactionCode } : null,
+      publicImage,
     }
   })
 }
 
 export async function setMoneyConfirmed(exec: Exec, id: string, projectId: string, actorId: string) {
   const [changed] = await exec.update(moneyContributions)
-    .set({ status: 'confirmed', confirmedBy: actorId, confirmedAt: sql`clock_timestamp()` })
+    .set({ status: 'confirmed', confirmedBy: actorId, confirmedAt: sql`clock_timestamp()`, reason: null, lastActionAt: null })
     .where(and(eq(moneyContributions.id, id), eq(moneyContributions.projectId, projectId), eq(moneyContributions.status, 'submitted')))
     .returning({ id: moneyContributions.id })
   return !!changed
+}
+
+export async function setMoneyAction(exec: Exec, row: MoneyRow, status: Exclude<MoneyContributionStatus, 'confirmed'>, reason: string | null) {
+  const [changed] = await exec.update(moneyContributions)
+    .set({ status, reason, lastActionAt: status === 'submitted' ? null : sql`clock_timestamp()` })
+    .where(and(eq(moneyContributions.id, row.id), eq(moneyContributions.projectId, row.projectId), eq(moneyContributions.status, row.status)))
+    .returning({ id: moneyContributions.id })
+  return !!changed
+}
+
+export async function latestProofNumber(exec: Exec, contributionId: string) {
+  const [latest] = await exec.select({ number: contributionProofs.submissionNo }).from(contributionProofs)
+    .where(eq(contributionProofs.contributionId, contributionId)).orderBy(desc(contributionProofs.submissionNo)).limit(1)
+  return latest?.number ?? 0
 }
 
 export async function confirmedMoneyByNeed(exec: Exec, scope: { projectIds: string[] } | { needId: string }): Promise<Map<string, number>> {

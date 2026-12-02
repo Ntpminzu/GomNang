@@ -204,6 +204,20 @@
       "when": 1796196691112,
       "tag": "0028_money_reconciliation",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796199181213,
+      "tag": "0029_money_actions",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796199404731,
+      "tag": "0030_money_public_images",
+      "breakpoints": true
     }
   ]
 }

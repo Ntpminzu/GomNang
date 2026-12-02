@@ -1,5 +1,6 @@
 import busboy from 'busboy'
-import type { Request } from 'express'
+import express, { type Request, type RequestHandler } from 'express'
+import sharp from 'sharp'
 import { RECEIPT_MAX_BYTES, safeFileName, sniffReceiptType } from '@gomnang/domain/files.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
 
@@ -9,6 +10,37 @@ const badForm = () => new HttpError(400, 'BAD_REQUEST', 'Gửi đúng một ản
 const tooLarge = () => new HttpError(413, 'FILE_TOO_LARGE', 'Ảnh vượt quá 3 MiB.')
 
 export type MoneyProofUpload = { bytes: Uint8Array; name: string; mime: 'image/jpeg' | 'image/png' | 'image/webp' }
+
+const rawImage = express.raw({ type: () => true, limit: RECEIPT_MAX_BYTES })
+export const readPublicImage: RequestHandler = (req, res, next) => rawImage(req, res, (error?: { type?: string }) =>
+  next(error?.type === 'entity.too.large' ? tooLarge() : error))
+
+export const invalidPublicImage = () => new HttpError(422, 'INVALID_PUBLIC_IMAGE', 'Ảnh đã che không hợp lệ cho khoản tiền này.')
+
+function imageDecoder(bytes: Uint8Array) {
+  return sharp(bytes, { failOn: 'error', limitInputPixels: 12_000_000 }).rotate().flatten({ background: '#ffffff' }).toColourspace('srgb')
+}
+
+export async function imagePixels(bytes: Uint8Array) {
+  return imageDecoder(bytes).raw().toBuffer({ resolveWithObject: true })
+}
+
+export async function preparePublicImage(req: Request) {
+  if (!req.body || (Buffer.isBuffer(req.body) && !req.body.length)) throw new HttpError(400, 'EMPTY_FILE', 'Chưa có nội dung ảnh.')
+  const mime = Buffer.isBuffer(req.body) ? sniffReceiptType(req.body) : null
+  if (!mime || mime === 'application/pdf') throw new HttpError(415, 'UNSUPPORTED_FILE_TYPE', 'Chỉ nhận ảnh JPEG, PNG hoặc WebP.')
+  const source = req.body as Buffer
+  let bytes: Buffer
+  let pixels: Awaited<ReturnType<typeof imagePixels>>
+  try {
+    pixels = await imagePixels(source)
+    bytes = await imageDecoder(source).jpeg({ quality: 90 }).toBuffer()
+  } catch {
+    throw new HttpError(415, 'UNSUPPORTED_FILE_TYPE', 'Ảnh không đọc được hoặc vượt giới hạn kích thước giải mã.')
+  }
+  if (bytes.length > RECEIPT_MAX_BYTES) throw tooLarge()
+  return { source, pixels, bytes }
+}
 
 export function readMoneyForm(req: Request): Promise<{ metadata: string; proof: MoneyProofUpload }> {
   if (!req.is('multipart/form-data')) return Promise.reject(badForm())

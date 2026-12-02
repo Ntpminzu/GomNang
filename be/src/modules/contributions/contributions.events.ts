@@ -32,6 +32,8 @@ export function contributionEvents(deps: ContributionsDeps, authorizeView: (head
     let initialized = false
     let checking = false
     let pending = false
+    let pendingMoneyQueue = false
+    let pendingHeartbeat = false
     let pendingHide = false
     let hideVersion = 0
     let rotationDue = false
@@ -66,22 +68,26 @@ export function contributionEvents(deps: ContributionsDeps, authorizeView: (head
         if (version === hideVersion) return access
       }
     }
-    const check = async (changed: boolean) => {
-      pending ||= changed
+    const check = async () => {
       if (checking || closed) return
       checking = true
       try {
         do {
           const notify = pending
+          const moneyQueueChanged = pendingMoneyQueue
+          const heartbeatDue = pendingHeartbeat
           pending = false
+          pendingMoneyQueue = false
+          pendingHeartbeat = false
           const access = await authorizeAfterHide()
           if (closed || !access) return
           // Restore/changed cannot erase an earlier hide while authorization was waiting.
           if (pendingHide && !access.canRetainOnHide) { send('access-lost'); close(); return }
           pendingHide = false
           if (rotationDue) { send('reconnect'); close(); return }
-          send(notify ? 'contributions-changed' : 'heartbeat')
-        } while (pending && !closed)
+          if (notify || (moneyQueueChanged && access.canViewMoneyQueue)) send('contributions-changed')
+          else if (heartbeatDue) send('heartbeat')
+        } while ((pending || pendingMoneyQueue || pendingHeartbeat) && !closed)
       } catch (error) {
         if (error instanceof HttpError && error.status === 401) send('auth-required')
         else if (error instanceof HttpError && error.status === 404) send('access-lost')
@@ -92,10 +98,15 @@ export function contributionEvents(deps: ContributionsDeps, authorizeView: (head
     res.on('error', close)
     // Subscribe before the first DB/session await, including cleanup on HTTP errors.
     unsubscribe = deps.events?.subscribe(projectId, (change) => {
+      if (change.kind === 'money-queue-changed') {
+        if (!req.get('authorization')) return
+        pendingMoneyQueue = true
+      } else {
+        pending = true
+      }
       if (change.kind === 'project-hidden') hideVersion++
       pendingHide ||= change.kind === 'project-hidden'
-      pending = true
-      if (initialized) void check(true)
+      if (initialized) void check()
     })
     try {
       const access = await authorizeAfterHide()
@@ -103,6 +114,7 @@ export function contributionEvents(deps: ContributionsDeps, authorizeView: (head
       if (pendingHide && !access.canRetainOnHide) throw new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
       pendingHide = false
       pending = false // ready tells the client to fetch the current snapshot.
+      pendingMoneyQueue = false
     } catch (error) {
       if (closed) return
       closed = true
@@ -116,8 +128,8 @@ export function contributionEvents(deps: ContributionsDeps, authorizeView: (head
     })
     res.flushHeaders()
     initialized = true
-    heartbeat = setInterval(() => { void check(false) }, 15_000)
-    rotation = setTimeout(() => { rotationDue = true; void check(false) }, 60_000)
+    heartbeat = setInterval(() => { pendingHeartbeat = true; void check() }, 15_000)
+    rotation = setTimeout(() => { rotationDue = true; void check() }, 60_000)
     send('ready')
   }
 }

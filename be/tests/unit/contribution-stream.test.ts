@@ -12,7 +12,7 @@ function deferred<T>() {
   return { promise, resolve }
 }
 const settle = () => new Promise<void>((done) => setImmediate(done))
-const access = (canRetainOnHide = false): ContributionStreamAccess => ({ canRetainOnHide })
+const access = (canRetainOnHide = false): ContributionStreamAccess => ({ canRetainOnHide, canViewMoneyQueue: false })
 
 function fixture(authorize: () => Promise<ContributionStreamAccess>, backpressure = false) {
   const bus = createContributionEvents()

@@ -152,7 +152,7 @@ test('owners reconcile money once and see their actionable bills on the dashboar
     for (const actor of [other, admin, verifier])
       await expectError(await patch(first.id, actor), 404, 'MONEY_CONTRIBUTION_NOT_FOUND')
     await expectError(await patch(first.id, owner, { action: 'confirm', amountVnd: 12 }), 400, 'BAD_REQUEST')
-    await expectError(await patch(first.id, owner, { action: 'reject', reason: 'x' }), 400, 'BAD_REQUEST')
+    await expectError(await patch(first.id, owner, { action: 'reject', reason: 'x' }), 422, 'VALIDATION_FAILED')
     assert.equal(((await (await get(live.path)).json()) as ProjectDetail).needs[0].confirmedQty, 2_000)
     const expense = { needItemId: live.need.id, amount: 125_000, description: 'Vật tư cho thư viện' }
     await expectError(await post(live.path + '/expenses', other, expense), 409, 'EXCEEDS_BALANCE')

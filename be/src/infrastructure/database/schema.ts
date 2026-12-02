@@ -428,13 +428,13 @@ export const files = pgTable(
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
     data: bytea('data').notNull(),
-    purpose: text('purpose', { enum: ['expense_receipt', 'money_proof_original'] }).notNull().default('expense_receipt'),
+    purpose: text('purpose', { enum: ['expense_receipt', 'money_proof_original', 'money_proof_redacted'] }).notNull().default('expense_receipt'),
     createdAt: createdAt(),
   },
   (t) => [
     check('files_size_limit', sql`${t.size} > 0 AND ${t.size} <= 3145728`),
     check('files_mime_valid', sql`${t.mime} IN ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')`),
-    check('files_purpose_valid', sql`${t.purpose} = 'expense_receipt' OR (${t.purpose} = 'money_proof_original' AND ${t.mime} <> 'application/pdf')`),
+    check('files_purpose_valid', sql`${t.purpose} = 'expense_receipt' OR (${t.purpose} IN ('money_proof_original', 'money_proof_redacted') AND ${t.mime} <> 'application/pdf')`),
     index('files_project_idx').on(t.projectId),
     uniqueIndex('files_project_id_unique').on(t.projectId, t.id),
   ],
@@ -451,6 +451,8 @@ export const moneyContributions = pgTable('money_contributions', {
   submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
   confirmedBy: uuid('confirmed_by').references(() => users.id),
   confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  reason: text('reason'),
+  lastActionAt: timestamp('last_action_at', { withTimezone: true }),
   idempotencyKey: uuid('idempotency_key').notNull(),
   requestFingerprint: text('request_fingerprint').notNull(),
 }, (t) => [
@@ -486,6 +488,18 @@ export const contributionProofs = pgTable('contribution_proofs', {
   foreignKey({ name: 'contribution_proofs_money_same_project', columns: [t.projectId, t.contributionId],
     foreignColumns: [moneyContributions.projectId, moneyContributions.id] }),
   foreignKey({ name: 'contribution_proofs_file_same_project', columns: [t.projectId, t.originalFileId],
+    foreignColumns: [files.projectId, files.id] }),
+]).enableRLS()
+
+export const moneyPublicImages = pgTable('money_public_images', {
+  contributionId: uuid('contribution_id').primaryKey(),
+  projectId: uuid('project_id').notNull(),
+  fileId: uuid('file_id').notNull().unique(),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+}, (t) => [
+  foreignKey({ name: 'money_public_images_contribution_same_project', columns: [t.projectId, t.contributionId],
+    foreignColumns: [moneyContributions.projectId, moneyContributions.id] }),
+  foreignKey({ name: 'money_public_images_file_same_project', columns: [t.projectId, t.fileId],
     foreignColumns: [files.projectId, files.id] }),
 ]).enableRLS()
 

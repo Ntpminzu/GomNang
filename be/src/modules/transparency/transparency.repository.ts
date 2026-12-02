@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { ExpenseRow, FileMeta } from '@gomnang/domain/types.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { contributionProofs, expenses, files, moneyContributions, projectUpdates } from '../../infrastructure/database/schema.ts'
+import { contributionProofs, expenses, files, moneyContributions, moneyPublicImages, projectUpdates } from '../../infrastructure/database/schema.ts'
 import { toExpenseRow } from './transparency.mapper.ts'
 
 export async function insertUpdate(exec: Exec, values: { projectId: string; authorId: string; body: string }): Promise<string> {
@@ -35,6 +36,7 @@ export async function insertFile(
 
 /** Thông tin file (không kèm nội dung) và trạng thái khoản chi đang gắn nó; null nếu chưa gắn. */
 export async function findFile(exec: Exec, id: string) {
+  const redactedContribution = alias(moneyContributions, 'redacted_contribution')
   const [row] = await exec
     .select({
       id: files.id,
@@ -45,12 +47,16 @@ export async function findFile(exec: Exec, id: string) {
       size: files.size,
       purpose: files.purpose,
       proofContributorId: moneyContributions.contributorId,
+      redactedStatus: redactedContribution.status,
+      redactedPublishedAt: moneyPublicImages.publishedAt,
       expenseStatus: expenses.status,
     })
     .from(files)
     .leftJoin(expenses, eq(expenses.receiptFileId, files.id))
     .leftJoin(contributionProofs, eq(contributionProofs.originalFileId, files.id))
     .leftJoin(moneyContributions, eq(moneyContributions.id, contributionProofs.contributionId))
+    .leftJoin(moneyPublicImages, eq(moneyPublicImages.fileId, files.id))
+    .leftJoin(redactedContribution, eq(redactedContribution.id, moneyPublicImages.contributionId))
     .where(eq(files.id, id))
   return row ?? null
 }

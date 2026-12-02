@@ -12,7 +12,8 @@ const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 
 export async function assertCanViewContributions(deps: ContributionsDeps, projectId: string, user: UserRow | null): Promise<ContributionStreamAccess> {
   const project = await deps.projects.findProject(deps.db, projectId)
   if (!project || !canViewProject(project, user)) throw projectNotFound()
-  return { canRetainOnHide: !!user && (user.id === project.coordinatorId || user.role === 'admin') }
+  return { canRetainOnHide: !!user && (user.id === project.coordinatorId || user.role === 'admin'),
+    canViewMoneyQueue: user?.role === 'user' && user.id === project.coordinatorId }
 }
 
 export async function commitContribution(deps: ContributionsDeps, id: string, input: CommitInput, user: UserRow) {

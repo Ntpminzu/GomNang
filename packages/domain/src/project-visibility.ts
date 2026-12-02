@@ -15,7 +15,8 @@ export function projectDetailForViewer(data: ProjectDetailData, viewer: Actor | 
   const { pendingMoneyContributionCount, ...detail } = data
   const audit = viewer?.role === 'user' && viewer.id === data.coordinator.id
     ? data.auditLog
-    : data.auditLog.filter((entry) => !(entry.entityType === 'contribution' && entry.fromState === 'submitted' && entry.toState === 'confirmed'))
+    : data.auditLog.filter((entry) => !(entry.entityType === 'contribution' &&
+      (entry.fromState === 'submitted' || entry.fromState === 'needs_info')))
   return { ...detail, moderation: data.moderation ?? null, permissions,
     ...(viewer?.id === data.coordinator.id && pendingMoneyContributionCount !== undefined ? { pendingMoneyContributionCount } : {}),
     payout: permissions.view.payout ? data.payout : null,

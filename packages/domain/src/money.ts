@@ -2,7 +2,7 @@ import type { FileMeta, ProjectStatus, UserRef } from './types.ts'
 
 /**
  * Khoản tiền người góp tự chuyển khoản rồi khai báo kèm ảnh (TC-01 → TC-08, SCRUM-39…52).
- * SCRUM-47 dùng MoneyContribution cho hàng chờ riêng của chủ và kết quả xác nhận.
+ * SCRUM-47/49 dùng MoneyContribution cho hàng chờ chủ, lịch sử riêng và kết quả thao tác.
  * Xem docs/api-contract.md mục "Đề xuất contract nhóm 1–4".
  */
 export const MONEY_STATUSES = ['submitted', 'needs_info', 'confirmed', 'rejected', 'withdrawn'] as const
@@ -82,7 +82,8 @@ export type MoneyActionInput =
   | { action: 'withdraw' }
 
 /** GET /api/projects/{id}/money-history — chỉ khoản Đã xác nhận, mới nhất trước. */
-export type MoneyHistoryItem = { id: string; donorName: string; amountVnd: number; needLabel: string; confirmedAt: string; publicImage: FileMeta | null }
+export type MoneyHistoryItem = { id: string; donorName: string; amountVnd: number; needLabel: string; confirmedAt: string;
+  publicImage: FileMeta | null; source?: 'owner_declared' }
 
 /** Khối hướng dẫn chuyển khoản trong chi tiết dự án (SCRUM-43, kế hoạch của An). */
 export type TransferInstructions = {

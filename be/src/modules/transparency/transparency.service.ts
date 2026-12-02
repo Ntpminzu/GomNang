@@ -1,6 +1,6 @@
 import { RECEIPT_MAX_BYTES, safeFileName, sniffReceiptType } from '@gomnang/domain/files.ts'
 import { canPostUpdate, canRecordExpense, canReviewExpense, canUploadReceipt, canViewProject, canViewReceipt } from '@gomnang/domain/rules.ts'
-import type { ExpenseInput, ExpenseReviewInput, UpdateInput, UserRow } from '@gomnang/domain/types.ts'
+import { PUBLIC_PROJECT_STATUSES, type ExpenseInput, type ExpenseReviewInput, type UpdateInput, type UserRow } from '@gomnang/domain/types.ts'
 import { ledgerLines, toNeedItems } from '@gomnang/domain/views.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
@@ -94,14 +94,21 @@ export async function uploadReceipt(deps: TransparencyDeps, projectId: string, u
 
 /** Không có quyền thì trả 404 như dự án riêng: không để lộ là file có tồn tại. */
 export async function readReceipt(deps: TransparencyDeps, id: string, user: UserRow | null) {
-  const file = await deps.transparency.findFile(deps.db, id)
-  if (!file) throw fileNotFound()
-  const project = await deps.projects.findProject(deps.db, file.projectId)
-  if (!project) throw fileNotFound()
-  if (file.purpose === 'money_proof_original' || file.proofContributorId) {
-    if (!user || !file.proofContributorId || (user.id !== project.coordinatorId && user.id !== file.proofContributorId)) throw fileNotFound()
-  } else if (!canViewReceipt(file, project, user)) throw fileNotFound()
-  return { ...file, data: await deps.transparency.fileData(deps.db, id) }
+  return deps.db.transaction(async (tx) => {
+    const file = await deps.transparency.findFile(tx, id)
+    if (!file) throw fileNotFound()
+    const project = await deps.projects.findProject(tx, file.projectId)
+    if (!project) throw fileNotFound()
+    if (file.purpose === 'money_proof_original' || file.proofContributorId) {
+      if (!user || !file.proofContributorId || (user.id !== project.coordinatorId && user.id !== file.proofContributorId)) throw fileNotFound()
+    } else if (file.purpose === 'money_proof_redacted') {
+      const isPublic = file.redactedStatus === 'confirmed' && !!file.redactedPublishedAt &&
+        !project.hiddenAt && PUBLIC_PROJECT_STATUSES.includes(project.status)
+      const isOwner = !!file.redactedStatus && user?.role === 'user' && user.id === project.coordinatorId
+      if (!isPublic && !isOwner) throw fileNotFound()
+    } else if (!canViewReceipt(file, project, user)) throw fileNotFound()
+    return { ...file, data: await deps.transparency.fileData(tx, id) }
+  }, { isolationLevel: 'repeatable read' })
 }
 
 export async function reviewExpense(deps: TransparencyDeps, id: string, input: ExpenseReviewInput, user: UserRow) {
