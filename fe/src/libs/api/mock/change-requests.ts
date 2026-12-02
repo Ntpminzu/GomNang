@@ -1,8 +1,9 @@
-import type { ChangeRequestDetail, ChangeRequestQueueItem, ChangeReviewInput, ChangeSet } from '@gomnang/domain/change-request.ts'
+import type { ChangeRequestDetail, ChangeRequestQueueItem, ChangeReviewInput, ChangeSet, ChangeSnapshot } from '@gomnang/domain/change-request.ts'
 import { requireProjectUser } from '@gomnang/domain/rules.ts'
 import { ensure } from './store.ts'
 import { validateChangeSet } from '@gomnang/domain/change-request.ts'
-import { PUBLIC_PROJECT_STATUSES } from '@gomnang/domain/types.ts'
+import { MAX_GOAL_LENGTH } from '@gomnang/domain/validate-project.ts'
+import { ACCEPTING_STATUSES, PUBLIC_PROJECT_STATUSES } from '@gomnang/domain/types.ts'
 import { toNeedItems, userRef } from '@gomnang/domain/views.ts'
 import { ApiError } from '../errors.ts'
 import type { DemoMode } from '../demo.ts'
@@ -17,24 +18,45 @@ function snapshot(store: Store, projectId: string) {
   return { goal: project.goal, needs: toNeedItems(store.needs.filter((n) => n.projectId === projectId), store.contributions), payout: project.payout ?? null }
 }
 
-export async function submitChangeRequest(projectId: string, input: ChangeSet, mode: DemoMode = 'normal'): Promise<ChangeRequestDetail> {
+function beforeChange(input: ChangeSet, current: ChangeSnapshot): ChangeRequestDetail['before'] {
+  return {
+    ...(input.goal !== undefined ? { goal: current.goal } : {}),
+    ...(input.needItems ? { needItems: input.needItems.map((item) => ({ id: item.id, targetQty: current.needs.find((need) => need.id === item.id)!.targetQty })) } : {}),
+    ...(input.payout ? { payout: current.payout } : {}),
+  }
+}
+
+function validateChangeRequest(input: ChangeSet, current: ChangeSnapshot) {
+  const errors = validateChangeSet(input, current)
+  const seen = new Set<string>()
+  input.needItems?.forEach(({ id }, index) => {
+    if (seen.has(id) || !current.needs.some((need) => need.id === id)) {
+      errors[`needItems.${index}.id`] = 'Hạng mục phải thuộc dự án và chỉ xuất hiện một lần.'
+    } else if (errors[`needItems.${id}.targetQty`]) {
+      errors[`needItems.${index}.targetQty`] = errors[`needItems.${id}.targetQty`]
+    }
+    delete errors[`needItems.${id}.targetQty`]
+    seen.add(id)
+  })
+  if (Object.keys(errors).length > 0) throw new ApiError(422, 'VALIDATION_FAILED', 'Đề nghị sửa chưa hợp lệ.', errors)
+}
+
+export async function submitChangeRequest(projectId: string, raw: ChangeSet, mode: DemoMode = 'normal'): Promise<ChangeRequestDetail> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
   const project = findVisibleProject(store, projectId, user)
   ensure(requireProjectUser(user))
-  if (project.coordinatorId !== user.id) throw new ApiError(403, 'NOT_COORDINATOR', 'Chỉ chủ dự án được đề nghị sửa.')
-  if (!PUBLIC_PROJECT_STATUSES.includes(project.status) || ['completed', 'cancelled'].includes(project.status) || project.hiddenAt)
-    throw new ApiError(409, 'PROJECT_NOT_EDITABLE', 'Chỉ đề nghị sửa được dự án đang công khai và chưa kết thúc.')
+  if (project.coordinatorId !== user.id) throw new ApiError(403, 'NOT_ALLOWED', 'Chỉ chủ dự án được đề nghị sửa.')
+  if (!ACCEPTING_STATUSES.includes(project.status) || project.hiddenAt)
+    throw new ApiError(409, 'PROJECT_NOT_ACCEPTING', 'Dự án hiện không nhận đề nghị sửa.')
   if (requests(store).some((r) => r.projectId === projectId && r.status === 'pending')) throw new ApiError(409, 'CHANGE_REQUEST_PENDING', 'Dự án đang có một đề nghị sửa chờ duyệt.')
+  const input = raw.goal === undefined ? raw : { ...raw, goal: raw.goal.trim() }
+  if (input.goal !== undefined && input.goal.length > MAX_GOAL_LENGTH)
+    throw new ApiError(400, 'BAD_REQUEST', 'Dữ liệu không hợp lệ.', { goal: 'Mục tiêu tối đa 2.000 ký tự.' })
   const current = snapshot(store, projectId)
-  const errors = validateChangeSet(input, current)
-  if (Object.keys(errors).length > 0) throw new ApiError(422, 'VALIDATION_FAILED', 'Đề nghị sửa chưa hợp lệ.', errors)
-  const before: ChangeSet = {
-    ...(input.goal !== undefined ? { goal: current.goal } : {}),
-    ...(input.needItems ? { needItems: input.needItems.map((i) => ({ id: i.id, targetQty: current.needs.find((n) => n.id === i.id)!.targetQty })) } : {}),
-    ...(input.payout && current.payout ? { payout: current.payout } : {}),
-  }
+  validateChangeRequest(input, current)
+  const before = beforeChange(input, current)
   const request: ChangeRequestDetail = { id: crypto.randomUUID(), projectId, status: 'pending', before, proposed: input, createdAt: now(), requestedBy: userRef(usersMap(store), user.id), reason: null, decidedAt: null }
   requests(store).push(request)
   writeStore(store)
@@ -64,7 +86,7 @@ export async function withdrawChangeRequest(projectId: string, requestId: string
   const request = requests(store).find((r) => r.id === requestId && r.projectId === projectId)
   if (!request || store.projects.find((p) => p.id === projectId)?.coordinatorId !== user.id) throw notFound()
   ensure(requireProjectUser(user))
-  if (request.status !== 'pending') throw new ApiError(409, 'CHANGE_REQUEST_DECIDED', 'Đề nghị này đã được xử lý.')
+  if (request.status !== 'pending') throw new ApiError(409, 'CHANGE_REQUEST_NOT_PENDING', 'Đề nghị này đã được xử lý.')
   request.status = 'withdrawn'
   request.decidedAt = now()
   writeStore(store)
@@ -89,18 +111,28 @@ export async function reviewChangeRequest(projectId: string, requestId: string, 
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
-  const request = requests(store).find((r) => r.id === requestId && r.projectId === projectId)
-  const project = store.projects.find((p) => p.id === projectId)
-  if (!request || !project) throw notFound()
+  const project = findVisibleProject(store, projectId, user)
   if (project.coordinatorId === user.id) throw new ApiError(403, 'CONFLICT_OF_INTEREST', 'Bạn là người điều phối dự án này.')
   if (user.role !== 'verifier') throw new ApiError(403, 'NOT_VERIFIER', 'Chỉ người xác minh duyệt được đề nghị sửa.')
-  if (request.status !== 'pending') throw new ApiError(409, 'CHANGE_REQUEST_DECIDED', 'Đề nghị này đã được xử lý.')
+  if (project.hiddenAt || !PUBLIC_PROJECT_STATUSES.includes(project.status)) throw notFound()
+  const request = requests(store).find((r) => r.id === requestId && r.projectId === projectId)
+  if (!request) throw notFound()
+  if (request.status !== 'pending') throw new ApiError(409, 'CHANGE_REQUEST_NOT_PENDING', 'Đề nghị này đã được xử lý.')
   const reason = input.reason?.trim() || null
   if (input.decision === 'reject' && !reason) throw new ApiError(422, 'REASON_REQUIRED', 'Ghi lý do trả lại đề nghị.')
   if (input.decision === 'approve') {
-    // Kiểm lại lúc duyệt: số đã xác nhận có thể đã tăng sau khi gửi (kế hoạch 32 → 422, giữ yêu cầu chờ).
-    const errors = validateChangeSet(request.proposed, snapshot(store, projectId))
-    if (Object.keys(errors).length > 0) throw new ApiError(422, 'VALIDATION_FAILED', 'Đề nghị không còn hợp lệ với số đã xác nhận.', errors)
+    if (!ACCEPTING_STATUSES.includes(project.status))
+      throw new ApiError(409, 'PROJECT_NOT_ACCEPTING', 'Dự án hiện không nhận đề nghị sửa.')
+    const current = snapshot(store, projectId)
+    validateChangeRequest(request.proposed, current)
+    const before = beforeChange(request.proposed, current)
+    const original = request.before
+    const payoutValues = (payout: typeof before.payout) => payout ? [payout.bankCode, payout.accountName, payout.accountNumber] : null
+    if (before.goal !== original.goal
+      || JSON.stringify(before.needItems) !== JSON.stringify(original.needItems)
+      || JSON.stringify(payoutValues(before.payout)) !== JSON.stringify(payoutValues(original.payout))) {
+      throw new ApiError(409, 'PROJECT_CONTENT_CHANGED', 'Bản công khai đã đổi. Hãy gửi đề nghị mới.')
+    }
     if (request.proposed.goal !== undefined) project.goal = request.proposed.goal
     for (const item of request.proposed.needItems ?? []) store.needs.find((n) => n.id === item.id)!.targetQty = item.targetQty
     if (request.proposed.payout) {

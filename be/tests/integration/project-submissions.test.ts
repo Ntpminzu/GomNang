@@ -77,6 +77,54 @@ test('SCRUM-22/24 HTTP contract and transactional snapshots', async (t) => {
     assert.equal((await call('PUT', `/api/projects/${id}`, other.token, draft)).status, 404)
   })
 
+  await t.test('create, edit and submit share the goal and per-kind target bounds', async () => {
+    const input = {
+      ...draft, goal: '  a  ', needItems: [
+        { label: 'Sách', kind: 'goods', unit: 'quyển', targetQty: 10_000_001 },
+        { ...draft.needItems[0], targetQty: 10_000_000 },
+      ],
+    }
+    const created = await call('POST', '/api/projects', owner.token, input)
+    assert.equal(created.status, 201, JSON.stringify(created.body))
+    assert.equal(created.body.goal, 'a')
+    const path = created.location
+    assert.ok(path)
+    const changeQty = (index: number, targetQty: unknown) => ({
+      ...input, needItems: input.needItems.map((need, i) => i === index ? { ...need, targetQty } : need),
+    })
+    for (const [method, url] of [['POST', '/api/projects'], ['PUT', path]]) {
+      for (const [index, qty] of [[1, 10_000_001], [0, 9_007_199_254_740_992], [0, 1.5], [0, 0], [0, -1]]) {
+        const response = await call(method, url, owner.token, changeQty(index, qty))
+        assert.equal(response.status, 422, JSON.stringify(response.body))
+        assert.equal(response.body.error.code, 'VALIDATION_FAILED')
+        assert.ok(response.body.error.details[`needItems.${index}.targetQty`])
+      }
+      assert.equal((await call(method, url, owner.token, changeQty(0, '12'))).status, 400)
+      assert.equal((await call(method, url, owner.token, { ...input, goal: ' ' })).status, 422)
+      assert.equal((await call(method, url, owner.token, { ...input, goal: 'a'.repeat(2001) })).status, 400)
+    }
+    const updated = await call('PUT', path, owner.token, changeQty(0, 9_007_199_254_740_991))
+    assert.equal(updated.status, 200, JSON.stringify(updated.body))
+    assert.equal(updated.body.needs[0].targetQty, 9_007_199_254_740_991)
+    const submitted = await call('POST', path + '/submit', owner.token)
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body))
+    assert.equal(submitted.body.status, 'pending_verification')
+    const [round] = await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, created.body.id))
+    assert.equal(round.snapshot.goal, 'a')
+    assert.equal(round.snapshot.needItems[0].targetQty, 9_007_199_254_740_991)
+    assert.equal(round.snapshot.needItems[1].targetQty, 10_000_000)
+
+    const older = await call('POST', '/api/projects', owner.token, draft)
+    assert.equal(older.status, 201)
+    assert.ok(older.location)
+    await db.update(needItems).set({ targetQty: 10_000_001 }).where(eq(needItems.projectId, older.body.id))
+    const rejected = await call('POST', older.location + '/submit', owner.token)
+    assert.equal(rejected.status, 422)
+    assert.ok(rejected.body.error.details['needItems.0.targetQty'])
+    assert.equal((await call('GET', older.location, owner.token)).body.status, 'draft')
+    assert.equal((await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, older.body.id))).length, 0)
+  })
+
   await t.test('submit snapshots once, preserves account and rejects duplicate submit', async () => {
     const results = await Promise.all([
       call('POST', `/api/projects/${id}/submit`, owner.token),

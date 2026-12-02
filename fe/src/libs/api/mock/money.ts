@@ -13,12 +13,12 @@ import {
   type MoneyResubmitMetadata,
   type MoneyStatus,
   type MoneySubmitMetadata,
-  type TransferUnavailableReason,
 } from '@gomnang/domain/money.ts'
-import { ACCEPTING_STATUSES, type FileMeta, type ProjectRow } from '@gomnang/domain/types.ts'
-import { requireProjectUser, type Actor } from '@gomnang/domain/rules.ts'
+import { isMoneyNeedOpen, isProjectOpenForMoney } from '@gomnang/domain/money-transfer.ts'
+import type { FileMeta } from '@gomnang/domain/types.ts'
+import { canPledgeForProject, requireProjectUser } from '@gomnang/domain/rules.ts'
 import { ensure } from './store.ts'
-import { userRef } from '@gomnang/domain/views.ts'
+import { toNeedItems, userRef } from '@gomnang/domain/views.ts'
 import { ApiError } from '../errors.ts'
 import type { DemoMode } from '../demo.ts'
 import { appendAudit, findVisibleProject, network, now, projectNotFound, readStore, requireUser, usersMap, writeStore, type Store } from './store.ts'
@@ -37,6 +37,7 @@ export type MoneyRow = {
   createdAt: string
   decidedAt: string | null
   publicImage: FileMeta | null
+  idempotency?: { key: string; fingerprint: string; receipt: MoneyReceipt }
 }
 
 /**
@@ -46,18 +47,23 @@ export type MoneyRow = {
 const files = new Map<string, { meta: FileMeta; blob: Blob; sha256: string; ownerId: string }>()
 export const mockMoneyFile = (id: string) => files.get(id)?.blob
 
-async function sha256(blob: Blob) {
-  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+async function sha256(bytes: BufferSource) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function storeImage(blob: Blob, name: string, ownerId: string): Promise<FileMeta> {
+async function prepareImage(blob: Blob, name: string, ownerId: string) {
   if (blob.size === 0) throw new ApiError(400, 'EMPTY_FILE', 'Ảnh rỗng.')
   if (blob.size > PROOF_MAX_BYTES) throw new ApiError(413, 'FILE_TOO_LARGE', 'Ảnh vượt quá 3 MB.')
   if (!(PROOF_TYPES as readonly string[]).includes(blob.type)) throw new ApiError(415, 'UNSUPPORTED_FILE_TYPE', 'Chỉ nhận ảnh JPG, PNG hoặc WebP.')
   const meta: FileMeta = { id: crypto.randomUUID(), name, mime: blob.type, size: blob.size }
-  files.set(meta.id, { meta, blob, sha256: await sha256(blob), ownerId })
-  return meta
+  return { meta, blob, sha256: await sha256(await blob.arrayBuffer()), ownerId }
+}
+
+async function storeImage(blob: Blob, name: string, ownerId: string): Promise<FileMeta> {
+  const file = await prepareImage(blob, name, ownerId)
+  files.set(file.meta.id, file)
+  return file.meta
 }
 
 const rowsOf = (store: Store) => (store.money ??= [])
@@ -92,55 +98,68 @@ function toView(store: Store, row: MoneyRow, forOwner: boolean): MoneyContributi
   }
 }
 
-/** Lý do không nhận tiền theo thứ tự trong kế hoạch SCRUM-43; null = người xem này góp được. */
-export function transferReason(project: ProjectRow, viewer: Actor | null, eligible: string[]): TransferUnavailableReason | null {
-  if (project.hiddenAt || !ACCEPTING_STATUSES.includes(project.status)) return 'PROJECT_NOT_ACCEPTING'
-  if (viewer && viewer.role !== 'user') return 'USER_ROLE_REQUIRED'
-  if (viewer?.id === project.coordinatorId) return 'OWNER_CANNOT_CONTRIBUTE'
-  if (!viewer) return 'LOGIN_REQUIRED'
-  if (eligible.length === 0) return 'NO_OPEN_MONEY_NEED'
-  if (!project.payout) return 'PAYOUT_NOT_VERIFIED'
-  return null
-}
-
-/** Hạng mục tiền VND, còn thiếu, không treo kiểm đơn vị (eligibleNeedItemIds của SCRUM-43). */
-export const eligibleMoneyNeeds = (store: Store, projectId: string) =>
-  store.needs
-    .filter((n) => n.projectId === projectId && n.kind === 'money' && n.unit === 'VND')
-    .filter((n) => n.targetQty > store.contributions.filter((c) => c.needItemId === n.id && c.status === 'confirmed').reduce((sum, c) => sum + c.quantity, 0))
-    .map((n) => n.id)
-
-/** Mock SCRUM-45; shortcut: không lưu Idempotency-Key, mỗi lần gọi là một khoản mới. */
-export async function submitMoney(projectId: string, input: MoneySubmitMetadata, image: { blob: Blob; name: string }, _idempotencyKey: string, mode: DemoMode = 'normal'): Promise<MoneyReceipt> {
+export async function submitMoney(projectId: string, input: MoneySubmitMetadata, image: { blob: Blob; name: string }, idempotencyKey: string, mode: DemoMode = 'normal'): Promise<MoneyReceipt> {
   await network(mode === 'empty' ? 'normal' : mode)
+  const initialStore = readStore()
+  const initialUser = requireUser(initialStore)
+  findVisibleProject(initialStore, projectId, initialUser)
+  ensure(requireProjectUser(initialUser))
+
+  const key = idempotencyKey.toLowerCase()
+  const needItemId = input.needItemId.toLowerCase()
+  const { amountVnd, anonymous = false } = input
+  const transactionCode = input.transactionCode?.trim() ?? null
+  const transferDate = input.transferTime ? new Date(input.transferTime) : null
+  if (!Number.isSafeInteger(amountVnd) || amountVnd <= 0)
+    throw new ApiError(422, 'VALIDATION_FAILED', 'Số tiền chưa hợp lệ.', { amountVnd: 'Nhập số tiền nguyên dương (VND).' })
+  if (transferDate && Number.isNaN(transferDate.getTime()))
+    throw new ApiError(422, 'VALIDATION_FAILED', 'Thời điểm chuyển khoản không hợp lệ.', { transferTime: 'Nhập thời điểm ISO có múi giờ.' })
+  const transferTime = transferDate?.toISOString() ?? null
+  const file = await prepareImage(image.blob, image.name, initialUser.id)
+  const fingerprint = await sha256(new TextEncoder().encode(JSON.stringify([needItemId, amountVnd, anonymous, transactionCode, transferTime, file.sha256])))
+
+  // Đọc và ghi store mới nhất trong cùng lượt đồng bộ sau khi băm ảnh.
   const store = readStore()
-  const user = requireUser(store)
+  const user = store.users.find((actor) => actor.id === initialUser.id)
+  if (!user) throw new ApiError(401, 'AUTH_REQUIRED', 'Cần đăng nhập để thực hiện thao tác này.')
   const project = findVisibleProject(store, projectId, user)
-  ensure(requireProjectUser(user))
-  if (project.coordinatorId === user.id) throw new ApiError(403, 'SELF_PLEDGE', 'Hãy dùng chức năng Chủ dự án tự đóng góp.')
-  const need = store.needs.find((n) => n.id === input.needItemId && n.projectId === projectId && n.kind === 'money')
-  if (!need) throw new ApiError(404, 'NEED_ITEM_NOT_FOUND', 'Không tìm thấy hạng mục.')
-  if (transferReason(project, user, eligibleMoneyNeeds(store, projectId)) || !eligibleMoneyNeeds(store, projectId).includes(need.id))
-    throw new ApiError(409, 'PROJECT_NOT_ACCEPTING', 'Hiện không thể tiếp nhận khoản khai báo.')
-  if (!Number.isInteger(input.amountVnd) || input.amountVnd <= 0) throw new ApiError(422, 'VALIDATION_FAILED', 'Số tiền chưa hợp lệ.', { amountVnd: 'Nhập số tiền nguyên dương (VND).' })
-  const file = files.get((await storeImage(image.blob, image.name, user.id)).id)!
+  ensure(canPledgeForProject(project, user))
+  const acceptingError = () => new ApiError(409, 'PROJECT_NOT_ACCEPTING', 'Hiện không thể tiếp nhận khoản khai báo.')
+  if (project.hiddenAt) throw acceptingError()
+
+  const rows = rowsOf(store)
+  const previous = rows.find((row) => row.projectId === projectId && row.contributorId === user.id && row.idempotency?.key === key)?.idempotency
+  if (previous) {
+    if (previous.fingerprint !== fingerprint)
+      throw new ApiError(409, 'IDEMPOTENCY_KEY_REUSED', 'Lượt gửi này có dữ liệu khác lần gửi trước.')
+    return previous.receipt
+  }
+  if (!isProjectOpenForMoney(project.status, false)) throw acceptingError()
+  const needRow = store.needs.find((n) => n.id === needItemId && n.projectId === projectId)
+  if (!needRow) throw new ApiError(404, 'NEED_NOT_FOUND', 'Không tìm thấy hạng mục nhu cầu trong dự án.')
+  const [need] = toNeedItems([needRow], store.contributions)
+  if (!isMoneyNeedOpen(need)) throw acceptingError()
+
+  const receipt: MoneyReceipt = { id: crypto.randomUUID(), needItemId, amountVnd, anonymous, status: 'submitted', submissionNo: 1, submittedAt: now() }
   const row: MoneyRow = {
-    id: crypto.randomUUID(),
+    id: receipt.id,
     projectId,
-    needItemId: need.id,
+    needItemId,
     contributorId: user.id,
-    amountVnd: input.amountVnd,
-    anonymous: !!input.anonymous,
+    amountVnd,
+    anonymous,
     status: 'submitted',
     reason: null,
-    proofs: [{ submissionNo: 1, submittedAt: now(), transactionCode: input.transactionCode?.trim() || null, transferTime: input.transferTime ?? null, image: file.meta, sha256: file.sha256 }],
-    createdAt: now(),
+    proofs: [{ submissionNo: 1, submittedAt: receipt.submittedAt, transactionCode, transferTime, image: file.meta, sha256: file.sha256 }],
+    createdAt: receipt.submittedAt,
     decidedAt: null,
     publicImage: null,
+    idempotency: { key, fingerprint, receipt },
   }
-  rowsOf(store).push(row)
+  rows.push(row)
   writeStore(store)
-  return { id: row.id, needItemId: row.needItemId, amountVnd: row.amountVnd, status: row.status, submissionNo: 1, submittedAt: row.createdAt, anonymous: row.anonymous }
+  files.set(file.meta.id, file)
+  return receipt
 }
 
 export async function resubmitMoney(id: string, input: MoneyResubmitMetadata, image: { blob: Blob; name: string }, mode: DemoMode = 'normal'): Promise<MoneyContribution> {

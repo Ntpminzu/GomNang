@@ -1,7 +1,8 @@
 import type { ChangeRequestDetail } from '@gomnang/domain/change-request.ts'
 import { suggestedContent } from '@gomnang/domain/money.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
-import { eligibleMoneyNeeds, transferReason, type MoneyRow } from './money.ts'
+import { moneyTransferEligibility } from '@gomnang/domain/money-transfer.ts'
+import type { MoneyRow } from './money.ts'
 import { assessProject, redactAssessmentReferences } from '@gomnang/domain/assess.ts'
 import { projectDetailForViewer } from '@gomnang/domain/project-visibility.ts'
 import {
@@ -44,7 +45,7 @@ import {
   type TransitionTarget,
   type UserRow,
 } from '@gomnang/domain/types.ts'
-import { todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
+import { MAX_GOAL_LENGTH, todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
 import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
 import { getSessionUser } from './session.ts'
 
@@ -197,14 +198,12 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
   const visible = projectDetailForViewer(detail, user)
   if (!visible) throw projectNotFound()
   // SCRUM-43: hướng dẫn chuyển khoản khi dự án có nhu cầu tiền và đang nhận; không thì kèm lý do.
-  if (visible.needs.some((n) => n.kind === 'money')) {
-    const eligible = eligibleMoneyNeeds(store, project.id)
-    const reason = transferReason(project, user, eligible)
-    const payout = project.payout
-    visible.transferInstructions =
-      reason || !payout || !user ? null : { ...payout, bankName: findBank(payout.bankCode)?.name ?? payout.bankCode, eligibleNeedItemIds: eligible, suggestedContent: suggestedContent(project.id, user.id) }
-    visible.transferUnavailableReason = reason
-  }
+  const { reason, needItemIds } = moneyTransferEligibility(visible, user)
+  const payout = project.payout
+  visible.transferInstructions =
+    reason || !payout || !user ? null : { ...payout, bankName: findBank(payout.bankCode)?.name ?? payout.bankCode, eligibleNeedItemIds: needItemIds, suggestedContent: suggestedContent(project.id, user.id) }
+  visible.transferUnavailableReason = reason ?? (payout ? null : 'PAYOUT_NOT_VERIFIED')
+  visible.moneyContributionNeedIds = needItemIds
   return visible
 }
 
@@ -221,10 +220,13 @@ export function appendAudit(store: Store, entry: Omit<AuditRow, 'id' | 'at'>) {
 
 /** Backend cắt khoảng trắng thừa ở mọi chuỗi trước khi kiểm; mock làm y hệt. */
 export function normalizeInput(input: ProjectInput): ProjectInput {
+  const goal = input.goal.trim()
+  if (goal.length > MAX_GOAL_LENGTH)
+    throw new ApiError(400, 'BAD_REQUEST', 'Dữ liệu không hợp lệ.', { goal: 'Mục tiêu tối đa 2.000 ký tự.' })
   return {
     ...input,
     name: input.name.trim(),
-    goal: input.goal.trim(),
+    goal,
     beneficiaryGroup: input.beneficiaryGroup.trim(),
     location: input.location.trim(),
     treasurerId: input.treasurerId || null,

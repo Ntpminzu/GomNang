@@ -28,8 +28,25 @@ test('tên quá ngắn bị từ chối', () => {
   assert.match(validateProject({ ...validInput(), name: 'Cơm' }, CTX).name, /ít nhất 8 ký tự/)
 })
 
-test('mục tiêu chung chung bị từ chối', () => {
-  assert.match(validateProject({ ...validInput(), goal: 'Giúp bà con' }, CTX).goal, /ít nhất 20 ký tự/)
+test('mục tiêu có 1–2.000 ký tự sau trim', () => {
+  for (const goal of ['  a  ', ' ' + 'x'.repeat(2000) + ' '])
+    assert.equal(validateProject({ ...validInput(), goal }, CTX).goal, undefined)
+  for (const goal of ['   ', 'x'.repeat(2001)])
+    assert.ok(validateProject({ ...validInput(), goal }, CTX).goal)
+})
+
+test('trần chỉ tiêu là 10 triệu cho tiền và số nguyên an toàn cho loại khác', () => {
+  const input = validInput()
+  const goods = input.needItems[0]
+  const payout = { bankCode: 'VCB', accountName: 'USER', accountNumber: '001234' }
+  assert.deepEqual(validateProject({ ...input, payout, needItems: [
+    { ...goods, targetQty: 9_007_199_254_740_991 }, { ...MONEY_ITEM, targetQty: 10_000_000 },
+  ] }, CTX), {})
+  const errors = validateProject({ ...input, payout, needItems: [
+    { ...goods, targetQty: 9_007_199_254_740_992 }, { ...MONEY_ITEM, targetQty: 10_000_001 },
+  ] }, CTX)
+  assert.ok(errors['needItems.0.targetQty'])
+  assert.ok(errors['needItems.1.targetQty'])
 })
 
 test('ngày bắt đầu ở quá khứ bị từ chối', () => {

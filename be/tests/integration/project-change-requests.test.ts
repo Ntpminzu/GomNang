@@ -124,6 +124,23 @@ test('public project changes preserve contributions and recheck confirmed quanti
   const publicAfterReject = (await call<ProjectDetail>('GET', `/api/projects/${project.id}`)).body
   assert.equal(publicAfterReject.goal, project.goal)
   assert.ok(!publicAfterReject.auditLog.some((row) => row.entityId === goalRequest.body.id))
+  assert.equal((await createRequest({ goal: ' ' })).status, 422)
+  assert.equal((await createRequest({ goal: 'a'.repeat(2001) })).status, 400)
+  for (const [id, targetQty] of [[money.id, 10_000_001], [need.id, 9_007_199_254_740_992], [need.id, 1.5], [need.id, 79]]) {
+    const invalid = await call<ApiErrorBody>('POST', base, owner.token, { needItems: [{ id, targetQty }] })
+    assert.equal(invalid.status, 422)
+    assert.equal(invalid.body.error.code, 'VALIDATION_FAILED')
+    assert.ok(invalid.body.error.details?.['needItems.0.targetQty'])
+  }
+  const expanded = await createRequest({
+    goal: '  a  ', needItems: [{ id: need.id, targetQty: 9_007_199_254_740_991 }, { id: money.id, targetQty: 10_000_000 }],
+  })
+  assert.equal(expanded.status, 201, JSON.stringify(expanded.body))
+  assert.equal((await adjudicate(expanded.body.id)).status, 200)
+  const expandedProject = (await call<ProjectDetail>('GET', `/api/projects/${project.id}`)).body
+  assert.equal(expandedProject.goal, 'a')
+  assert.equal(expandedProject.needs[0].targetQty, 9_007_199_254_740_991)
+  assert.equal(expandedProject.needs[1].targetQty, 10_000_000)
   const outOfDate = await createRequest({ goal })
   assert.equal(outOfDate.status, 201)
   await db.update(projects).set({ goal }).where(eq(projects.id, project.id))

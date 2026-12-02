@@ -6,6 +6,7 @@ import { CalendarDays, MapPin, Users } from 'lucide-react'
 import type { ProjectDetail } from '@gomnang/domain/types.ts'
 import type { VerificationProjectDetail } from '@gomnang/domain/verification.ts'
 import { getProject, getVerificationProject, withDemoMode } from '@/libs/api/index.ts'
+import { moneyFeatureAvailability } from '@/libs/config/env.ts'
 import { formatDate } from '@/libs/utils/project.ts'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { ApiErrorState, BackLink, DemoSwitch, LoadingState } from '@/presentation/components/index.ts'
@@ -75,10 +76,12 @@ const tabFromUrl = (): Tab => {
 function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName?: string | null }) {
   const { project, submissions } = props
   // Tab và khối riêng theo quyền máy chủ trả về (SCRUM-20/21); link ?tab=… tới tab không được mở thì rơi về Nhu cầu.
-  // Tab Đối soát (SCRUM-48): chủ dự án, dự án có nhu cầu tiền và API đã có luồng khoản tiền (transfer khác undefined).
-  const moneyFlow = project.transferInstructions !== undefined
-  const shown = { ...project.permissions.tabs, reconcile: props.user?.role === 'user' && props.user.id === project.coordinator.id && project.permissions.tabs.ledger && moneyFlow }
-  const [tab, setTab] = useState<Tab>(() => (shown[tabFromUrl()] ? tabFromUrl() : 'needs'))
+  const shown = {
+    ...project.permissions.tabs,
+    reconcile: moneyFeatureAvailability.reconciliation && props.user?.role === 'user'
+      && props.user.id === project.coordinator.id && project.permissions.tabs.ledger,
+  }
+  const [tab, setTab] = useState<Tab>(tabFromUrl)
   const tabsRef = useRef<HTMLDivElement>(null)
   const showAssessment = project.permissions.view.assessment && project.latestAssessment
 
@@ -153,7 +156,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
         <ChangeRequestPanel {...props} />
 
         <div ref={tabsRef} className="scroll-mt-24">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+          <Tabs value={shown[tab] ? tab : 'needs'} onValueChange={(v) => setTab(v as Tab)}>
             {/* Năm tab không vừa màn 375px: cho cuộn ngang trong thanh tab, trang thì không cuộn ngang. */}
             <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
               <TabsList className="w-max">
@@ -189,7 +192,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
             {shown.ledger && (
               <TabsContent value="ledger" className="space-y-8">
                 <Ledger {...props} />
-                {moneyFlow && <MoneyHistory projectId={project.id} mode={props.mode} />}
+                {moneyFeatureAvailability.history && <MoneyHistory projectId={project.id} mode={props.mode} />}
               </TabsContent>
             )}
             {shown.history && (

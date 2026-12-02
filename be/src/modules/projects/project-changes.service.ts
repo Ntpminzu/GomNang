@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { canViewProject, requireProjectUser } from '@gomnang/domain/rules.ts'
 import { ACCEPTING_STATUSES, PUBLIC_PROJECT_STATUSES, type ProjectRow, type UserRow } from '@gomnang/domain/types.ts'
-import { MIN_GOAL_LENGTH, validatePayout } from '@gomnang/domain/validate-project.ts'
+import { validateNeedTargetQty, validatePayout, validateProjectGoal } from '@gomnang/domain/validate-project.ts'
 import type { ChangeProjectInput, ChangeRequestSnapshot, ReviewChangeInput } from '@gomnang/domain/project-changes.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
@@ -41,7 +41,8 @@ async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectR
   const before: ChangeRequestSnapshot = {}
   if (patch.goal !== undefined) {
     before.goal = project.goal
-    if (patch.goal.length < MIN_GOAL_LENGTH) errors.goal = `Mục tiêu cần ít nhất ${MIN_GOAL_LENGTH} ký tự.`
+    const goalError = validateProjectGoal(patch.goal)
+    if (goalError) errors.goal = goalError
   }
   if (patch.needItems || patch.payout) {
     const { needs, contributions } = await deps.projects.loadChildren(exec, [project.id])
@@ -63,9 +64,9 @@ async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectR
         before.needItems!.push({ id, targetQty: need.targetQty })
         const field = `needItems.${index}.targetQty`
         const confirmed = confirmedByNeed.get(id) ?? 0
-        if (!Number.isInteger(targetQty) || targetQty < 1 || targetQty > 10_000_000) {
-          errors[field] = 'Chỉ tiêu phải là số nguyên từ 1 đến 10.000.000.'
-        } else if (targetQty < confirmed) errors[field] = `Tối thiểu ${confirmed}.`
+        const targetError = validateNeedTargetQty(need.kind, targetQty)
+        if (targetError) errors[field] = targetError
+        else if (targetQty < confirmed) errors[field] = `Tối thiểu ${confirmed}.`
       })
     }
     if (patch.payout) {

@@ -11,7 +11,7 @@ body:
   content: |-
     {
       "name": "Nấu 100 phần cơm cho trẻ em (cập nhật)",
-      "goal": "Nấu 100 phần cơm cho trẻ em tại mái ấm vào cuối tuần.",
+      "goal": "Nấu cơm",
       "beneficiaryGroup": "Trẻ em tại mái ấm",
       "location": "Phường Linh Trung, Thủ Đức",
       "startDate": "2027-01-01",
@@ -26,7 +26,23 @@ body:
           "label": "Chi phí nấu ăn",
           "kind": "money",
           "unit": "VND",
-          "targetQty": 600000
+          "targetQty": 10000000
+        },
+        {
+          "label": "Hiện vật",
+          "kind": "goods",
+          "unit": "phần",
+          "targetQty": 9007199254740991
         }
       ]
     }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Sửa nháp giữ chính xác hai chỉ tiêu tại giới hạn', () => {
+        pm.response.to.have.status(200);
+        const needs = pm.response.json().needs;
+        pm.expect(needs[0].targetQty).to.eql(10000000);
+        pm.expect(needs[1].targetQty).to.eql(9007199254740991);
+      });

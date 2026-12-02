@@ -106,8 +106,9 @@ Lỗi từ error handler có dạng `{ "error": { "code": "...", "message": "...
 | Login / dev-login | `{ email, password }` / `{ email }`; login mật khẩu trả lỗi thông tin xác thực chung khi sai |
 | Tạo/sửa dự án | `ProjectInput`: name, goal, beneficiaryGroup, location, startDate/endDate, treasurerId nullable, needItems; item có label/unit/kind/targetQty/shift tùy chọn. [projects.schema.ts](../be/src/modules/projects/projects.schema.ts), [validate-project.ts](../packages/domain/src/validate-project.ts) |
 | Submit / start | Không cần body nghiệp vụ |
-| Review dự án/chi | `{ decision: "approve" hoặc "reject", reason? }`; từ chối/trả lại cần lý do theo rule |
-| Đánh giá AI | `{ model?: "ollama", expectedSubmissionNo?: number \| null }`. Mặc định `ollama`. [verification.schema.ts](../be/src/modules/verification/verification.schema.ts) |
+| Review dự án | `{ decision: "approve" hoặc "reject", reason?, expectedSubmissionNo: number \| null }`. Trả hồ sơ cần lý do. |
+| Review chi | `{ decision: "approve" hoặc "reject", reason? }`. Từ chối cần lý do theo rule. |
+| Đánh giá AI | `{ model?: "ollama", expectedSubmissionNo: number \| null }`. Mặc định `ollama`. [verification.schema.ts](../be/src/modules/verification/verification.schema.ts) |
 | Complete / cancel | `{ report }` tối thiểu 30 ký tự / `{ reason }` tối thiểu 10 sau trim |
 | Cam kết | `{ needItemId, quantity }`; nguyên dương, không vượt phần còn thiếu |
 | Chuyển đóng góp | `{ to: "delivered" hoặc "confirmed" hoặc "cancelled", note? }`, note tối đa 500 |
@@ -206,6 +207,8 @@ Giới hạn: một BE instance, bộ phát trong RAM; nhiều instance cần br
 
 ## API giai đoạn 2 theo Jira
 
+Bản tích hợp ngày 02/12/2026 dùng chung giới hạn mục tiêu và chỉ tiêu giữa tạo, sửa nháp, gửi xác minh và đề nghị sửa. [Kế hoạch và kiểm chứng nhánh tích hợp](superpowers/plans/2026-12-02-dong-bo-api-contract-phuong-an-a.md) · [SRS cập nhật](GomNang_SRS_v2.0_phan-quyen-2026-12-02.docx).
+
 ### Tiến độ triển khai ngày 01/12/2026
 
 Khanh có thể đối chiếu DTO với màn hình tương ứng. Ví dụ HTTP và ca kiểm thử nằm trong từng kế hoạch.
@@ -230,15 +233,29 @@ Lỗi `400 BAD_REQUEST` khi sai part/header, `400 EMPTY_FILE`, `413 FILE_TOO_LAR
 
 Theo kết quả rà tích hợp, GET chi tiết của chủ có `pendingMoneyContributionCount` khi còn bill phải đối soát. `POST /api/projects/{id}/complete` kiểm dưới khóa dự án và trả 409 `PENDING_MONEY_CONTRIBUTIONS`. Đếm các trạng thái `submitted` hoặc `needs_info`. Các lượt đọc công khai tiếp tục dựa trên tiền đã xác nhận. [Ghi chú rà soát năm ticket](evidence/scrum-38-32-39-43-45-review.md)
 
+FE ở chế độ HTTP mở gửi bill và hiển thị dòng **Chờ xác nhận** tại `GET /api/me/dashboard`. Sáu route dưới đây là đề xuất cho SCRUM-47 đến 52. FE chỉ bật các màn tương ứng trong mock cho đến khi BE hỗ trợ.
+
+| Màn được bật khi API sẵn sàng | Route đề xuất |
+|---|---|
+| Đối soát | `GET /api/projects/{id}/money-contributions`, `PATCH /api/money-contributions/{id}`, `POST /api/money-contributions/{id}/public-image` |
+| Khoản tiền của tôi | `GET /api/me/money-contributions`, `POST /api/money-contributions/{id}/proofs`, dùng chung `PATCH /api/money-contributions/{id}` để rút |
+| Lịch sử tiền | `GET /api/projects/{id}/money-history` |
+
 ### SCRUM-43 / FE-44 — hướng dẫn chuyển khoản và thông báo riêng
 
 **Sẵn sàng tích hợp local trên nhánh `An_feature_scrum43`.** Migration 0025/0026 cấp mã ổn định và đã kiểm trên PGlite. Suite 309/309, typecheck đạt.
 
 `GET /api/projects/{id}` trả ba trường cho trang thường. `moneyContributionNeedIds` là UUID của các hạng mục VND còn mở cho người đang đăng nhập, khác chủ. Chỉ khoản đã xác nhận mới ảnh hưởng điều kiện còn mở. `transferInstructions` là null hoặc `{bankCode,bankName,accountName,accountNumber,eligibleNeedItemIds,suggestedContent}`, dựa trên bản tài khoản được duyệt gần nhất khớp thông tin hiện hành. Số tài khoản là chuỗi, giữ số 0 đầu. `suggestedContent` có dạng `GN P000A U0018`. Khối này cá nhân hóa và trả `Cache-Control: private, no-store` cho request có phiên.
 
-`transferUnavailableReason` là null khi có hướng dẫn, hoặc một trong `LOGIN_REQUIRED`, `OWNER_CANNOT_CONTRIBUTE`, `PROJECT_NOT_ACCEPTING`, `NO_OPEN_MONEY_NEED` và `PAYOUT_NOT_VERIFIED`. Khách được dẫn đăng nhập, người quản lý vẫn dùng trường payout theo quyền hồ sơ. Chi tiết ẩn ngoài quyền đọc trả 404.
+`transferUnavailableReason` là null khi có hướng dẫn, hoặc một trong `LOGIN_REQUIRED`, `OWNER_CANNOT_CONTRIBUTE`, `PROJECT_NOT_ACCEPTING`, `NO_OPEN_MONEY_NEED`, `PAYOUT_NOT_VERIFIED` và `USER_ROLE_REQUIRED`. Admin hoặc Verifier trên dự án đang nhận không có ID gửi bill. Khách được dẫn đăng nhập. Chi tiết ẩn ngoài quyền đọc trả 404.
 
 Nút “Tôi đã góp tiền” ở FE-46 dùng `moneyContributionNeedIds`. Thao tác này độc lập với việc đã mở hướng dẫn hoặc dự án vừa đổi tài khoản. Khi dự án bị ẩn, `GET /api/me/dashboard` chỉ trả `availability:"unavailable"` trên chính dòng đóng góp của người đã tham gia. FE hiện “Hiện tại dự án này chưa sẵn sàng.” tại đó. [Ma trận và ví dụ DTO](superpowers/plans/2026-12-01-scrum-43.md)
+
+Nếu `transferInstructions` là null và hạng mục có trong `moneyContributionNeedIds`, FE chỉ hiện nút **Tôi đã góp tiền** cho hạng mục đó.
+
+```json
+{"transferInstructions":null,"transferUnavailableReason":"PAYOUT_NOT_VERIFIED","moneyContributionNeedIds":["66f04d54-10a0-4ec0-a426-6813dc1743d3"]}
+```
 
 ### SCRUM-39 / FE-40 — quyền cam kết và xác nhận
 
@@ -250,11 +267,13 @@ Nút “Tôi đã góp tiền” ở FE-46 dùng `moneyContributionNeedIds`. Tha
 
 FE dùng `permissions.actions.contribute` để hiện nút và dùng `allowedTransitions` theo từng dòng. Tải lại khi BE trả 403/409. Khoản cũ do thủ quỹ tạo vẫn bàn giao và được chủ xác nhận. [Ma trận quyền và ví dụ](superpowers/plans/2026-12-01-scrum-39.md)
 
+Chủ dự án dùng `POST /api/projects/{id}/owner-contributions?needItemId={uuid}&quantity=5` với `Idempotency-Key` là UUID. Khoản tiền tự góp gửi byte ảnh JPEG/PNG/WebP tối đa 3 MiB, thiếu ảnh trả `422 PROOF_REQUIRED`. Hiện vật và công sức có thể gửi body rỗng. Trả `201 Contribution` có trạng thái `confirmed` và nguồn chủ tự khai. Gửi lại cùng khóa và dữ liệu trả `200` với cùng ID. Đổi dữ liệu với khóa cũ trả `409 IDEMPOTENCY_CONFLICT`.
+
 ### SCRUM-32 / FE-33 — đề nghị sửa dự án công khai
 
 **Sẵn sàng tích hợp local trên nhánh `An_feature_scrum32`.** PGlite đã chạy migration 0023/0024 và kiểm API với chủ, verifier và người góp. [Postman](postman-scrum-32.md)
 
-Các API cần đăng nhập. Tài khoản User là chủ mới được gửi và rút đề nghị. Tài khoản sai vai nhận 403 `USER_ROLE_REQUIRED` khi đủ quyền đọc. Chủ đề nghị sửa `goal`, `needItems: [{id, targetQty}]` hoặc `payout: {bankCode, accountName, accountNumber}`. Chỉ tiêu là số nguyên 1–10.000.000 theo từng hạng mục. Chỉ tạo và duyệt khi dự án đang hiển thị ở `published` hoặc `in_progress`.
+Các API cần đăng nhập. Tài khoản User là chủ mới được gửi và rút đề nghị. Tài khoản sai vai nhận 403 `USER_ROLE_REQUIRED` khi đủ quyền đọc. Chủ đề nghị sửa `goal`, `needItems: [{id, targetQty}]` hoặc `payout: {bankCode, accountName, accountNumber}`. Khi gửi `goal`, chuỗi sau trim có 1–2.000 ký tự. `targetQty` là số nguyên từ 1 đến 10.000.000 VND cho tiền, và từ 1 đến `Number.MAX_SAFE_INTEGER` (9.007.199.254.740.991) cho hiện vật, công sức, kỹ năng và địa điểm. Số lượng mới phải bằng hoặc cao hơn số đã xác nhận. BE lấy loại và số đã xác nhận từ DB khi gửi và khi duyệt. Chỉ tạo và duyệt khi dự án đang hiển thị ở `published` hoặc `in_progress`.
 
 | Endpoint | Input và quyền | Kết quả |
 |---|---|---|
@@ -268,6 +287,12 @@ Các API cần đăng nhập. Tài khoản User là chủ mới được gửi v
 DTO gồm `id`, `projectId`, `requestedBy` và `decidedBy` theo `UserRef`, `createdAt` và `decidedAt` dạng ISO UTC, `status`, `before`, `proposed` và `reason`. Trước quyết định, `decidedAt`, `decidedBy`, `reason` là null. Bản công khai chỉ đổi khi duyệt. GET detail thường có `payoutChangedAt` dạng ISO UTC trong 30 ngày nếu số tài khoản, ngân hàng hoặc tên người nhận thực sự đổi, ngoài thời gian đó trả null. FE tải lại GET detail để cập nhật banner. Chủ có thể rút yêu cầu chờ khi vòng đời đã đổi.
 
 Thiếu/thừa field sai cấu trúc trả 400. Tài nguyên riêng ngoài phạm vi trả 404. Tự duyệt trả 403 `CONFLICT_OF_INTEREST`. Hai yêu cầu chờ trả 409 `CHANGE_REQUEST_PENDING`. Tranh quyết định trả 409 `CHANGE_REQUEST_NOT_PENDING`. Khi chỉ tiêu dưới số xác nhận, trả 422 `VALIDATION_FAILED` với `details` theo field. [Ví dụ JSON và quyền](superpowers/plans/2026-12-01-scrum-32.md)
+
+Mục tiêu chỉ có khoảng trắng hoặc chỉ tiêu dạng số nằm ngoài miền hợp lệ trả `422 VALIDATION_FAILED`. Ví dụ request hiện vật `{"goal":"Thêm sách","needItems":[{"id":"66f04d54-10a0-4ec0-a426-6813dc1743d3","targetQty":10000001}]}`. Nếu UUID là hạng mục tiền, BE trả lỗi dưới đây. FE ánh xạ `0` theo chính mảng `needItems` đã gửi.
+
+```json
+{"error":{"code":"VALIDATION_FAILED","message":"Đề nghị sửa chưa hợp lệ.","details":{"needItems.0.targetQty":"Mỗi hạng mục tiền tối đa 10.000.000 VND."}}}
+```
 
 Tạo hoặc duyệt khi vòng đời đã đóng trả 409 `PROJECT_NOT_ACCEPTING`. Nếu giá trị công khai không còn khớp bản trước của đề nghị thì trả 409 `PROJECT_CONTENT_CHANGED`, giữ bản đề nghị để chủ có thể rút và gửi lại. Trả đề nghị mà để trống lý do nhận 422 `REASON_REQUIRED`.
 
@@ -296,7 +321,7 @@ An đã chốt quyền theo [thiết kế](superpowers/specs/2026-12-01-scrum-34
 - `GET /api/projects/{id}` giữ `ProjectDetail` và quyền SCRUM-20. Khi vào từ hàng chờ, FE dùng `?view=verification` với Bearer verifier. `200` là `ProjectDetail` cộng `payoutBankName: string | null` theo mã ngân hàng hiện tại và `submissionHistory`. `payout` là `null` hoặc `{bankCode, accountName, accountNumber}` với ba chuỗi. Trong chế độ xác minh, dự án ẩn, nháp hoặc đã xóa trả `404 PROJECT_NOT_FOUND`. Nếu hồ sơ hiện và ngoài nháp, verifier là chủ nhận `403 CONFLICT_OF_INTEREST`. Verifier khác mở hồ sơ đã công khai nhận `409 PROJECT_NOT_PENDING`. `treasurerId` cũ vẫn đọc được và không ảnh hưởng xung đột.
 - `GET /api/projects/{id}/submissions` nhận UUID và Bearer. Chủ đọc được hồ sơ của mình, kể cả đang ẩn. Verifier khác đọc khi dự án đang chờ hoặc công khai (`published`, `in_progress`, `completed`, `cancelled`) và hiện. Admin không phải chủ giữ quyền ở API quản trị riêng. Guest nhận `401 AUTH_REQUIRED`. Caller đăng nhập ngoài phạm vi nhận `404 PROJECT_NOT_FOUND`. Các đường đọc dùng `Cache-Control: no-store`.
 - `VerificationSubmissionHistory` có bốn key bắt buộc. `items` chứa `{id, submissionNo, submittedAt, submittedBy, schemaVersion, snapshot, status, decision}` theo `submissionNo` giảm dần. ID dạng UUID, thời điểm ISO UTC, người dùng là `{id,name}`. `snapshot` giữ nội dung, nhu cầu, tài khoản và tên ngân hàng lúc gửi. `status` nhận `pending`, `approved`, `rejected`, `unknown`. `decision` là `null` hoặc `{decision:"approve"|"reject",reason:string|null,reviewedBy:{id,name},reviewedAt:string}`. `activeSubmissionNo` là số lần đang chờ có snapshot hoặc `null`. `legacyRejectionReason` đọc `rejection_reason` khi mảng trống. `legacyDecision` là quyết định đã lưu cho hồ sơ cũ đang chờ vốn thiếu bản chụp, hoặc `null`. Bản chụp đã qua xử lý trước SCRUM-36 mà thiếu quyết định liên kết dùng `unknown`. Kiểu đầy đủ tại [verification.ts](../packages/domain/src/verification.ts).
-- `POST /review` và `POST /ai-assessment` giữ body cũ. FE-35 gửi thêm `expectedSubmissionNo` bằng `submissionHistory.activeSubmissionNo` từ GET xác minh. Giá trị là số nguyên dương đến `2147483647` hoặc `null` nếu đang chờ mà thiếu bản chụp. Lệch lần nộp trả `409 SUBMISSION_CHANGED`. Khi hồ sơ đã công khai hoặc vừa bị trả về nháp, verifier khác gọi POST nhận `409 PROJECT_NOT_PENDING` và chỉ có lỗi. GET chi tiết/lịch sử của verifier khác ở nháp trả `404`. Nháp chưa nộp, dự án ẩn/xóa hoặc UUID sai trả `404` cho verifier. Vai sai nhận `403 NOT_VERIFIER` khi có quyền đọc. Xung đột chủ/verifier trả `403 CONFLICT_OF_INTEREST`. Body/query sai kiểu trả `400 BAD_REQUEST`, reject lý do rỗng trả `422 REASON_REQUIRED`. Approve trả `200 ProjectDetail`, reject trả `200 {id,status:"draft",accessLost:true}`. FE tải lại khi bị lệch lần, quay về hàng chờ khi mất quyền đọc và dùng `legacyRejectionReason` cho banner nếu dữ liệu cũ không có timeline.
+- `POST /review` và `POST /ai-assessment` bắt buộc `expectedSubmissionNo`. FE lấy trường này từ `submissionHistory.activeSubmissionNo` khi mở hồ sơ. Giá trị là số nguyên dương đến `2147483647` hoặc `null` nếu hồ sơ đang chờ thiếu bản chụp. Thiếu trường trả `400 BAD_REQUEST`. Lệch lần nộp trả `409 SUBMISSION_CHANGED`. Khi hồ sơ đã công khai hoặc vừa bị trả về nháp, verifier khác gọi POST nhận `409 PROJECT_NOT_PENDING`. GET chi tiết/lịch sử của verifier khác ở nháp trả `404`. Nháp chưa nộp, dự án ẩn/xóa hoặc UUID sai trả `404` cho verifier. Vai sai nhận `403 NOT_VERIFIER` khi có quyền đọc. Xung đột chủ/verifier trả `403 CONFLICT_OF_INTEREST`. Body/query sai kiểu trả `400 BAD_REQUEST`, reject lý do rỗng trả `422 REASON_REQUIRED`. Approve trả `200 ProjectDetail`, reject trả `200 {id,status:"draft",accessLost:true}`. FE tải lại khi bị lệch lần, quay về hàng chờ khi mất quyền đọc và dùng `legacyRejectionReason` cho banner nếu dữ liệu cũ thiếu timeline.
 
 ```json
 { "items": [], "activeSubmissionNo": null, "legacyRejectionReason": "Bổ sung giờ phát cơm.", "legacyDecision": null }
@@ -548,9 +573,11 @@ Ví dụ lỗi tên quá ngắn. Nội dung message/details có thể thay theo 
 
 An duyệt kế hoạch ngày 30/11/2026. GET /api/banks trả 200 với { items: [{ code, name }] }, công khai. Danh mục v1 gồm VCB, BIDV, VTB, AGR, TCB, MB, ACB, VPB. Đây là mã nội bộ, danh mục có phạm vi tám ngân hàng.
 
-POST /api/projects và PUT /api/projects/{id} dùng các trường dự án hiện tại, thêm payout gồm bankCode, accountName, accountNumber. Nháp có nhu cầu tiền bắt buộc đủ payout. accountName trim 1–100 ký tự, accountNumber trim 1–50 ký tự, giữ số 0 đầu, cấm ký tự điều khiển. bankCode phải thuộc danh mục. Quyền sở hữu tài khoản được verifier kiểm thủ công. Không có nhu cầu tiền thì lưu payout = null. Nhu cầu tiền luôn ghi VND, targetQty là số nguyên dương ≤ 10.000.000. treasurerId cũ được nhận để tương thích, bỏ qua khi ghi mới và bảo toàn giá trị lịch sử ở dự án cũ.
+`POST /api/projects` và `PUT /api/projects/{id}` nhận `ProjectInput`. User đăng nhập tạo dự án, và chỉ User là chủ được sửa nháp. `goal` là chuỗi bắt buộc 1–2.000 ký tự sau trim. `needItems[].targetQty` là JSON number bắt buộc, số nguyên từ 1 đến 10.000.000 VND với tiền và từ 1 đến `Number.MAX_SAFE_INTEGER` (9.007.199.254.740.991) với hiện vật, công sức, kỹ năng và địa điểm. Hạng mục tiền luôn ghi VND và nháp có tiền bắt buộc đủ `payout`. `accountName` trim 1–100 ký tự, `accountNumber` trim 1–50 ký tự, giữ số 0 đầu, cấm ký tự điều khiển. `bankCode` phải thuộc danh mục. Quyền sở hữu tài khoản được verifier kiểm thủ công. Không có nhu cầu tiền thì lưu `payout = null`. `treasurerId` cũ được nhận để tương thích, bỏ qua khi ghi mới và bảo toàn giá trị lịch sử ở dự án cũ. [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23)
 
 ProjectDetail có payout cho chủ dự án và verifier được phép xem, các caller khác nhận payout = null. needs[].moneyUnitReviewRequired luôn là boolean. POST trả 201 với Location, PUT trả 200. Body sai kiểu trả 400 BAD_REQUEST. Lỗi nghiệp vụ trả 422 VALIDATION_FAILED, details là map tên trường → thông báo. Dự án cũ thiếu payout hoặc đơn vị chưa chuẩn bị chặn khoản tiền mới với 409 PROJECT_NOT_ACCEPTING.
+
+`400 BAD_REQUEST` áp cho sai cấu trúc, sai kiểu hoặc `goal` dài hơn 2.000 ký tự sau trim. Mục tiêu trống hoặc chỉ tiêu dạng số vi phạm quy tắc trả `422 VALIDATION_FAILED` với `error.details.goal` hoặc `error.details["needItems.<index>.targetQty"]`. Cùng đường dẫn áp cho lỗi của bản nháp khi gửi xác minh.
 
 ```json
 {
@@ -568,14 +595,14 @@ ProjectDetail có payout cho chủ dự án và verifier được phép xem, cá
 }
 ```
 
-POST /api/projects/{id}/submit dùng nháp đã lưu, trả 200 ProjectDetail. Kiểm lại ngày và thông tin nhận tiền, lưu snapshot + ruleAssessment + audit + pending_verification cùng transaction. Lỗi 422 giữ draft. Gửi lặp khi đã chuyển trạng thái trả 409 PROJECT_NOT_DRAFT. API đọc lịch sử snapshot thuộc 36/37.
+`POST /api/projects/{id}/submit` không cần body. User là chủ gửi nháp đã lưu, kể cả gửi lại sau khi hồ sơ được trả về nháp. BE kiểm lại ngày, mục tiêu, chỉ tiêu và tài khoản nhận tiền theo cùng quy tắc trong transaction, sau đó lưu snapshot, ruleAssessment và audit, chuyển `pending_verification` và trả `200 ProjectDetail`. Lỗi `422` giữ `draft` và không ghi snapshot. Gửi lặp khi đã chuyển trạng thái trả `409 PROJECT_NOT_DRAFT`. API đọc lịch sử snapshot thuộc 36/37. [SCRUM-24](https://phaman0301.atlassian.net/browse/SCRUM-24) [SCRUM-25](https://phaman0301.atlassian.net/browse/SCRUM-25)
 
 Ví dụ request đầy đủ để FE làm form tạo/sửa.
 
 ```json
 {
   "name": "Nấu 100 phần cơm cho trẻ em",
-  "goal": "Nấu 100 phần cơm cho trẻ em tại mái ấm vào cuối tuần.",
+  "goal": "Nấu cơm",
   "beneficiaryGroup": "Trẻ em tại mái ấm",
   "location": "Phường Linh Trung, Thủ Đức",
   "startDate": "2027-01-01",
@@ -586,7 +613,8 @@ Ví dụ request đầy đủ để FE làm form tạo/sửa.
     "accountNumber": "00123456789"
   },
   "needItems": [
-    { "label": "Chi phí", "kind": "money", "unit": "VND", "targetQty": 500000 }
+    { "label": "Chi phí", "kind": "money", "unit": "VND", "targetQty": 500000 },
+    { "label": "Suất ăn", "kind": "goods", "unit": "phần", "targetQty": 10000001 }
   ]
 }
 ```
@@ -613,12 +641,10 @@ Mọi trường mới trên `ProjectDetail` là **optional**: `undefined` nghĩa
 
 | Phiếu | FE gọi | Kiểu (domain) |
 | --- | --- | --- |
-| 38/80 | Duyệt/trả trực tiếp từ hàng chờ. Review và AI gửi `expectedSubmissionNo` theo SCRUM-34/36. | Bản FE hiện có dùng claim theo phương án cũ. Xem contract mục tiêu phía trên. |
+| 38/80 | Duyệt/trả trực tiếp từ hàng chờ. Review và AI bắt buộc gửi `expectedSubmissionNo`, là số nguyên dương trong miền hoặc `null` cho legacy. Thiếu trường trả `400`, lệch lần nộp trả `409 SUBMISSION_CHANGED`. | `submissionHistory.activeSubmissionNo` trong chi tiết hồ sơ. |
 | 32/33 | `POST/GET /projects/{id}/change-requests`, `POST …/{requestId}/withdraw`, `POST …/{requestId}/review`, `GET /verification-change-requests?status=pending` (đọc `{items}`). Body chỉ chứa nhóm đổi. | [change-request.ts](../packages/domain/src/change-request.ts) `ChangeSet`, `ChangeRequestDetail`, `validateChangeSet` |
-| 43/44 | `ProjectDetail.transferInstructions {bankCode, bankName, accountName, accountNumber, eligibleNeedItemIds, suggestedContent} \| null` + `transferUnavailableReason` (enum 5 giá trị). Nút góp tiền chỉ hiện ở hạng mục trong `eligibleNeedItemIds`. | [money.ts](../packages/domain/src/money.ts) `TransferInstructions`, `TRANSFER_UNAVAILABLE_REASONS` |
+| 43/44 | `transferInstructions.eligibleNeedItemIds` điều khiển nút xem hướng dẫn. `moneyContributionNeedIds` điều khiển nút gửi bill. `transferUnavailableReason` có sáu giá trị. | [money.ts](../packages/domain/src/money.ts) `TransferInstructions`, `TRANSFER_UNAVAILABLE_REASONS` |
 | 45/46 | `POST /projects/{id}/money-contributions` multipart: part `metadata` `{needItemId, amountVnd, anonymous?, transactionCode?, transferTime?}` + part `image`, header `Idempotency-Key` (giữ nguyên khi thử lại). Response receipt. | `MoneySubmitMetadata`, `MoneyReceipt` |
-
-Cần An bổ sung cho FE: số lần nộp đang chờ trong danh sách quản trị (`AdminProjectItem`) để form "Giao lại" gửi đúng `expectedSubmissionNo` — hiện FE gửi `null`.
 
 **Đề xuất của FE (chưa có kế hoạch BE)**
 

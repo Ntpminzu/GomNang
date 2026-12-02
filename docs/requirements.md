@@ -70,9 +70,9 @@ Là **người điều phối**, tôi muốn **tạo, xem, sửa và xóa bản 
 
 | Mã tiêu chí | Điều kiện / thao tác | Kết quả mong đợi |
 | :-- | :-- | :-- |
-| US-2.A1 | Người dùng đã đăng nhập gửi hồ sơ dự án hợp lệ. | Tạo bản nháp có tên, mục tiêu, nhóm thụ hưởng, địa điểm, thời gian và ít nhất một nhu cầu với loại/đơn vị/số lượng nguyên dương; mở lại vẫn có dữ liệu đã lưu. |
-| US-2.A2 | Dự án có nhu cầu tiền hoặc client tự gửi coordinatorId. | Cần người phụ trách tài chính đã xác minh, khác điều phối (BR-002/003); actor lấy từ phiên. Project, nhu cầu và audit được ghi nhất quán trong transaction. |
-| US-2.A3 | Sửa dự án hoặc gửi dữ liệu không hợp lệ. | Chỉ điều phối được sửa bản nháp; backend chặn sai quyền/trạng thái, trả lỗi đầu vào; FE giữ dữ liệu form để sửa và gửi lại. |
+| US-2.A1 | User gửi hồ sơ dự án hợp lệ. | Tạo bản nháp có tên, mục tiêu, nhóm thụ hưởng, địa điểm, thời gian và ít nhất một nhu cầu. Mục tiêu có 1–2.000 ký tự sau trim. Chỉ tiêu nguyên dương, tối đa 10.000.000 VND cho mỗi hạng mục tiền và 9.007.199.254.740.991 cho mỗi hạng mục ngoài tiền. |
+| US-2.A2 | Dự án có nhu cầu tiền hoặc client tự gửi mã người điều phối. | Lấy chủ dự án từ phiên. Nháp có hạng mục tiền cần thông tin tài khoản nhận tiền của chủ dự án. Dự án, nhu cầu và audit được ghi nhất quán trong transaction. |
+| US-2.A3 | Sửa dự án hoặc gửi dữ liệu không hợp lệ. | Chỉ User là chủ được sửa bản nháp. Áp giới hạn US-2.A1 khi tạo, sửa nháp, gửi hoặc gửi lại xác minh và đề nghị sửa dự án công khai. BE kiểm quyền, trạng thái và dữ liệu. FE giữ dữ liệu form để sửa và gửi lại. |
 | US-2.A4 | Điều phối xác nhận xóa bản nháp; người khác hoặc dự án sai trạng thái yêu cầu xóa. | Xóa mềm bằng deleted_at và audit draft → deleted trong cùng transaction; bản đã xóa không xuất hiện ở các đường đọc/sửa và Việc của tôi. UI hỏi xác nhận. Dự án không phải bản nháp bị chặn, dự án công khai dùng Hủy; không có khôi phục. |
 
 **Phân công:** An — BE/domain/API và kiểm thử tầng backend; Khanh — FE/session/UI và kiểm thử frontend/browser. Hai thành viên cùng kiểm tích hợp và nghiệm thu.

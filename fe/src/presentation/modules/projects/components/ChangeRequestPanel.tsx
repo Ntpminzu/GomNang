@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react'
 import { Clock, FilePen, Undo, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { GOAL_MAX, toChangeSet, validateChangeSet, type ChangeRequestDetail, type ChangeSnapshot } from '@gomnang/domain/change-request.ts'
+import { toChangeSet, validateChangeSet, type ChangeRequestDetail, type ChangeSet, type ChangeSnapshot } from '@gomnang/domain/change-request.ts'
 import type { PayoutInput } from '@gomnang/domain/types.ts'
-import type { FieldErrors } from '@gomnang/domain/validate-project.ts'
-import { listChangeRequests, submitChangeRequest, withdrawChangeRequest } from '@/libs/api/index.ts'
+import { MAX_GOAL_LENGTH, MAX_MONEY_TARGET_QTY, MAX_NON_MONEY_TARGET_QTY, type FieldErrors } from '@gomnang/domain/validate-project.ts'
+import { ApiError, listChangeRequests, submitChangeRequest, withdrawChangeRequest } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { ErrorAlert, Field, Panel, a11yProps } from '@/presentation/components/index.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/presentation/components/ui/alert.tsx'
@@ -92,8 +92,22 @@ function ChangeRequestDialog({ project, mode, onDone }: Pick<PanelProps, 'projec
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(initial)
   const [local, setLocal] = useState<FieldErrors>({})
+  const [submittedSet, setSubmittedSet] = useState<ChangeSet | null>(null)
   const { busy, error, run, clear } = useAction()
-  const errors = { ...local, ...(error?.details ?? {}) }
+  const errors = { ...local }
+  const remainingDetails: FieldErrors = {}
+  for (const [key, message] of Object.entries(error?.details ?? {})) {
+    const indexedNeed = /^needItems\.(\d+)\.(?:id|targetQty)$/.exec(key)
+    const submittedNeed = indexedNeed ? submittedSet?.needItems?.[Number(indexedNeed[1])] : undefined
+    const field = submittedNeed ? `needItems.${submittedNeed.id}.targetQty` : key
+    const visible = field === 'goal'
+      || (hasMoney && /^payout\.(bankCode|accountName|accountNumber)$/.test(field))
+      || current.needs.some((n) => field === `needItems.${n.id}.targetQty`)
+    if (visible) errors[field] = message
+    else remainingDetails[key] = message
+  }
+  const alertError = error && (!error.details || Object.keys(error.details).length === 0 || Object.keys(remainingDetails).length > 0)
+    ? new ApiError(error.status, error.code, error.message, remainingDetails, error.requestId) : null
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -102,6 +116,7 @@ function ChangeRequestDialog({ project, mode, onDone }: Pick<PanelProps, 'projec
     clear()
     setLocal(found)
     if (Object.keys(found).length > 0) return document.getElementById(Object.keys(found)[0])?.focus()
+    setSubmittedSet(set)
     run(
       () => submitChangeRequest(project.id, set, mode),
       async () => {
@@ -121,6 +136,7 @@ function ChangeRequestDialog({ project, mode, onDone }: Pick<PanelProps, 'projec
         else {
           clear()
           setLocal({})
+          setSubmittedSet(null)
         }
       }}
     >
@@ -136,9 +152,9 @@ function ChangeRequestDialog({ project, mode, onDone }: Pick<PanelProps, 'projec
             <DialogTitle>Đề nghị sửa dự án</DialogTitle>
             <DialogDescription>Chỉ gửi những phần bạn thay đổi. Trang công khai giữ nguyên tới khi người xác minh duyệt.</DialogDescription>
           </DialogHeader>
-          <ErrorAlert error={error?.details ? null : error} />
-          <Field id="goal" label="Mục tiêu" error={errors.goal}>
-            <Textarea {...a11yProps('goal', errors.goal)} rows={3} maxLength={GOAL_MAX} className="min-h-20 text-base" value={form.goal} onChange={(e) => setForm((f) => ({ ...f, goal: e.target.value }))} />
+          <ErrorAlert error={alertError} />
+          <Field id="goal" label="Mục tiêu" error={errors.goal} hint={`Tối đa ${MAX_GOAL_LENGTH.toLocaleString('vi-VN')} ký tự sau khi bỏ khoảng trắng ở hai đầu.`}>
+            <Textarea {...a11yProps('goal', errors.goal, true)} rows={3} className="min-h-20 text-base" value={form.goal} onChange={(e) => setForm((f) => ({ ...f, goal: e.target.value }))} />
           </Field>
           <fieldset className="space-y-3">
             <legend className="mb-1 text-sm font-semibold">Chỉ tiêu từng nhu cầu</legend>
@@ -151,6 +167,7 @@ function ChangeRequestDialog({ project, mode, onDone }: Pick<PanelProps, 'projec
                     type="number"
                     inputMode="numeric"
                     min={Math.max(1, n.confirmedQty)}
+                    max={n.kind === 'money' ? MAX_MONEY_TARGET_QTY : MAX_NON_MONEY_TARGET_QTY}
                     className="h-10 tabular-nums"
                     value={Number.isNaN(form.targets[n.id]) ? '' : String(form.targets[n.id])}
                     onChange={(e) => setForm((f) => ({ ...f, targets: { ...f.targets, [n.id]: e.target.value === '' ? Number.NaN : Number(e.target.value) } }))}

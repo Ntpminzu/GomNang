@@ -6,3 +6,11 @@ order: 2000
 pathVariables:
   - key: project_id
     value: '{{project_id}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Nháp hợp lệ chuyển sang Chờ xác minh', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().status).to.eql('pending_verification');
+      });

@@ -1,4 +1,4 @@
-import { SHIFT_KINDS, type ProjectInput, type PayoutInput } from './types.ts'
+import { SHIFT_KINDS, type NeedKind, type ProjectInput, type PayoutInput } from './types.ts'
 import { findBank } from './banks.ts'
 
 /**
@@ -40,9 +40,25 @@ export function todayInVietnam(now: Date = new Date()): string {
 }
 
 export const MIN_NAME_LENGTH = 8
-export const MIN_GOAL_LENGTH = 20
+export const MAX_GOAL_LENGTH = 2_000
+export const MAX_MONEY_TARGET_QTY = 10_000_000
+export const MAX_NON_MONEY_TARGET_QTY = Number.MAX_SAFE_INTEGER
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export function validateProjectGoal(goal: string): string | null {
+  const length = goal.trim().length
+  if (length === 0) return 'Mục tiêu là bắt buộc.'
+  if (length > MAX_GOAL_LENGTH) return 'Mục tiêu tối đa 2.000 ký tự.'
+  return null
+}
+
+export function validateNeedTargetQty(kind: NeedKind, targetQty: number): string | null {
+  if (!Number.isInteger(targetQty) || targetQty < 1) return 'Số lượng phải là số nguyên lớn hơn 0.'
+  if (kind === 'money' && targetQty > MAX_MONEY_TARGET_QTY) return 'Mỗi hạng mục tiền tối đa 10.000.000 VND.'
+  if (!Number.isSafeInteger(targetQty)) return 'Chỉ tiêu tối đa 9.007.199.254.740.991.'
+  return null
+}
 
 export function validateProject(input: ProjectInput, ctx: ValidationContext): FieldErrors {
   const errors: FieldErrors = {}
@@ -52,10 +68,8 @@ export function validateProject(input: ProjectInput, ctx: ValidationContext): Fi
   else if (name.length < MIN_NAME_LENGTH)
     errors.name = `Tên dự án cần ít nhất ${MIN_NAME_LENGTH} ký tự để người đọc biết dự án làm gì.`
 
-  const goal = input.goal.trim()
-  if (!goal) errors.goal = 'Mục tiêu là bắt buộc.'
-  else if (goal.length < MIN_GOAL_LENGTH)
-    errors.goal = `Mục tiêu cần ít nhất ${MIN_GOAL_LENGTH} ký tự. Tránh viết chung chung như "giúp bà con khó khăn".`
+  const goalError = validateProjectGoal(input.goal)
+  if (goalError) errors.goal = goalError
 
   if (!input.beneficiaryGroup.trim()) errors.beneficiaryGroup = 'Cần nêu nhóm thụ hưởng.'
 
@@ -76,10 +90,8 @@ export function validateProject(input: ProjectInput, ctx: ValidationContext): Fi
   input.needItems.forEach((item, i) => {
     if (!item.label.trim()) errors[`needItems.${i}.label`] = 'Nhập tên hạng mục.'
     if (item.kind !== 'money' && !item.unit.trim()) errors[`needItems.${i}.unit`] = 'Nhập đơn vị: phần, hộp, người...'
-    if (!Number.isInteger(item.targetQty) || item.targetQty <= 0)
-      errors[`needItems.${i}.targetQty`] = 'Số lượng phải là số nguyên lớn hơn 0.'
-    else if (item.targetQty > 10_000_000)
-      errors[`needItems.${i}.targetQty`] = 'Mục tiêu không vượt quá 10.000.000.'
+    const targetError = validateNeedTargetQty(item.kind, item.targetQty)
+    if (targetError) errors[`needItems.${i}.targetQty`] = targetError
 
     const shift = item.shift
     if (!shift) return

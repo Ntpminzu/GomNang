@@ -7,6 +7,7 @@ import {
   commitContribution,
   configureMock,
   createProject,
+  updateProject,
   deleteProject,
   getProject,
   getVerificationQueue,
@@ -30,6 +31,10 @@ import {
   listProjectMoney,
   listMyMoney,
   getMoneyHistory,
+  submitChangeRequest,
+  getChangeRequest,
+  withdrawChangeRequest,
+  reviewChangeRequest,
 } from '../src/libs/api/mock/index.ts'
 import { setSessionUser, getSessionUser, DEMO_ACCOUNTS } from '../src/libs/api/mock/session.ts'
 import { readStore, writeStore, seedStore, STORE_KEY } from '../src/libs/api/mock/store.ts'
@@ -323,4 +328,113 @@ test('khách nhận lý do đăng nhập và không đọc lịch sử xác minh
   assert.equal(detail.transferInstructions, null)
   setSessionUser(U.an)
   await rejectsWith(getSubmissionHistory(DEMO_IDS.projects.hoaMai), 404, 'PROJECT_NOT_FOUND')
+})
+
+test('đề nghị sửa mock trả lỗi theo index của patch và giữ mã xung đột khi đã xử lý', async () => {
+  const projectId = DEMO_IDS.projects.hoaMai
+  setSessionUser(U.khanh)
+  await assert.rejects(submitChangeRequest(projectId, {
+    needItems: [{ id: DEMO_IDS.needs.gas, targetQty: 10_000_001 }],
+  }), (error: ApiError) => error.status === 422 && !!error.details?.['needItems.0.targetQty'])
+  const request = await submitChangeRequest(projectId, { goal: '  Sách  ' })
+  assert.equal(request.proposed.goal, 'Sách')
+  await withdrawChangeRequest(projectId, request.id)
+  await rejectsWith(withdrawChangeRequest(projectId, request.id), 409, 'CHANGE_REQUEST_NOT_PENDING')
+  verifierFixture()
+  await rejectsWith(reviewChangeRequest(projectId, request.id, { decision: 'approve' }), 409, 'CHANGE_REQUEST_NOT_PENDING')
+})
+
+test('mock tạo và sửa nháp phân biệt mục tiêu quá dài với mục tiêu trống', async () => {
+  setSessionUser(U.khanh)
+  const input = { ...draftInput(), goal: '  a  ' }
+  const draft = await createProject(input)
+  assert.equal(draft.goal, 'a')
+  const tooLong = { ...input, goal: 'x'.repeat(2001) }
+  await rejectsWith(createProject(tooLong), 400, 'BAD_REQUEST')
+  await rejectsWith(updateProject(draft.id, tooLong), 400, 'BAD_REQUEST')
+  await rejectsWith(updateProject(draft.id, { ...input, goal: ' ' }), 422, 'VALIDATION_FAILED')
+})
+
+test('duyệt đề nghị mock kiểm lại vòng đời và bản công khai trước khi ghi', async () => {
+  const projectId = DEMO_IDS.projects.hoaMai
+  setSessionUser(U.khanh)
+  const request = await submitChangeRequest(projectId, { goal: 'Góp sách' })
+  const changeProject = (patch: Partial<{ goal: string; status: 'completed' | 'published' }>) => {
+    const store = readStore()
+    Object.assign(store.projects.find((p) => p.id === projectId)!, patch)
+    writeStore(store)
+  }
+  verifierFixture()
+  changeProject({ status: 'completed' })
+  await rejectsWith(reviewChangeRequest(projectId, request.id, { decision: 'approve' }), 409, 'PROJECT_NOT_ACCEPTING')
+  changeProject({ status: 'published', goal: 'Mục tiêu đã cập nhật' })
+  await rejectsWith(reviewChangeRequest(projectId, request.id, { decision: 'approve' }), 409, 'PROJECT_CONTENT_CHANGED')
+  assert.equal((await getChangeRequest(projectId, request.id)).status, 'pending')
+  assert.equal((await getProject(projectId)).goal, 'Mục tiêu đã cập nhật')
+})
+
+test('gửi bill mock lặp cùng actor, dự án và khóa trả cùng biên nhận, kể cả khi gửi đồng thời', async () => {
+  const projectId = DEMO_IDS.projects.hoaMai
+  const needItemId = DEMO_IDS.needs.gas
+  const store = readStore()
+  const project = store.projects.find((p) => p.id === projectId)!
+  project.payout = { bankCode: 'VCB', accountName: 'TEST ONLY', accountNumber: '001' }
+  const need = store.needs.find((n) => n.id === needItemId)!
+  Object.assign(need, { unit: 'VND', targetQty: 5_000_000, moneyUnitReviewRequired: false })
+  const otherProjectId = crypto.randomUUID()
+  const otherNeedId = crypto.randomUUID()
+  store.projects.push({ ...project, id: otherProjectId })
+  store.needs.push({ ...need, id: otherNeedId, projectId: otherProjectId })
+  writeStore(store)
+
+  const key = crypto.randomUUID()
+  const meta = { needItemId, amountVnd: 100_000, transactionCode: ' FT1 ', transferTime: '2026-09-15T12:00:00+07:00' }
+  const image = (byte = 1) => ({ blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, byte])], { type: 'image/png' }), name: 'bill.png' })
+  setSessionUser(U.an)
+  const [receipt, retry] = await Promise.all([
+    submitMoney(projectId, meta, image(), key),
+    submitMoney(projectId, { ...meta, anonymous: false, transactionCode: 'FT1', transferTime: '2026-09-15T05:00:00Z' }, image(), key),
+  ])
+  assert.deepEqual(retry, receipt)
+  assert.equal((await listMyMoney()).length, 1)
+  await rejectsWith(submitMoney(projectId, { ...meta, amountVnd: 200_000 }, image(), key), 409, 'IDEMPOTENCY_KEY_REUSED')
+  await rejectsWith(submitMoney(projectId, meta, image(2), key), 409, 'IDEMPOTENCY_KEY_REUSED')
+  assert.notEqual((await submitMoney(otherProjectId, { ...meta, needItemId: otherNeedId }, image(), key)).id, receipt.id)
+  setSessionUser(U.mai)
+  assert.notEqual((await submitMoney(projectId, meta, image(), key)).id, receipt.id)
+
+  const current = readStore()
+  current.projects.find((p) => p.id === projectId)!.status = 'completed'
+  writeStore(current)
+  setSessionUser(U.an)
+  assert.deepEqual(await submitMoney(projectId, meta, image(), key), receipt)
+  await rejectsWith(submitMoney(projectId, meta, image(), crypto.randomUUID()), 409, 'PROJECT_NOT_ACCEPTING')
+})
+
+test('mock chấp nhận bill trên hạng mục VND đang mở dù chưa có hướng dẫn', async () => {
+  const projectId = DEMO_IDS.projects.hoaMai
+  const needItemId = DEMO_IDS.needs.gas
+  const store = readStore()
+  store.projects.find((p) => p.id === projectId)!.payout = null
+  Object.assign(store.needs.find((n) => n.id === needItemId)!, { unit: 'VND', targetQty: 5_000_000, moneyUnitReviewRequired: false })
+  writeStore(store)
+  setSessionUser(U.an)
+  const detail = await getProject(projectId)
+  assert.equal(detail.transferUnavailableReason, 'PAYOUT_NOT_VERIFIED')
+  assert.equal(detail.transferInstructions, null)
+  assert.deepEqual(detail.moneyContributionNeedIds, [needItemId])
+  const image = { blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1])], { type: 'image/png' }), name: 'bill.png' }
+  const payload = { needItemId, amountVnd: 100_000 }
+  assert.equal((await submitMoney(projectId, payload, image, crypto.randomUUID())).status, 'submitted')
+  await rejectsWith(submitMoney(DEMO_IDS.projects.boKenh, payload, image, crypto.randomUUID()), 404, 'PROJECT_NOT_FOUND')
+  await rejectsWith(submitMoney(projectId, { ...payload, needItemId: crypto.randomUUID() }, image, crypto.randomUUID()), 404, 'NEED_NOT_FOUND')
+  verifierFixture()
+  await rejectsWith(submitMoney(projectId, payload, image, crypto.randomUUID()), 403, 'USER_ROLE_REQUIRED')
+
+  const current = readStore()
+  current.needs.find((n) => n.id === needItemId)!.moneyUnitReviewRequired = true
+  writeStore(current)
+  setSessionUser(U.an)
+  assert.deepEqual((await getProject(projectId)).moneyContributionNeedIds, [])
+  await rejectsWith(submitMoney(projectId, payload, image, crypto.randomUUID()), 409, 'PROJECT_NOT_ACCEPTING')
 })

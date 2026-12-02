@@ -19,6 +19,7 @@ import type { TaskKind } from '@gomnang/domain/dashboard.ts'
 import { HIDDEN_PARTICIPATION_NOTICE } from '@gomnang/domain/money-transfer.ts'
 import { MONEY_CONTRIBUTION_LABEL } from '@gomnang/domain/money-contributions.ts'
 import { getMyDashboard, withDemoMode } from '@/libs/api/index.ts'
+import { moneyFeatureAvailability } from '@/libs/config/env.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader, SectionHeading, StatTile, linkClass } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -58,6 +59,9 @@ export default function MyDashboardPage() {
 
 function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
   const { mode, state, reload } = useLoad(getMyDashboard)
+  const tasks = state.status === 'ok'
+    ? state.data.tasks.filter((task) => task.kind !== 'reconcile_money' || moneyFeatureAvailability.reconciliation)
+    : []
 
   return (
     <>
@@ -72,20 +76,20 @@ function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
       {state.status === 'ok' && (
         <div className="space-y-10">
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <StatTile label="Việc chờ" value={state.data.tasks.length} />
+            <StatTile label="Việc chờ" value={tasks.length} />
             <StatTile label="Điều phối" value={state.data.projects.filter((p) => p.role === 'coordinator').length} />
             <StatTile label="Góp sức" value={state.data.contributions.filter((c) => c.status === 'confirmed').length} hint="đã xác nhận" />
           </div>
 
           <section aria-labelledby="tasks-title">
             <SectionHeading id="tasks-title">Cần bạn xử lý</SectionHeading>
-            {state.data.tasks.length === 0 ? (
+            {tasks.length === 0 ? (
               <EmptyState title="Bạn đã xử lý hết việc" icon={<CheckCircle2 aria-hidden="true" />}>
                 <p>Khi có đóng góp cần xác nhận hay khoản chi cần duyệt, việc sẽ hiện ở đây.</p>
               </EmptyState>
             ) : (
               <ul className="space-y-3">
-                {state.data.tasks.map((t) => {
+                {tasks.map((t) => {
                   const { Icon, action, tab } = TASK[t.kind]
                   const href = withDemoMode(`/projects/${t.projectId}${tab ? `?tab=${tab}` : ''}`, mode)
                   return (
@@ -138,7 +142,7 @@ function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
             )}
           </section>
 
-          <MyMoneyList mode={mode} />
+          {moneyFeatureAvailability.myMoneyManagement && <MyMoneyList mode={mode} />}
 
           <section aria-labelledby="my-contributions-title">
             <SectionHeading id="my-contributions-title">Đóng góp của tôi</SectionHeading>

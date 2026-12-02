@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { PAGE_SIZE, PROJECT_SORTS } from '@gomnang/domain/catalog.ts'
 import { NEED_KINDS, PROJECT_STATUSES } from '@gomnang/domain/types.ts'
-const MAX_QUANTITY = 10_000_000
+import { MAX_GOAL_LENGTH } from '@gomnang/domain/validate-project.ts'
 const str = (max: number) => z.string().trim().max(max)
 
 // Chỉ kiểm định dạng (400). Độ dài tối thiểu của báo cáo / lý do là quy tắc nghiệp vụ trong packages/domain (422).
@@ -22,7 +22,7 @@ export const listQuery = z.object({
 
 export const projectBody = z.object({
   name: str(150),
-  goal: str(2000),
+  goal: str(MAX_GOAL_LENGTH),
   beneficiaryGroup: str(200),
   location: str(300),
   startDate: z.iso.date(),
@@ -42,7 +42,7 @@ export const projectBody = z.object({
         label: str(100),
         unit: z.string().default(''),
         kind: z.enum(NEED_KINDS),
-        targetQty: z.number().max(MAX_QUANTITY),
+        targetQty: z.number(),
         shift: z
           .object({ date: z.string().max(10), start: z.string().max(5), end: z.string().max(5), place: str(200) })
           .nullish()

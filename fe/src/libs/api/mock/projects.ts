@@ -1,6 +1,5 @@
 import { requireProjectUser } from '@gomnang/domain/rules.ts'
 import { assessProject } from '@gomnang/domain/assess.ts'
-import { moneyTransferEligibility } from '@gomnang/domain/money-transfer.ts'
 import { mockPendingMoneyCounts } from './store.ts'
 import { queryProjects, type ProjectListQuery, type ProjectPage } from '@gomnang/domain/catalog.ts'
 import {
@@ -69,11 +68,7 @@ export async function getProject(id: string, mode: DemoMode = 'normal', options?
   const store = readStore()
   const viewer = currentUser(store)
   const project = findVisibleProject(store, id, viewer)
-  const detail = detailOf(store, project)
-  const { reason, needItemIds } = moneyTransferEligibility(detail, viewer)
-  return { ...detail, transferInstructions: reason ? null : detail.transferInstructions,
-    transferUnavailableReason: reason ?? detail.transferUnavailableReason ?? null,
-    moneyContributionNeedIds: needItemIds }
+  return detailOf(store, project)
 }
 
 export async function createProject(raw: ProjectInput, mode: DemoMode = 'normal'): Promise<ProjectDetail> {

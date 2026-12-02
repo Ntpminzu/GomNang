@@ -313,6 +313,7 @@ export type QueueItem = ProjectSummary & {
 // Dữ liệu gửi lên.
 // ---------------------------------------------------------------------------
 
+/** targetQty là số nguyên dương, tối đa 10 triệu VND cho tiền hoặc Number.MAX_SAFE_INTEGER cho loại khác. */
 export type NeedItemInput = { label: string; unit: string; kind: NeedKind; targetQty: number; shift?: Shift | null }
 
 /** Nhu cầu nào được gắn ca làm việc. */
@@ -322,6 +323,7 @@ export type PayoutInput = { bankCode: string; accountName: string; accountNumber
 
 export type ProjectInput = {
   name: string
+  /** Mục tiêu có 1–2.000 ký tự sau trim. */
   goal: string
   beneficiaryGroup: string
   location: string

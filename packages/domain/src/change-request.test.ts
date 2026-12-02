@@ -22,3 +22,11 @@ test('không đổi gì hoặc chỉ tiêu dưới số đã xác nhận thì b�
   assert.ok(validateChangeSet({ needItems: [{ id: 'n1', targetQty: 10 }] }, current)['needItems.n1.targetQty'])
   assert.deepEqual(validateChangeSet({ needItems: [{ id: 'n1', targetQty: 20 }] }, current), {})
 })
+
+test('ô tài khoản trống trên dự án cũ không được gửi như một thay đổi', () => {
+  const legacy = { ...current, payout: null }
+  const blank = { bankCode: '', accountName: ' ', accountNumber: '' }
+  assert.deepEqual(toChangeSet({ ...form({ goal: 'Góp gạo' }), payout: blank }, legacy), { goal: 'Góp gạo' })
+  const entered = { ...blank, bankCode: 'VCB' }
+  assert.deepEqual(toChangeSet({ ...form(), payout: entered }, legacy), { payout: entered })
+})

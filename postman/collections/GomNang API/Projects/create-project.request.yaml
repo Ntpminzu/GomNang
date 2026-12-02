@@ -8,7 +8,7 @@ body:
   content: |-
     {
       "name": "Nấu 100 phần cơm cho trẻ em",
-      "goal": "Nấu 100 phần cơm cho trẻ em tại mái ấm vào cuối tuần.",
+      "goal": "Nấu cơm",
       "beneficiaryGroup": "Trẻ em tại mái ấm",
       "location": "Phường Linh Trung, Thủ Đức",
       "startDate": "2027-01-01",
@@ -24,6 +24,12 @@ body:
           "kind": "money",
           "unit": "VND",
           "targetQty": 500000
+        },
+        {
+          "label": "Hiện vật",
+          "kind": "goods",
+          "unit": "phần",
+          "targetQty": 10000001
         }
       ]
     }
@@ -32,6 +38,11 @@ scripts:
     language: text/javascript
     code: |-
       const json = pm.response.json();
+      pm.test('Tạo nháp với mục tiêu ngắn và hiện vật trên 10 triệu', () => {
+        pm.response.to.have.status(201);
+        pm.expect(json.goal).to.eql('Nấu cơm');
+        pm.expect(json.needs[1].targetQty).to.eql(10000001);
+      });
       if (json.id) {
         pm.collectionVariables.set('project_id', json.id);
       }

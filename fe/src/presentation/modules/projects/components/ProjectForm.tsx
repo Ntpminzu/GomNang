@@ -3,7 +3,7 @@
 import { AlertCircle, Landmark, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { BANKS } from '@gomnang/domain/banks.ts'
 import { NEED_KIND_LABEL, NEED_KINDS, SHIFT_KINDS, type NeedKind, type PayoutInput, type ProjectInput, type Shift } from '@gomnang/domain/types.ts'
-import type { FieldErrors } from '@gomnang/domain/validate-project.ts'
+import { MAX_GOAL_LENGTH, MAX_NON_MONEY_TARGET_QTY, type FieldErrors } from '@gomnang/domain/validate-project.ts'
 import type { DemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/presentation/components/ui/alert.tsx'
@@ -148,10 +148,9 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
             />
           </Field>
 
-          <Field id="goal" label="Mục tiêu" required error={errors.goal} hint="Kết quả cụ thể muốn đạt được, có con số càng tốt.">
+          <Field id="goal" label="Mục tiêu" required error={errors.goal} hint={`Tối đa ${MAX_GOAL_LENGTH.toLocaleString('vi-VN')} ký tự sau khi bỏ khoảng trắng ở hai đầu.`}>
             <Textarea
               {...a11yProps('goal', errors.goal, true)}
-              maxLength={2000}
               className="min-h-24 text-base"
               value={form.goal}
               onChange={(e) => update({ goal: e.target.value })}
@@ -289,7 +288,7 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
                         type={need.kind === 'money' ? 'text' : 'number'}
                         inputMode="numeric"
                         min={1}
-                        max={need.kind === 'money' ? 10_000_000 : undefined}
+                        max={need.kind === 'money' ? undefined : MAX_NON_MONEY_TARGET_QTY}
                         className="h-10 bg-card tabular-nums"
                         value={need.kind === 'money' ? groupThousands(need.targetQty) : need.targetQty}
                         onChange={(e) =>
