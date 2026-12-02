@@ -700,3 +700,9 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - **SCRUM-53 và SCRUM-55 ngày 02/12/2026.** An chốt 1A, 2A và duyệt triển khai BE. Codex cập nhật schema request, API contract, luồng ghi chi có hiệu lực ngay và quyền đọc chứng từ trên nhánh hiện tại. Review độc lập phát hiện khả năng đọc file lịch sử gắn nhầm dự án, dẫn đến bước chặn và test hồi quy. Kiểm thực tế đạt 212 ca BE, 84 ca domain, typecheck BE và hai kịch bản trên PostgreSQL 18 tạm. Mock và kiểm luồng FE thuộc đợt tích hợp. [Kế hoạch và kiểm chứng](docs/superpowers/plans/2026-12-02-scrum-53-55.md)
 
 - **SCRUM-30 ngày 02/12/2026.** An chốt 1B, 2A và duyệt triển khai BE. Codex cập nhật API hủy, thêm migration 0031 và kiểm phương án xử lý dưới khóa dự án. Giữ quyền xác nhận bill cũ sau hủy và lịch sử khoản đã nhận. Rà hồi quy dẫn đến sửa ba fixture migration lịch sử. Kiểm thực tế đạt 218 ca BE, 84 ca domain, typecheck BE, 6 ca trên PostgreSQL 18 tạm và kiểm nâng từ 0030 với dự án đã hủy. FE thuộc đợt tích hợp. [Kế hoạch và kiểm chứng](docs/superpowers/plans/2026-12-02-scrum-30.md)
+
+## 03/12/2026 · Tích hợp Nhóm 1 (SCRUM-31, 33, 54)
+
+- **Công cụ và yêu cầu.** Claude Code tích hợp FE với API đã merge sau khi An duyệt kế hoạch; giữ phạm vi Nhóm 1 và dùng lại design system tham chiếu Pinterest.
+- **Đóng góp.** Đồng bộ điều kiện bắt buộc phương án hủy, trạng thái hàng chờ và xử lý xung đột duyệt, quyền và hiệu lực ghi chi; cập nhật hợp đồng API, ca Playwright và hướng dẫn người dùng. Không sửa logic BE hoặc migration.
+- **Kiểm chứng.** Số liệu và giới hạn kiểm thử ghi tại [kế hoạch tích hợp](docs/ke-hoach/2026-12-03-nhom-1.md#verification).

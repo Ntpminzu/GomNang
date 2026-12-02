@@ -44,7 +44,7 @@ import {
   type TransitionTarget,
   type UserRow,
 } from '@gomnang/domain/types.ts'
-import { needsDispositionPlan, validateDispositionPlan } from '@gomnang/domain/cancellation.ts'
+import { needsDispositionPlanFromTotals, validateDispositionPlan } from '@gomnang/domain/cancellation.ts'
 import { todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
 import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, toPublicSummaries, userRef } from '@gomnang/domain/views.ts'
 import { getSessionUser } from './session.ts'
@@ -179,10 +179,11 @@ export const completeProject = (id: string, input: CompleteInput, mode: DemoMode
 
 /** Giống SCRUM-30: phương án xử lý bắt buộc khi đã có khoản được xác nhận, lỗi trả theo ô. */
 export function cancelProject(id: string, input: CancelInput, mode: DemoMode = 'normal') {
-  return changeStatus(id, mode, 'cancelled', (project, user, contributions) => {
-    // Quyền và lý do trước, rồi mới tới phương án xử lý (bắt buộc khi đã có khoản được xác nhận).
+  return changeStatus(id, mode, 'cancelled', (project, user, contributions, _expenses, store) => {
     const rule = canCancelProject(project, user, input)
-    const planError = rule.ok ? validateDispositionPlan(input.dispositionPlan, needsDispositionPlan(contributions)) : null
+    if (!rule.ok) return rule
+    const needs = toNeedItems(store.needs.filter((need) => need.projectId === id), contributions)
+    const planError = validateDispositionPlan(input.dispositionPlan, needsDispositionPlanFromTotals(needs))
     if (planError) throw new ApiError(422, 'VALIDATION_FAILED', 'Chưa huỷ được dự án.', { dispositionPlan: planError })
     return rule
   }, {

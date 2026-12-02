@@ -10,6 +10,7 @@ import {
   updateProject,
   deleteProject,
   getProject,
+  getFile,
   getVerificationQueue,
   getSubmissionHistory,
   listProjects,
@@ -249,31 +250,44 @@ test('SCRUM-26: mock bảng tin dùng quyền và giới hạn nội dung của 
   assert.equal((await getProject(projectId)).updates[0].id, update.id)
 })
 
-test('sổ thu chi: cùng luật, cùng mã lỗi với backend', async () => {
-  const P = DEMO_IDS.projects
-  const gas = DEMO_IDS.needs.gas
-  setSessionUser(U.mai)
-
-  const expense = { needItemId: gas, amount: 60, description: 'Mua thêm 1 bình gas mini cho nồi canh' }
-  await rejectsWith(recordExpense(P.hoaMai, { ...expense, amount: 61 }), 409, 'EXCEEDS_BALANCE')
-  const recorded = await recordExpense(P.hoaMai, expense)
-  await rejectsWith(reviewExpense(recorded.id, { decision: 'approve' }), 403, 'NOT_COORDINATOR')
-
-  setSessionUser(U.khanh)
-  await rejectsWith(reviewExpense(recorded.id, { decision: 'reject' }), 422, 'REASON_REQUIRED')
-  const approved = await reviewExpense(recorded.id, { decision: 'approve' })
-  assert.equal(approved.status, 'approved')
-  assert.equal(approved.reviewedBy?.name, 'Võ Tuấn Khanh')
-})
-
-test('US-5 chứng từ ở bản chạy thử: kiểm quyền như backend rồi báo không lưu file', async () => {
-  const png = new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
+test('SCRUM-54/55: chủ xử lý khoản cũ, chi mới có hiệu lực ngay và chứng từ được mở đúng quyền', async () => {
+  const projectId = DEMO_IDS.projects.hoaMai
+  const needItemId = DEMO_IDS.needs.gas
+  const store = readStore()
+  store.needs.find((n) => n.id === needItemId)!.unit = 'VND'
+  const pending = store.expenses.find((e) => e.projectId === projectId && e.status === 'pending')!
+  writeStore(store)
+  const png = new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], { type: 'image/png' })
   setSessionUser(null)
-  await rejectsWith(uploadReceipt(DEMO_IDS.projects.hoaMai, png, 'a.png'), 401, 'AUTH_REQUIRED')
-  setSessionUser(U.khanh)
-  await rejectsWith(uploadReceipt(DEMO_IDS.projects.hoaMai, png, 'a.png'), 403, 'NOT_TREASURER')
+  await rejectsWith(uploadReceipt(projectId, png, 'a.png'), 401, 'AUTH_REQUIRED')
   setSessionUser(U.mai)
-  await rejectsWith(uploadReceipt(DEMO_IDS.projects.hoaMai, png, 'a.png'), 503, 'UPLOAD_UNAVAILABLE')
+  await rejectsWith(uploadReceipt(projectId, png, 'a.png'), 403, 'NOT_COORDINATOR')
+  setSessionUser(U.khanh)
+  const proof = await uploadReceipt(projectId, png, 'a.png')
+  const input = { needItemId, amount: 60, description: 'Mua thêm 1 bình gas mini cho nồi canh', receiptFileId: proof.id }
+  setSessionUser(null)
+  await rejectsWith(getFile(proof.id), 404, 'FILE_NOT_FOUND')
+  setSessionUser(U.khanh)
+  await rejectsWith(recordExpense(projectId, input), 409, 'PENDING_LEGACY_EXPENSES')
+  await rejectsWith(reviewExpense(pending.id, { decision: 'reject' }), 422, 'REASON_REQUIRED')
+  assert.equal((await reviewExpense(pending.id, { decision: 'approve' })).reviewedBy?.id, U.khanh)
+  await rejectsWith(recordExpense(projectId, { ...input, receiptFileId: crypto.randomUUID() }), 422, 'INVALID_RECEIPT_FILE')
+  await rejectsWith(recordExpense(projectId, { ...input, amount: 61 }), 409, 'EXCEEDS_BALANCE')
+  const recorded = await recordExpense(projectId, input)
+  assert.equal(recorded.status, 'approved')
+  assert.equal(recorded.reviewedBy, null)
+  await rejectsWith(recordExpense(projectId, input), 422, 'INVALID_RECEIPT_FILE')
+  const nextProof = await uploadReceipt(projectId, png, 'b.png')
+  await rejectsWith(recordExpense(projectId, { ...input, amount: 1, receiptFileId: nextProof.id }), 409, 'EXCEEDS_BALANCE')
+  setSessionUser(null)
+  assert.deepEqual((await getProject(projectId)).expenses.find((e) => e.id === recorded.id)?.receipt, proof)
+  assert.equal((await getFile(proof.id)).type, 'image/png')
+  const hidden = readStore()
+  hidden.projects.find((project) => project.id === projectId)!.hiddenAt = '2026-09-15T00:00:00Z'
+  writeStore(hidden)
+  setSessionUser(U.khanh)
+  assert.equal((await getProject(projectId)).expenses.find((e) => e.id === recorded.id)?.receipt, null)
+  await rejectsWith(getFile(proof.id), 404, 'FILE_NOT_FOUND')
 })
 
 test('đánh giá AI ở bản chạy thử: kiểm quyền như backend, rồi báo không có máy chủ AI', async () => {

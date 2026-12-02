@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { needsDispositionPlan, validateDispositionPlan } from './cancellation.ts'
+import { needsDispositionPlan, needsDispositionPlanFromTotals, validateDispositionPlan } from './cancellation.ts'
+
+test('chỉ tiền hoặc hiện vật đã xác nhận mới yêu cầu phương án', () => {
+  assert.equal(needsDispositionPlanFromTotals([{ kind: 'money', confirmedQty: 0 }, { kind: 'labor', confirmedQty: 2 }]), false)
+  assert.equal(needsDispositionPlanFromTotals([{ kind: 'money', confirmedQty: 10 }]), true)
+  assert.equal(needsDispositionPlanFromTotals([{ kind: 'goods', confirmedQty: 1 }]), true)
+})
 
 test('phương án xử lý bắt buộc khi đã có khoản được xác nhận', () => {
   assert.equal(needsDispositionPlan([{ status: 'committed' }, { status: 'cancelled' }]), false)

@@ -1,4 +1,7 @@
-import type { Contribution } from './types.ts'
+import type { Contribution, NeedItem } from './types.ts'
+
+export const needsDispositionPlanFromTotals = (needs: Pick<NeedItem, 'kind' | 'confirmedQty'>[]) =>
+  needs.some(({ kind, confirmedQty }) => (kind === 'money' || kind === 'goods') && confirmedQty > 0)
 
 /** Phương án xử lý khi huỷ (DA-12, C5): 10–1000 ký tự sau trim, công khai cùng lý do huỷ. */
 export const DISPOSITION_PLAN = { min: 10, max: 1000 } as const

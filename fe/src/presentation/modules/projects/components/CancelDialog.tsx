@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Ban } from 'lucide-react'
 import { toast } from 'sonner'
-import { DISPOSITION_PLAN, needsDispositionPlan, validateDispositionPlan } from '@gomnang/domain/cancellation.ts'
+import { DISPOSITION_PLAN, needsDispositionPlanFromTotals, validateDispositionPlan } from '@gomnang/domain/cancellation.ts'
 import { MIN_CANCEL_REASON_LENGTH } from '@gomnang/domain/rules.ts'
 import { cancelProject } from '@/libs/api/index.ts'
 import { ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
@@ -23,14 +23,15 @@ export function CancelDialog({ project, mode, onChanged, children }: Pick<PanelP
   const [plan, setPlan] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const { busy, error, run, clear } = useAction()
-  const planRequired = needsDispositionPlan(project.contributions)
+  const planRequired = needsDispositionPlanFromTotals(project.needs)
   const pending = project.contributions.filter((c) => c.status === 'committed').length
   // Máy chủ trả lỗi theo ô (400/422 + details): hiện dưới ô, giống lỗi bắt ở trình duyệt.
-  const errors = { ...local, ...(error?.details ?? {}) }
+  const errors: Record<string, string> = { ...local, ...(error?.details ?? {}), ...(error?.code === 'REASON_REQUIRED' ? { reason: error.message } : {}) }
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
     const found: Record<string, string> = {}
+    if (busy) return
     if (reason.trim().length < MIN_CANCEL_REASON_LENGTH) found.reason = `Ghi lý do ít nhất ${MIN_CANCEL_REASON_LENGTH} ký tự.`
     const planError = validateDispositionPlan(plan, planRequired)
     if (planError) found.dispositionPlan = planError
@@ -59,18 +60,18 @@ export function CancelDialog({ project, mode, onChanged, children }: Pick<PanelP
       }}
     >
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={submit} noValidate className="space-y-4">
           <DialogHeader>
             <DialogTitle>Huỷ dự án này?</DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-2">
-                <p>Dự án vẫn hiện công khai kèm lý do và phương án xử lý, để người đã góp sức biết chuyện gì xảy ra. Không hoàn tác được.</p>
+                <p>Người có quyền xem dự án sẽ thấy lý do huỷ và phương án xử lý đã nhập. Không hoàn tác được.</p>
                 {pending > 0 && <p><strong className="text-foreground">{pending} cam kết chưa bàn giao</strong> sẽ tự huỷ.</p>}
               </div>
             </DialogDescription>
           </DialogHeader>
-          <ErrorAlert error={error?.details ? null : error} />
+          <ErrorAlert error={errors.reason || errors.dispositionPlan ? null : error} />
           <Field id="cancel-reason" label="Lý do huỷ" required error={errors.reason} hint={`Tối thiểu ${MIN_CANCEL_REASON_LENGTH} ký tự`}>
             <Textarea
               {...a11yProps('cancel-reason', errors.reason, true)}
@@ -91,6 +92,7 @@ export function CancelDialog({ project, mode, onChanged, children }: Pick<PanelP
           >
             <Textarea
               {...a11yProps('cancel-dispositionPlan', errors.dispositionPlan, true)}
+              aria-required={planRequired}
               rows={3}
               maxLength={DISPOSITION_PLAN.max}
               placeholder="Ví dụ: Hoàn lại toàn bộ tiền cho từng người góp trong 7 ngày; gạo đã nhận chuyển cho bếp ăn phường."
