@@ -1,16 +1,58 @@
 import { createHash } from 'node:crypto'
-import { canPledgeForProject, canViewProject } from '@gomnang/domain/rules.ts'
+import { canPledgeForProject, canViewProject, requireProjectUser } from '@gomnang/domain/rules.ts'
+import { isMoneyReconciliationStatus } from '@gomnang/domain/money.ts'
 import { isMoneyNeedOpen, isProjectOpenForMoney } from '@gomnang/domain/money-transfer.ts'
-import type { UserRow } from '@gomnang/domain/types.ts'
+import { PUBLIC_PROJECT_STATUSES, type UserRow } from '@gomnang/domain/types.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { insertFile } from '../transparency/transparency.repository.ts'
 import type { ContributionsDeps } from './contributions.types.ts'
-import { projectNotFound } from './contributions.service.ts'
-import type { parseMoneyMetadata } from './money-contributions.schema.ts'
+import { moneyTotalOutOfRange, projectNotFound } from './contributions.service.ts'
+import { parseConfirmMoney, parseMoneyQueueStatuses, type parseMoneyMetadata } from './money-contributions.schema.ts'
 import type { MoneyProofUpload } from './money-contributions.upload.ts'
-import { findExistingDeclaration, firstReceipt, insertDeclaration, insertFirstProof } from './money-contributions.repository.ts'
+import { findExistingDeclaration, findMoneyContribution, firstReceipt, fitsMoneyConfirmationTotal, insertDeclaration, insertFirstProof, listMoneyForOwner, setMoneyConfirmed } from './money-contributions.repository.ts'
 
 const acceptingError = () => new HttpError(409, 'PROJECT_NOT_ACCEPTING', 'Hiện không thể tiếp nhận khoản khai báo.')
+const moneyNotFound = () => new HttpError(404, 'MONEY_CONTRIBUTION_NOT_FOUND', 'Không tìm thấy khoản tiền.')
+const notSubmitted = () => new HttpError(409, 'MONEY_CONTRIBUTION_NOT_SUBMITTED', 'Khoản tiền không còn ở trạng thái Chờ xác nhận.')
+
+export async function listProjectMoney(deps: ContributionsDeps, projectId: string, actor: UserRow, status: unknown) {
+  return deps.db.transaction(async (tx) => {
+    const project = await deps.projects.findProject(tx, projectId)
+    if (!project || actor.role !== 'user' || actor.id !== project.coordinatorId || !PUBLIC_PROJECT_STATUSES.includes(project.status))
+      throw projectNotFound()
+    return listMoneyForOwner(tx, project.id, parseMoneyQueueStatuses(status))
+  }, { isolationLevel: 'repeatable read' })
+}
+
+export async function confirmMoneyContribution(deps: ContributionsDeps, id: string, actor: UserRow, input: unknown) {
+  const result = await deps.db.transaction(async (tx) => {
+    const initial = await findMoneyContribution(tx, id)
+    if (!initial) throw moneyNotFound()
+    const project = await deps.projects.findProject(tx, initial.projectId, { lock: true })
+    const row = await findMoneyContribution(tx, id)
+    if (!project || !row || row.projectId !== project.id || (actor.id !== project.coordinatorId && actor.id !== row.contributorId))
+      throw moneyNotFound()
+    ensure(requireProjectUser(actor))
+    if (actor.id === row.contributorId) throw new HttpError(403, 'SELF_CONFIRMATION', 'Bạn không thể tự xác nhận khoản mình gửi.')
+    parseConfirmMoney(input)
+    if (row.status !== 'submitted') throw notSubmitted()
+    if (!isMoneyReconciliationStatus(project.status))
+      throw new HttpError(409, 'PROJECT_NOT_RECONCILABLE', 'Dự án hiện không cho xác nhận khoản tiền.')
+
+    const locked = await deps.contributions.lockNeedWithTotals(tx, row.needItemId, project.id)
+    if (!locked || locked.need.kind !== 'money' || locked.need.unit !== 'VND')
+      throw new HttpError(409, 'PROJECT_NOT_RECONCILABLE', 'Hạng mục của khoản tiền hiện không thể đối soát.')
+    if (!(await fitsMoneyConfirmationTotal(tx, row))) throw moneyTotalOutOfRange()
+    if (!(await setMoneyConfirmed(tx, row.id, project.id, actor.id))) throw notSubmitted()
+    await deps.audit.appendAudit(tx, { projectId: project.id, entityType: 'contribution', entityId: row.id,
+      fromState: 'submitted', toState: 'confirmed', actorId: actor.id, reason: null })
+    const [item] = await listMoneyForOwner(tx, project.id, ['confirmed'], row.id)
+    if (!item) throw new Error('Confirmed contribution could not be read in its transaction')
+    return item
+  })
+  deps.events?.publish(result.projectId)
+  return result
+}
 
 export async function declareMoneyContribution(deps: ContributionsDeps, projectId: string, actor: UserRow, key: string,
   metadata: ReturnType<typeof parseMoneyMetadata>, proof: MoneyProofUpload) {

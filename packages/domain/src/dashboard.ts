@@ -13,6 +13,7 @@ import {
 } from './types.ts'
 import { toSummary } from './views.ts'
 import { isPublicProject } from './public-projects.ts'
+import { isMoneyReconciliationStatus } from './money.ts'
 
 /**
  * "Việc của tôi" và hồ sơ công khai — tính thẳng từ dữ liệu thô bằng đúng các luật trong rules.ts,
@@ -55,7 +56,8 @@ export type MyContribution = {
 export type Dashboard = { tasks: Task[]; projects: MyProject[]; contributions: MyContribution[] }
 
 export type DashboardSource = { projects: ProjectRow[]; needs: NeedRow[]; contributions: ContributionRow[]; expenses: ExpenseRow[];
-  privateMoney?: import('./money-contributions.ts').PrivateMoneyContribution[]; pendingMoney?: ReadonlyMap<string, number> }
+  privateMoney?: import('./money-contributions.ts').PrivateMoneyContribution[]; pendingMoney?: ReadonlyMap<string, number>;
+  confirmedMoney?: ReadonlyMap<string, number>; submittedMoneyByProject?: ReadonlyMap<string, number> }
 
 export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: DashboardSource, today: string): Dashboard {
   const actor = { id: user.id, role: user.role }
@@ -68,6 +70,11 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
     if (!canViewProject(project, actor)) continue
     const isCoordinator = project.coordinatorId === user.id
     const contributions = src.contributions.filter((c) => c.projectId === project.id)
+
+    if (user.role === 'user' && isCoordinator && isMoneyReconciliationStatus(project.status)) {
+      const waiting = src.submittedMoneyByProject?.get(project.id) ?? 0
+      add(project, 'reconcile_money', waiting, `${waiting} khoản tiền chờ bạn đối soát.`)
+    }
 
     if (user.role === 'verifier' && !isCoordinator && project.status === 'pending_verification')
       add(project, 'review_project', 1, 'Mở hồ sơ đang chờ để nhận xác minh.')
@@ -106,7 +113,7 @@ export function buildDashboard(user: Pick<UserRow, 'id' | 'role'>, src: Dashboar
   const projects = src.projects
     .filter((p) => canViewProject(p, actor) && (p.coordinatorId === user.id || p.treasurerId === user.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map((p): MyProject => ({ ...toSummary(p, src.needs, src.contributions), role: p.coordinatorId === user.id ? 'coordinator' : 'treasurer' }))
+    .map((p): MyProject => ({ ...toSummary(p, src.needs, src.contributions, src.confirmedMoney), role: p.coordinatorId === user.id ? 'coordinator' : 'treasurer' }))
 
   const nameOf = new Map(src.projects.filter((p) => canViewProject(p, actor)).map((p) => [p.id, p.name]))
   const hiddenIds = new Set(src.projects.filter((p) => p.hiddenAt).map((p) => p.id))
@@ -192,7 +199,7 @@ export function toProfile(user: UserRow, src: Omit<DashboardSource, 'expenses'>)
     },
     projects: coordinated
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((p) => toSummary(p, src.needs, src.contributions)),
+      .map((p) => toSummary(p, src.needs, src.contributions, src.confirmedMoney)),
     helped,
   }
 }

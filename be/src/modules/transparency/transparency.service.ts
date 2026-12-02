@@ -26,9 +26,9 @@ export async function recordExpense(deps: TransparencyDeps, projectId: string, i
     // Khoá dòng dự án: hai khoản chi ghi cùng lúc không thể cùng tiêu một phần số dư.
     const project = await deps.projects.findProject(tx, projectId, { lock: true })
     if (!project || !canViewProject(project, user)) throw projectNotFound()
-    const { needs, contributions } = await deps.projects.loadChildren(tx, [projectId])
+    const { needs, contributions, confirmedMoney } = await deps.projects.loadChildren(tx, [projectId])
     const expenses = await deps.projects.listExpenses(tx, projectId)
-    const line = ledgerLines(toNeedItems(needs, contributions), expenses).find((l) => l.needItemId === input.needItemId)
+    const line = ledgerLines(toNeedItems(needs, contributions, confirmedMoney), expenses).find((l) => l.needItemId === input.needItemId)
     ensure(canRecordExpense(project, user, line, input))
     if (input.receiptFileId) {
       // Chỉ gắn được file chính mình vừa tải cho đúng dự án này và chưa gắn vào khoản chi nào.

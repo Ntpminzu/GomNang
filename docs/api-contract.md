@@ -273,13 +273,65 @@ Lỗi `400 BAD_REQUEST` khi sai part/header, `400 EMPTY_FILE`, `413 FILE_TOO_LAR
 
 Theo kết quả rà tích hợp, GET chi tiết của chủ có `pendingMoneyContributionCount` khi còn bill phải đối soát. `POST /api/projects/{id}/complete` kiểm dưới khóa dự án và trả 409 `PENDING_MONEY_CONTRIBUTIONS`. Đếm các trạng thái `submitted` hoặc `needs_info`. Các lượt đọc công khai tiếp tục dựa trên tiền đã xác nhận. [Ghi chú rà soát năm ticket](evidence/scrum-38-32-39-43-45-review.md)
 
-FE ở chế độ HTTP mở gửi bill và hiển thị dòng **Chờ xác nhận** tại `GET /api/me/dashboard`. Sáu route dưới đây là đề xuất cho SCRUM-47 đến 52. FE chỉ bật các màn tương ứng trong mock cho đến khi BE hỗ trợ.
+FE ở chế độ HTTP mở gửi bill và hiển thị trạng thái khoản đã gửi tại `GET /api/me/dashboard`. Cờ màn đối soát, quản lý khoản tiền và lịch sử của FE vẫn chỉ bật trong mock. Các phần sau đây tiếp tục theo ticket riêng.
 
 | Màn được bật khi API sẵn sàng | Route đề xuất |
 |---|---|
-| Đối soát | `GET /api/projects/{id}/money-contributions`, `PATCH /api/money-contributions/{id}`, `POST /api/money-contributions/{id}/public-image` |
+| Ảnh đã che khi đối soát | `POST /api/money-contributions/{id}/public-image` và các field ảnh tương ứng khi xác nhận (SCRUM-51) |
 | Khoản tiền của tôi | `GET /api/me/money-contributions`, `POST /api/money-contributions/{id}/proofs`, dùng chung `PATCH /api/money-contributions/{id}` để rút |
 | Lịch sử tiền | `GET /api/projects/{id}/money-history` |
+
+### SCRUM-47 / FE-48 — chủ đối soát khoản tiền
+
+**BE đã kiểm thử cục bộ** trên `An_feature_scrum26` với migration `0028_money_reconciliation`, gồm ca xác nhận đồng thời trên PostgreSQL 18. SCRUM-16 dùng cùng dữ liệu xác nhận. Đợt tích hợp sau sẽ bật màn đối soát ở chế độ HTTP và kiểm luồng qua FE.
+
+`GET /api/projects/{id}/money-contributions?status=submitted,needs_info` yêu cầu phiên User là chủ dự án theo ID. Cho đọc ở `published`, `in_progress`, `cancelled`, `completed`, kể cả bị ẩn. `id` là UUID dự án. `status` là chuỗi enum phân cách bằng dấu phẩy, mặc định `submitted,needs_info`. Enum gồm `submitted`, `needs_info`, `confirmed`, `rejected`, `withdrawn`. Query sai trả `400 BAD_REQUEST`; không có phiên trả `401 AUTH_REQUIRED`; ID sai, dự án ngoài quyền hoặc ngoài trạng thái đọc trả `404 PROJECT_NOT_FOUND`. Trả `200 MoneyContribution[]` (cũ trước theo `createdAt`, hòa thì theo `id`), hoặc `[]`.
+
+`PATCH /api/money-contributions/{id}` dùng UUID khoản và JSON `{"action":"confirm"}`. Chủ có role User xác nhận khoản `submitted` của người khác ở dự án `published`, `in_progress` hoặc `cancelled`, kể cả khi bị ẩn. BE dùng nguyên `amountVnd` đã lưu, kể cả khi vượt mục tiêu. Cập nhật có điều kiện, ghi người xác nhận, thời điểm và audit trong cùng transaction, báo thay đổi dự án qua SSE sau commit. Trả `200 MoneyContribution` với `status: "confirmed"`, `decidedAt` là thời điểm xác nhận. Hàng chờ mặc định giảm một khoản và tổng thu tăng theo số tiền thực nhận. Luồng gửi bill mới vẫn dùng quyền và điều kiện SCRUM-45.
+
+BE kiểm tổng VND trong giao dịch bằng số nguyên chính xác. Giới hạn `9.007.199.254.740.991 VND` áp dụng cho hạng mục bị tác động và tổng thu VND của dự án. Chủ tự góp tiền và xác nhận cam kết VND đời cũ dùng cùng giới hạn và mã `409 MONEY_TOTAL_OUT_OF_RANGE`. `stats.confirmedUnits` ở danh mục vẫn là thống kê gộp nhiều loại đơn vị giữa các dự án và có thể làm tròn khi vượt miền số nguyên an toàn. Dùng số đã xác nhận theo hạng mục hoặc sổ thu để đối chiếu VND.
+
+Mẫu DTO của một dòng GET trước xác nhận. PATCH trả cùng cấu trúc với trạng thái và thời điểm mới.
+
+```json
+{
+  "id":"b6000000-0000-4000-8000-000000000001",
+  "projectId":"b6000000-0000-4000-8000-000000000002",
+  "projectName":"Sách cho thư viện",
+  "needItemId":"b6000000-0000-4000-8000-000000000003",
+  "needLabel":"Mua sách",
+  "amountVnd":125000,
+  "anonymous":true,
+  "status":"submitted",
+  "reason":null,
+  "contributor":{"id":"b6000000-0000-4000-8000-000000000004","name":"Minh"},
+  "proofs":[{"submissionNo":1,"submittedAt":"2026-12-02T02:00:00.000Z","transactionCode":"000125","transferTime":null,"image":{"id":"b6000000-0000-4000-8000-000000000005","name":"bill.png","mime":"image/png","size":6400}}],
+  "createdAt":"2026-12-02T02:00:00.000Z",
+  "decidedAt":null,
+  "duplicate":{"image":false,"transactionCode":false},
+  "publicImage":null
+}
+```
+
+Các field của DTO luôn có mặt. ID là UUID, thời điểm là ISO 8601, `amountVnd` là số nguyên VND dương, `anonymous` là boolean. `reason`, `transactionCode`, `transferTime`, `decidedAt` có thể là null. `proofs` theo `submissionNo` tăng dần; ảnh gốc dùng `proofs[n].image.id` gọi `GET /api/files/{id}` theo quyền chủ và người gửi. `duplicate` dùng hai cờ boolean của lần nộp mới nhất (null nếu thiếu proof). `publicImage` trả null trong 47/16. Công khai chỉ đọc số tổng, không nhận dữ liệu bill hay audit xác nhận riêng của chủ.
+
+| HTTP | Lỗi PATCH |
+|---|---|
+| 400 | `BAD_REQUEST` cho body khác schema, gồm thao tác yêu cầu bổ sung/từ chối hoặc field ảnh đã che. `MALFORMED_JSON` nếu JSON hỏng. |
+| 401 | `AUTH_REQUIRED` khi thiếu phiên. |
+| 403 | `SELF_CONFIRMATION` khi User là người gửi. `USER_ROLE_REQUIRED` khi tài khoản có quan hệ nhưng hiện mang role quản trị/xác minh. |
+| 404 | `MONEY_CONTRIBUTION_NOT_FOUND` khi ID sai, ngoài quyền hoặc dự án đã xóa. |
+| 409 | `MONEY_CONTRIBUTION_NOT_SUBMITTED` khi khoản đã đổi trạng thái, kể cả xác nhận đồng thời. `PROJECT_NOT_RECONCILABLE` khi dự án ngoài vòng đời xác nhận. `MONEY_TOTAL_OUT_OF_RANGE` khi tổng mới vượt miền số nguyên chính xác của JSON number. |
+
+### SCRUM-16 / FE-17 — việc đối soát của chủ dự án
+
+`GET /api/me/dashboard` dùng phiên hiện tại (401 khi thiếu phiên). BE thêm vào `tasks` đúng một mục cho mỗi dự án của User là chủ và có khoản `submitted` của người khác cần xác nhận. Chấp nhận dự án `published`, `in_progress`, `cancelled`, kể cả bị ẩn. Dự án đã xóa hoặc đã hoàn thành không có mục. Khoản `needs_info` vẫn nằm trong số chặn hoàn thành, không tính vào việc đang chờ chủ. Ví dụ phần `tasks` khi chỉ có một việc.
+
+```json
+{"tasks":[{"kind":"reconcile_money","projectId":"b6000000-0000-4000-8000-000000000002","projectName":"Sách cho thư viện","count":2,"detail":"2 khoản tiền chờ bạn đối soát."}]}
+```
+
+FE dùng `projectId` mở dự án và tab đối soát, và lấy ID khoản từ GET của 47. Khi hết khoản chờ, mục tương ứng biến mất. Các việc khác trong `tasks` tiếp tục xuất hiện theo quy tắc hiện hành. [Kế hoạch 47/16](superpowers/plans/2026-12-02-scrum-47-16.md)
 
 ### SCRUM-43 / FE-44 — hướng dẫn chuyển khoản và thông báo riêng
 
@@ -505,7 +557,7 @@ GET actions nhận các field tùy chọn: `action` thuộc `project_hidden | pr
 
 GET admin projects nhận `q` chuỗi trim tối đa 100, tìm tên không dấu, không phân biệt hoa thường hoặc UUID đầy đủ; ký tự `%`/`_` tìm theo chữ. `status` thuộc sáu trạng thái vòng đời hiện tại; `hidden` chỉ nhận chuỗi `true` hoặc `false`. Bỏ bộ lọc thì lấy mọi trạng thái còn tồn tại, gồm nháp, loại xóa mềm. Item gồm id/name/status/coordinator/moderation/pendingMoneyCount. GET detail trả ProjectDetail hiện có, gồm payout cho admin và pendingMoneyCount; không có hiddenBy hay email/password. Nhật ký riêng truy vấn actions theo targetId và targetType=project.
 
-`pendingMoneyCount` đếm số khoản góp thuộc need kind=money và status committed/delivered; không phải tổng tiền, không tính confirmed/cancelled hay khoản hiện vật. Trạng thái submitted/needs_info sẽ được bổ sung khi làm 47/49.
+`pendingMoneyCount` là số khoản đang mở. Gồm cam kết tiền cũ `committed`/`delivered` và khai báo tiền `submitted`/`needs_info`. Khoản đã xác nhận, đã hủy và hiện vật nằm ngoài số đếm.
 
 Body hide/restore chỉ có `reason` bắt buộc, trim rồi đếm **Unicode code point** bằng `[...reason].length`, từ 10 đến 1000; không nhận null hoặc ký tự U+0000. Body lỗi trả 400 BAD_REQUEST, lỗi lý do nằm ở details.reason, field lạ ở details["(body)"]. UUID sai, không tồn tại hoặc xóa mềm trả 404 PROJECT_NOT_FOUND. Không tự đổi vòng đời hoặc xóa dữ liệu. Lặp hide:409 PROJECT_ALREADY_HIDDEN; lặp restore:409 PROJECT_NOT_HIDDEN. Chỉ thao tác thành công mới ghi log và phát sự kiện sau commit; log lỗi rollback toàn bộ.
 
@@ -727,7 +779,7 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | --- | --- | --- | --- | --- |
 | [SCRUM-79](https://phaman0301.atlassian.net/browse/SCRUM-79) [SCRUM-14](https://phaman0301.atlassian.net/browse/SCRUM-14) | `PATCH /api/me/profile` | Chủ tài khoản đăng nhập. `displayName` 2–100 ký tự sau trim, `bio` 0–500 ký tự dạng văn bản thuần. | `200` kèm hồ sơ mới. `400` có lỗi từng trường. Tài khoản khóa `403`. `GET /api/users/{id}/profile` trả `bio` mới. | Wrapper response và cách xử lý field ngoài schema. |
 | [SCRUM-15](https://phaman0301.atlassian.net/browse/SCRUM-15) | `GET /api/users/{id}/profile` | Công khai; nguồn và count như mục18/15 phía trên. | Dự án ẩn/xóa không vào projects/helped/stats; whitelist dữ liệu định danh công khai. | BE đã kiểm local cùng PATCH79; Postman/human review còn chờ, phần lọc cơ bản kế thừa69. |
-| [SCRUM-16](https://phaman0301.atlassian.net/browse/SCRUM-16) [SCRUM-17](https://phaman0301.atlassian.net/browse/SCRUM-17) | `GET /api/me/dashboard` | Phiên hiện tại. | Thêm danh sách khoản chờ đối soát trên dự án mình điều phối, có ID để mở đúng nơi. Trả danh sách rỗng khi không có việc. | Tên danh sách và DTO từng dòng. |
+| [SCRUM-16](https://phaman0301.atlassian.net/browse/SCRUM-16) [SCRUM-17](https://phaman0301.atlassian.net/browse/SCRUM-17) | `GET /api/me/dashboard` | Phiên User là chủ dự án. | Thêm một mục `tasks[].kind: "reconcile_money"` mỗi dự án có khoản `submitted` của người khác, gồm `projectId`, `projectName`, `count`, `detail`. Bao gồm dự án bị ẩn hoặc đã hủy. | Kiểm luồng và bật màn đối soát trong đợt tích hợp FE. |
 | [SCRUM-18](https://phaman0301.atlassian.net/browse/SCRUM-18) [SCRUM-19](https://phaman0301.atlassian.net/browse/SCRUM-19) | `GET /api/projects` | Công khai; query hiện có, stats global/clamp theo1A2A. | items/total/stats dùng nguồn đủ điều kiện công khai; tìm/lọc không mở lại dự án ẩn. | BE/mock đã kiểm local; FE19/Postman/human review còn chờ. |
 | [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-21](https://phaman0301.atlassian.net/browse/SCRUM-21) | `GET /api/projects/{id}` | Contract permissions/projection tại mục SCRUM-20 phía trên, BE đã kiểm local. | Ma trận đọc, fieldnull/audit lọc,404 và giữ quyền hidden69. | FE21 tích hợp tabs/view/actions và accessLost khi reject; chưa nghiệm thu màn FE/Postman người dùng. |
 | [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23) | `POST /api/projects`, `PUT /api/projects/{id}` | Chủ dự án lấy từ phiên. Bỏ chọn `treasurerId`. Nháp có tiền bắt buộc một tài khoản thuộc chủ dự án, chọn ngân hàng từ danh mục. Mục tiêu từng hạng mục tiền ≤ 10 triệu VND. Bỏ hết nhu cầu tiền thì xóa thông tin nhận tiền khi lưu. | Tạo/sửa trả chi tiết nháp để mở lại form. FE hiển thị cảnh báo dữ liệu cũ bị gắn cờ. Mã hiện tại `201` khi tạo và `200` khi sửa. | Duyệt thiết kế `payout.bankCode`, danh mục và giới hạn chuỗi trong kế hoạch 22–24. |
@@ -769,7 +821,7 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | [SCRUM-41](https://phaman0301.atlassian.net/browse/SCRUM-41) [SCRUM-42](https://phaman0301.atlassian.net/browse/SCRUM-42) | `GET /api/projects/{id}/contributions/events` | Quyền đọc20/69; phần SSE đã triển khai theo1A/2A, kiểm290/290 và typecheck. | Giữ frameUS10; người ngoài gặp hide phải access-lost/đóng dù restore nhanh; mở mới404 khi ẩn, chủ/admin giữ stream theo phiên mới nhất. | FE42 xử lý cache/UI; Postman/human acceptance chờ. Ảnh đã che chờ51; chưa hoàn tất DoD41. |
 | [SCRUM-43](https://phaman0301.atlassian.net/browse/SCRUM-43) [SCRUM-44](https://phaman0301.atlassian.net/browse/SCRUM-44) | `GET /api/projects/{id}` | Theo quyền chi tiết dự án và điều kiện đang nhận tiền. | Khối ngân hàng, chủ tài khoản, số tài khoản đã được verifier xem, kèm gợi ý nội dung chuyển. Nếu ngừng nhận hoặc bị ẩn thì bỏ khối này trong response được phép đọc và kèm lý do. | Đã chốt trong mục SCRUM-43. |
 | [SCRUM-45](https://phaman0301.atlassian.net/browse/SCRUM-45) [SCRUM-46](https://phaman0301.atlassian.net/browse/SCRUM-46) | `POST /api/projects/{id}/money-contributions` | Người góp đăng nhập, khác chủ dự án. FE lấy ID hạng mục từ nút “Tôi đã góp tiền”. Người góp nhập số tiền nguyên dương VND và gửi ảnh JPEG/PNG/WebP ≤ 3 MiB. Có thể bỏ qua lựa chọn ẩn danh. Form không yêu cầu thông tin tài khoản, mã giao dịch hay thời điểm chuyển. | Tạo khoản chờ xác nhận và lần nộp đầu. Chủ tự đối chiếu bill với giao dịch thực nhận trước khi xác nhận ở 47. Trùng ảnh/mã giao dịch chỉ cảnh báo chủ dự án. Không tăng tổng thu khi nộp. Lỗi `400 EMPTY_FILE`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `409 PROJECT_NOT_ACCEPTING`, `403 SELF_PLEDGE`. | Đã chốt trong mục SCRUM-45. |
-| [SCRUM-47](https://phaman0301.atlassian.net/browse/SCRUM-47) [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | `GET /api/projects/{id}/money-contributions?status=`, `PATCH /api/money-contributions/{id}` | Chủ dự án xem hàng chờ từ cũ nhất, có ảnh gốc theo quyền. `action: "confirm"` để xác nhận. | GET ngoài phạm vi → `404`. Xác nhận tăng tổng thu một lần, cập nhật tiến độ và phát SSE sau commit. Xác nhận lặp → `409`. Tự xác nhận → `403 SELF_CONFIRMATION`. | Enum lọc, cấu trúc hàng chờ, cách liên kết ảnh đã che với xác nhận, response và mã `409`. |
+| [SCRUM-47](https://phaman0301.atlassian.net/browse/SCRUM-47) [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | `GET /api/projects/{id}/money-contributions?status=`, `PATCH /api/money-contributions/{id}` | Chủ dự án có role User đọc `MoneyContribution[]` theo thứ tự cũ nhất. Dùng `{"action":"confirm"}` cho khoản `submitted` của người khác. | PATCH trả `MoneyContribution` đã xác nhận, cộng đủ tiền một lần và phát SSE sau commit. Xác nhận lặp trả `409 MONEY_CONTRIBUTION_NOT_SUBMITTED`. | Yêu cầu bổ sung/từ chối ở 49 và ảnh đã che ở 51. Kiểm luồng FE khi bật màn đối soát. |
 | [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49) [SCRUM-50](https://phaman0301.atlassian.net/browse/SCRUM-50) | `PATCH /api/money-contributions/{id}`, `POST /api/money-contributions/{id}/proofs` | Chủ dự án dùng `request_info` hoặc `reject` kèm lý do. Người góp nộp lại ảnh ở trạng thái Cần bổ sung hoặc dùng `withdraw` khi còn Chờ xác nhận/Cần bổ sung. | Thiếu lý do → `422 REASON_REQUIRED`. Tối đa 3 lần nộp lại, lần thứ 4 chuyển Bị từ chối. Khoản đã đóng không nộp lại/rút được → `409`. Rút khoản vẫn được khi chủ dự án bị khóa hoặc dự án bị ẩn. | DTO theo action, upload ảnh nộp lại, response và mã lỗi khi vượt số lần nộp lại. |
 | [SCRUM-51](https://phaman0301.atlassian.net/browse/SCRUM-51) [SCRUM-52](https://phaman0301.atlassian.net/browse/SCRUM-52) | `GET /api/projects/{id}/money-history`, `GET /api/files/{id}` | Lịch sử cho người xem dự án công khai. Ảnh gốc chỉ người góp và chủ dự án đọc. | Chỉ hiển thị khoản đã xác nhận, tên công khai hoặc “Nhà hảo tâm ẩn danh”, số tiền, hạng mục, thời điểm và ảnh đã che. Chưa có ảnh đã che → `publicImage: null`. Ảnh công khai là tệp riêng và chỉ xuất hiện sau khi chủ dự án xác nhận đã che. Ngoài quyền → `404`. | Cấu trúc `publicImage` và thao tác upload/liên kết bản đã che. |
 | [SCRUM-53](https://phaman0301.atlassian.net/browse/SCRUM-53) [SCRUM-54](https://phaman0301.atlassian.net/browse/SCRUM-54) | `POST /api/projects/{id}/expenses`, `POST /api/projects/{id}/receipts` | Chủ dự án ghi chi. Khoản chi theo hạng mục, số tiền 1–1.000.000.000 VND, mục đích 10–500 ký tự, chứng từ đúng dự án (JPEG/PNG/WebP/PDF ≤ 3 MiB). | Chi có hiệu lực ngay, tổng thu chỉ tính khoản đã xác nhận, số dư = thu − chi theo hạng mục. `409 EXCEEDS_BALANCE`, `422 INVALID_RECEIPT_FILE`. Xử lý khoản chi chờ cũ theo quy trình cũ trước khi bật luồng mới. | DTO trạng thái và sổ thu chi, điều kiện giữ hoặc ngừng gọi endpoint review chi cũ. |

@@ -5,6 +5,7 @@ import type { Exec } from '../../infrastructure/database/client.ts'
 import { contributions, needItems } from '../../infrastructure/database/schema.ts'
 import { toNeedRow } from '../projects/projects.mapper.ts'
 import { toContributionRow } from './contributions.mapper.ts'
+import { confirmedMoneyByNeed } from './money-contributions.repository.ts'
 
 export async function findNeed(exec: Exec, id: string): Promise<NeedRow | null> {
   const [row] = await exec.select().from(needItems).where(eq(needItems.id, id))
@@ -16,7 +17,8 @@ export async function lockNeedWithTotals(exec: Exec, needId: string, projectId: 
   if (!row) return null
   const need = toNeedRow(row)
   const rows = await exec.select().from(contributions).where(eq(contributions.needItemId, needId))
-  const [totals] = toNeedItems([need], rows.map(toContributionRow))
+  const confirmedMoney = need.kind === 'money' ? await confirmedMoneyByNeed(exec, { needId }) : undefined
+  const [totals] = toNeedItems([need], rows.map(toContributionRow), confirmedMoney)
   return { need, totals }
 }
 

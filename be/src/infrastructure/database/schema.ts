@@ -449,14 +449,18 @@ export const moneyContributions = pgTable('money_contributions', {
   anonymous: boolean('anonymous').notNull().default(false),
   status: text('status').$type<MoneyContributionStatus>().notNull().default('submitted'),
   submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  confirmedBy: uuid('confirmed_by').references(() => users.id),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
   idempotencyKey: uuid('idempotency_key').notNull(),
   requestFingerprint: text('request_fingerprint').notNull(),
 }, (t) => [
   uniqueIndex('money_contributions_project_id_unique').on(t.projectId, t.id),
   uniqueIndex('money_contributions_retry').on(t.projectId, t.contributorId, t.idempotencyKey),
   index('money_contributions_donor_idx').on(t.contributorId, t.submittedAt),
+  index('money_contributions_queue_idx').on(t.projectId, t.status, t.submittedAt, t.id),
   check('money_contributions_amount_valid', sql`${t.amountVnd} between 1 and 9007199254740991`),
   check('money_contributions_status_valid', sql`${t.status} IN ('submitted','needs_info','rejected','withdrawn','confirmed')`),
+  check('money_contributions_confirmation_valid', sql`(${t.confirmedBy} IS NULL AND ${t.confirmedAt} IS NULL) OR (${t.confirmedBy} IS NOT NULL AND ${t.confirmedAt} IS NOT NULL AND ${t.status} = 'confirmed')`),
   foreignKey({ name: 'money_contributions_need_same_project', columns: [t.projectId, t.needItemId],
     foreignColumns: [needItems.projectId, needItems.id] }),
 ]).enableRLS()

@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { DashboardSource } from '@gomnang/domain/dashboard.ts'
+import { isMoneyReconciliationStatus } from '@gomnang/domain/money.ts'
 import type { UserRow } from '@gomnang/domain/types.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { contributions, expenses, projects } from '../../infrastructure/database/schema.ts'
@@ -7,7 +8,7 @@ import { loadChildren } from '../projects/projects.repository.ts'
 import { toProjectRow } from '../projects/projects.mapper.ts'
 import { toExpenseRow } from '../transparency/transparency.mapper.ts'
 import { publicProjectCondition } from '../projects/projects.public.ts'
-import { pendingMoneyCounts, privateMoneyRows } from '../contributions/money-contributions.repository.ts'
+import { pendingMoneyCounts, privateMoneyRows, submittedMoneyCounts } from '../contributions/money-contributions.repository.ts'
 
 /** Public profile is independent of private dashboard roles and never loads expenses. */
 export async function sourceForPublicProfile(exec: Exec, userId: string): Promise<Omit<DashboardSource, 'expenses'>> {
@@ -41,6 +42,10 @@ export async function sourceFor(exec: Exec, user: Pick<UserRow, 'id' | 'role'>):
   const ids = rows.map((r) => r.id)
   const children = await loadChildren(exec, ids)
   const expenseRows = ids.length ? (await exec.select().from(expenses).where(inArray(expenses.projectId, ids))).map(toExpenseRow) : []
-  const pendingMoney = await pendingMoneyCounts(exec, rows.filter((project) => project.coordinatorId === user.id).map((project) => project.id))
-  return { projects: rows.map(toProjectRow), ...children, expenses: expenseRows, privateMoney, pendingMoney }
+  const owned = rows.filter((project) => project.coordinatorId === user.id)
+  const pendingMoney = await pendingMoneyCounts(exec, owned.map((project) => project.id))
+  const submittedMoneyByProject = user.role === 'user'
+    ? await submittedMoneyCounts(exec, owned.filter((project) => isMoneyReconciliationStatus(project.status)).map((project) => project.id), user.id)
+    : undefined
+  return { projects: rows.map(toProjectRow), ...children, expenses: expenseRows, privateMoney, pendingMoney, submittedMoneyByProject }
 }

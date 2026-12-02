@@ -1,12 +1,16 @@
-import type { FileMeta, UserRef } from './types.ts'
+import type { FileMeta, ProjectStatus, UserRef } from './types.ts'
 
 /**
  * Khoản tiền người góp tự chuyển khoản rồi khai báo kèm ảnh (TC-01 → TC-08, SCRUM-39…52).
- * 43/45 theo kế hoạch của An (docs/superpowers/plans/2026-12-01-scrum-43.md, -45.md); 47/49/51 là đề xuất của FE.
+ * SCRUM-47 dùng MoneyContribution cho hàng chờ riêng của chủ và kết quả xác nhận.
  * Xem docs/api-contract.md mục "Đề xuất contract nhóm 1–4".
  */
 export const MONEY_STATUSES = ['submitted', 'needs_info', 'confirmed', 'rejected', 'withdrawn'] as const
 export type MoneyStatus = (typeof MONEY_STATUSES)[number]
+
+export function isMoneyReconciliationStatus(status: ProjectStatus): boolean {
+  return status === 'published' || status === 'in_progress' || status === 'cancelled'
+}
 export const MONEY_STATUS_LABEL: Record<MoneyStatus, string> = {
   submitted: 'Chờ xác nhận',
   needs_info: 'Cần bổ sung',
@@ -68,9 +72,12 @@ export type MoneyReceipt = { id: string; needItemId: string; amountVnd: number; 
 /** POST /api/money-contributions/{id}/proofs — nộp lại khi Cần bổ sung, cùng dạng multipart (đề xuất FE). */
 export type MoneyResubmitMetadata = { transactionCode?: string; transferTime?: string }
 
-/** PATCH /api/money-contributions/{id}. confirm cần publicImageFileId + redactionConfirmed nếu muốn công khai ảnh. */
+/** Request được BE hỗ trợ ở SCRUM-47. Số tiền xác nhận lấy từ khoản đã gửi. */
+export type ConfirmMoneyInput = { action: 'confirm' }
+
+/** PATCH /api/money-contributions/{id}. Các field ảnh đã che và thao tác khác thuộc các ticket sau. */
 export type MoneyActionInput =
-  | { action: 'confirm'; publicImageFileId?: string; redactionConfirmed?: boolean }
+  | (ConfirmMoneyInput & { publicImageFileId?: string; redactionConfirmed?: boolean })
   | { action: 'request_info' | 'reject'; reason: string }
   | { action: 'withdraw' }
 

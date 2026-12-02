@@ -1,5 +1,23 @@
 import { z } from 'zod'
+import { MONEY_CONTRIBUTION_STATUSES, OPEN_MONEY_CONTRIBUTION_STATUSES, type MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
+import type { ConfirmMoneyInput } from '@gomnang/domain/money.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
+
+const moneyStatuses = z.array(z.enum(MONEY_CONTRIBUTION_STATUSES)).nonempty()
+const confirmMoney = z.strictObject({ action: z.literal('confirm') })
+
+export function parseMoneyQueueStatuses(value: unknown): MoneyContributionStatus[] {
+  if (value === undefined) return [...OPEN_MONEY_CONTRIBUTION_STATUSES]
+  const result = moneyStatuses.safeParse(typeof value === 'string' ? value.split(',') : undefined)
+  if (!result.success) throw new HttpError(400, 'BAD_REQUEST', 'Bộ lọc trạng thái khoản tiền không hợp lệ.')
+  return [...new Set(result.data)]
+}
+
+export function parseConfirmMoney(value: unknown): ConfirmMoneyInput {
+  const result = confirmMoney.safeParse(value)
+  if (!result.success) throw new HttpError(400, 'BAD_REQUEST', 'Thao tác này chỉ nhận action confirm.')
+  return result.data
+}
 
 const metadataSchema = z.strictObject({
   needItemId: z.uuid(),

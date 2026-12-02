@@ -4,7 +4,9 @@ import { HttpError } from '../../common/errors/http-error.ts'
 import type { DashboardDeps } from './dashboard.types.ts'
 
 export async function myDashboard(deps: DashboardDeps, user: UserRow) {
-  return buildDashboard(user, await deps.dashboard.sourceFor(deps.db, user), deps.today())
+  // Totals and work counts must observe the same confirmation state.
+  const source = await deps.db.transaction((tx) => deps.dashboard.sourceFor(tx, user), { isolationLevel: 'repeatable read' })
+  return buildDashboard(user, source, deps.today())
 }
 
 export async function profile(deps: DashboardDeps, id: string) {

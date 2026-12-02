@@ -1,7 +1,8 @@
-import { and, count, eq, inArray, type SQL } from 'drizzle-orm'
-import { OPEN_MONEY_CONTRIBUTION_STATUSES, type MoneyContributionReceipt, type PrivateMoneyContribution } from '@gomnang/domain/money-contributions.ts'
+import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm'
+import { OPEN_MONEY_CONTRIBUTION_STATUSES, type MoneyContributionReceipt, type MoneyContributionStatus, type PrivateMoneyContribution } from '@gomnang/domain/money-contributions.ts'
+import type { MoneyContribution } from '@gomnang/domain/money.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { contributionProofs, moneyContributions } from '../../infrastructure/database/schema.ts'
+import { contributionProofs, contributions, files, moneyContributions, needItems, projects, users } from '../../infrastructure/database/schema.ts'
 
 type MoneyRow = typeof moneyContributions.$inferSelect
 
@@ -52,4 +53,99 @@ export async function pendingMoneyCounts(exec: Exec, projectIds: string[]) {
       inArray(moneyContributions.projectId, projectIds), inArray(moneyContributions.status, [...OPEN_MONEY_CONTRIBUTION_STATUSES]),
     )).groupBy(moneyContributions.projectId)
   return new Map(rows.map((row) => [row.projectId, row.total]))
+}
+
+export async function submittedMoneyCounts(exec: Exec, projectIds: string[], coordinatorId: string) {
+  if (!projectIds.length) return new Map<string, number>()
+  const rows = await exec.select({ projectId: moneyContributions.projectId, total: count() })
+    .from(moneyContributions).where(and(
+      inArray(moneyContributions.projectId, projectIds), eq(moneyContributions.status, 'submitted'),
+      ne(moneyContributions.contributorId, coordinatorId),
+    )).groupBy(moneyContributions.projectId)
+  return new Map(rows.map((row) => [row.projectId, row.total]))
+}
+
+export async function findMoneyContribution(exec: Exec, id: string) {
+  const [row] = await exec.select().from(moneyContributions).where(eq(moneyContributions.id, id)).limit(1)
+  return row ?? null
+}
+
+export async function listMoneyForOwner(exec: Exec, projectId: string, statuses: MoneyContributionStatus[],
+  contributionId?: string): Promise<MoneyContribution[]> {
+  const rows = await exec.select({ money: moneyContributions, projectName: projects.name,
+    needLabel: needItems.label, contributorName: users.displayName,
+  }).from(moneyContributions)
+    .innerJoin(projects, eq(projects.id, moneyContributions.projectId))
+    .innerJoin(needItems, eq(needItems.id, moneyContributions.needItemId))
+    .innerJoin(users, eq(users.id, moneyContributions.contributorId))
+    .where(and(eq(moneyContributions.projectId, projectId), inArray(moneyContributions.status, statuses),
+      contributionId ? eq(moneyContributions.id, contributionId) : undefined))
+    .orderBy(asc(moneyContributions.submittedAt), asc(moneyContributions.id))
+  if (!rows.length) return []
+
+  const proofs = await exec.select({ proof: contributionProofs,
+    image: { id: files.id, name: files.name, mime: files.mime, size: files.size },
+  }).from(contributionProofs).innerJoin(files, eq(files.id, contributionProofs.originalFileId))
+    .where(and(eq(contributionProofs.projectId, projectId), inArray(contributionProofs.contributionId, rows.map(({ money }) => money.id))))
+    .orderBy(asc(contributionProofs.submissionNo))
+  const proofsByContribution = new Map<string, typeof proofs>()
+  for (const entry of proofs) {
+    const id = entry.proof.contributionId
+    const group = proofsByContribution.get(id)
+    if (group) group.push(entry)
+    else proofsByContribution.set(id, [entry])
+  }
+
+  return rows.map(({ money, projectName, needLabel, contributorName }) => {
+    const entries = proofsByContribution.get(money.id) ?? []
+    const lastProof = entries.at(-1)?.proof
+    return {
+      id: money.id, projectId: money.projectId, projectName, needItemId: money.needItemId, needLabel,
+      amountVnd: money.amountVnd, anonymous: money.anonymous, status: money.status, reason: null,
+      contributor: { id: money.contributorId, name: contributorName },
+      proofs: entries.map(({ proof, image }) => ({
+        submissionNo: proof.submissionNo, submittedAt: proof.submittedAt.toISOString(),
+        transactionCode: proof.transactionCode, transferTime: proof.transferTime?.toISOString() ?? null, image,
+      })),
+      createdAt: money.submittedAt.toISOString(), decidedAt: money.confirmedAt?.toISOString() ?? null,
+      duplicate: lastProof ? { image: lastProof.duplicateImage, transactionCode: lastProof.duplicateTransactionCode } : null,
+      publicImage: null,
+    }
+  })
+}
+
+export async function setMoneyConfirmed(exec: Exec, id: string, projectId: string, actorId: string) {
+  const [changed] = await exec.update(moneyContributions)
+    .set({ status: 'confirmed', confirmedBy: actorId, confirmedAt: sql`clock_timestamp()` })
+    .where(and(eq(moneyContributions.id, id), eq(moneyContributions.projectId, projectId), eq(moneyContributions.status, 'submitted')))
+    .returning({ id: moneyContributions.id })
+  return !!changed
+}
+
+export async function confirmedMoneyByNeed(exec: Exec, scope: { projectIds: string[] } | { needId: string }): Promise<Map<string, number>> {
+  if ('projectIds' in scope && !scope.projectIds.length) return new Map()
+  const scopeFilter = 'projectIds' in scope ? inArray(moneyContributions.projectId, scope.projectIds) : eq(moneyContributions.needItemId, scope.needId)
+  const rows = await exec.select({ needItemId: moneyContributions.needItemId, total: sql<string>`sum(${moneyContributions.amountVnd})::text` })
+    .from(moneyContributions).where(and(scopeFilter, eq(moneyContributions.status, 'confirmed'))).groupBy(moneyContributions.needItemId)
+  return new Map(rows.map(({ needItemId, total }) => [needItemId, Number(total)]))
+}
+
+/** Evaluate both serialized totals before converting a new aggregate to a JavaScript number. */
+export async function fitsMoneyConfirmationTotal(exec: Exec, money: Pick<MoneyRow, 'projectId' | 'needItemId' | 'amountVnd'>,
+  { alreadyCommitted = false } = {}) {
+  const [bills] = await exec.select({
+    project: sql<string>`coalesce(sum(${moneyContributions.amountVnd}), 0)::text`,
+    need: sql<string>`coalesce(sum(${moneyContributions.amountVnd}) filter (where ${moneyContributions.needItemId} = ${money.needItemId}), 0)::text`,
+  }).from(moneyContributions).where(and(eq(moneyContributions.projectId, money.projectId), eq(moneyContributions.status, 'confirmed')))
+  const [legacy] = await exec.select({
+    project: sql<string>`coalesce(sum(${contributions.quantity}) filter (where ${contributions.status} = 'confirmed'), 0)::text`,
+    need: sql<string>`coalesce(sum(${contributions.quantity}) filter (where ${contributions.needItemId} = ${money.needItemId}
+      and ${contributions.status} in ('committed', 'delivered', 'confirmed')), 0)::text`,
+  }).from(contributions).innerJoin(needItems, eq(needItems.id, contributions.needItemId))
+    .where(and(eq(contributions.projectId, money.projectId), eq(needItems.kind, 'money'), eq(needItems.unit, 'VND')))
+  const amount = BigInt(money.amountVnd)
+  const addsToCommitted = alreadyCommitted ? 0n : amount
+  const max = BigInt(Number.MAX_SAFE_INTEGER)
+  return BigInt(bills.project) + BigInt(legacy.project) + amount <= max &&
+    BigInt(bills.need) + BigInt(legacy.need) + addsToCommitted <= max
 }

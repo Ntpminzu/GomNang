@@ -76,7 +76,7 @@ export async function listQueue(exec: Exec, viewer: UserRow): Promise<QueueItem[
   const userMap = await usersById(exec, rows.map((p) => p.coordinatorId))
 
   return rows.map((p) => ({
-    ...toSummary(p, children.needs, children.contributions),
+    ...toSummary(p, children.needs, children.contributions, children.confirmedMoney),
     coordinator: userRef(userMap, p.coordinatorId),
     latestAssessment: latestAssessment(assessmentRows, p.id),
   }))

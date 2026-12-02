@@ -13,11 +13,14 @@ export function projectDetailForViewer(data: ProjectDetailData, viewer: Actor | 
   if ((context === 'admin' && viewer?.role !== 'admin') || !canViewProject(projectRefFromDetail(data), viewer)) return null
   const permissions = buildProjectPermissions(data, viewer, context)
   const { pendingMoneyContributionCount, ...detail } = data
+  const audit = viewer?.role === 'user' && viewer.id === data.coordinator.id
+    ? data.auditLog
+    : data.auditLog.filter((entry) => !(entry.entityType === 'contribution' && entry.fromState === 'submitted' && entry.toState === 'confirmed'))
   return { ...detail, moderation: data.moderation ?? null, permissions,
     ...(viewer?.id === data.coordinator.id && pendingMoneyContributionCount !== undefined ? { pendingMoneyContributionCount } : {}),
     payout: permissions.view.payout ? data.payout : null,
     latestAssessment: permissions.view.assessment ? data.latestAssessment : null,
     rejectionReason: permissions.view.privateDossier ? data.rejectionReason : null,
-    auditLog: permissions.view.privateDossier ? data.auditLog.map((entry) => ({ ...entry })) : filterPublicProjectAudit(data.auditLog),
+    auditLog: permissions.view.privateDossier ? audit.map((entry) => ({ ...entry })) : filterPublicProjectAudit(audit),
   }
 }

@@ -1,0 +1,5 @@
+ALTER TABLE "money_contributions" ADD COLUMN "confirmed_by" uuid;--> statement-breakpoint
+ALTER TABLE "money_contributions" ADD COLUMN "confirmed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "money_contributions" ADD CONSTRAINT "money_contributions_confirmed_by_users_id_fk" FOREIGN KEY ("confirmed_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "money_contributions_queue_idx" ON "money_contributions" USING btree ("project_id","status","submitted_at","id");--> statement-breakpoint
+ALTER TABLE "money_contributions" ADD CONSTRAINT "money_contributions_confirmation_valid" CHECK (("money_contributions"."confirmed_by" IS NULL AND "money_contributions"."confirmed_at" IS NULL) OR ("money_contributions"."confirmed_by" IS NOT NULL AND "money_contributions"."confirmed_at" IS NOT NULL AND "money_contributions"."status" = 'confirmed'));

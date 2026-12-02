@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { canViewProject, requireProjectUser } from '@gomnang/domain/rules.ts'
 import { ACCEPTING_STATUSES, PUBLIC_PROJECT_STATUSES, type ProjectRow, type UserRow } from '@gomnang/domain/types.ts'
 import { validateNeedTargetQty, validatePayout, validateProjectGoal } from '@gomnang/domain/validate-project.ts'
+import { toNeedItems } from '@gomnang/domain/views.ts'
 import type { ChangeProjectInput, ChangeRequestSnapshot, ReviewChangeInput } from '@gomnang/domain/project-changes.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
@@ -45,12 +46,8 @@ async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectR
     if (goalError) errors.goal = goalError
   }
   if (patch.needItems || patch.payout) {
-    const { needs, contributions } = await deps.projects.loadChildren(exec, [project.id])
-    const needById = new Map(needs.map((need) => [need.id, need]))
-    const confirmedByNeed = new Map<string, number>()
-    for (const row of contributions) {
-      if (row.status === 'confirmed') confirmedByNeed.set(row.needItemId, (confirmedByNeed.get(row.needItemId) ?? 0) + row.quantity)
-    }
+    const { needs, contributions, confirmedMoney } = await deps.projects.loadChildren(exec, [project.id])
+    const needById = new Map(toNeedItems(needs, contributions, confirmedMoney).map((need) => [need.id, need]))
     if (patch.needItems) {
       const seen = new Set<string>()
       before.needItems = []
@@ -63,7 +60,7 @@ async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectR
         seen.add(id)
         before.needItems!.push({ id, targetQty: need.targetQty })
         const field = `needItems.${index}.targetQty`
-        const confirmed = confirmedByNeed.get(id) ?? 0
+        const confirmed = need.confirmedQty
         const targetError = validateNeedTargetQty(need.kind, targetQty)
         if (targetError) errors[field] = targetError
         else if (targetQty < confirmed) errors[field] = `Tối thiểu ${confirmed}.`

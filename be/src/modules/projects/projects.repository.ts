@@ -8,7 +8,7 @@ import type { ProjectDetailContext } from '@gomnang/domain/project-permissions.t
 import { toPublicSummaries } from '@gomnang/domain/views.ts'
 import { publicProjectCondition } from './projects.public.ts'
 import { visibleAssessmentReferences } from '../verification/verification.visibility.ts'
-import { pendingMoneyCounts } from '../contributions/money-contributions.repository.ts'
+import { confirmedMoneyByNeed, pendingMoneyCounts } from '../contributions/money-contributions.repository.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { aiRequests, assessments, auditLog, contributions, expenses, files, needItems, projectUpdates, projects, users } from '../../infrastructure/database/schema.ts'
 import { toExpenseRow, toUpdateRow } from '../transparency/transparency.mapper.ts'
@@ -38,10 +38,11 @@ export async function findProject(exec: Exec, id: string, opts: { lock?: boolean
 }
 
 export async function loadChildren(exec: Exec, projectIds: string[]) {
-  if (projectIds.length === 0) return { needs: [] as NeedRow[], contributions: [] as ContributionRow[] }
+  if (projectIds.length === 0) return { needs: [] as NeedRow[], contributions: [] as ContributionRow[], confirmedMoney: new Map<string, number>() }
   const needRows = await exec.select().from(needItems).where(inArray(needItems.projectId, projectIds)).orderBy(asc(needItems.position))
   const contributionRows = await exec.select().from(contributions).where(inArray(contributions.projectId, projectIds))
-  return { needs: needRows.map(toNeedRow), contributions: contributionRows.map(toContributionRow) }
+  const confirmedMoney = await confirmedMoneyByNeed(exec, { projectIds })
+  return { needs: needRows.map(toNeedRow), contributions: contributionRows.map(toContributionRow), confirmedMoney }
 }
 
 export async function listExpenses(exec: Exec, projectId: string): Promise<ExpenseRow[]> {
@@ -52,7 +53,7 @@ export async function loadDetail(exec: Exec, id: string, viewer?: UserRow | null
   const project = await findProject(exec, id)
   if (!project || (viewer !== undefined && !canViewProject(project, viewer))) return null
 
-  const { needs, contributions: contributionRows } = await loadChildren(exec, [id])
+  const { needs, contributions: contributionRows, confirmedMoney } = await loadChildren(exec, [id])
   const auditRows = (await exec.select().from(auditLog).where(eq(auditLog.projectId, id)).orderBy(asc(auditLog.at))).map(toAuditRow)
   const assessmentRows = (
     await exec.select().from(assessments).leftJoin(aiRequests, eq(assessments.aiRequestId, aiRequests.id)).where(eq(assessments.projectId, id))
@@ -77,6 +78,7 @@ export async function loadDetail(exec: Exec, id: string, viewer?: UserRow | null
     project,
     needs,
     contributions: contributionRows,
+    confirmedMoney,
     audit: auditRows,
     assessments: await visibleAssessmentReferences(exec, assessmentRows, viewer ?? null),
     updates: updateRows,
@@ -102,7 +104,7 @@ export async function listSummaries(exec: Exec, statuses: readonly ProjectStatus
     await exec.select().from(projects).where(and(publicProjectCondition(), inArray(projects.status, [...statuses]))).orderBy(desc(projects.createdAt))
   ).map(toProjectRow)
   const children = await loadChildren(exec, rows.map((p) => p.id))
-  return toPublicSummaries(rows, children.needs, children.contributions)
+  return toPublicSummaries(rows, children.needs, children.contributions, children.confirmedMoney)
 }
 
 /** Chỉ các trường đã công khai, phục vụ tìm đoạn nguồn cho chatbot. */

@@ -30,11 +30,12 @@ const COUNTS_AS_DELIVERED: ReadonlySet<ContributionStatus> = new Set(['delivered
 const sumQuantity = (rows: ContributionRow[]) => rows.reduce((total, c) => total + c.quantity, 0)
 const byTime = <T>(pick: (row: T) => string) => (a: T, b: T) => pick(a).localeCompare(pick(b))
 
-export function toNeedItems(needs: NeedRow[], contributions: ContributionRow[]): NeedItem[] {
+export function toNeedItems(needs: NeedRow[], contributions: ContributionRow[], confirmedMoney?: ReadonlyMap<string, number>): NeedItem[] {
   return [...needs]
     .sort((a, b) => a.position - b.position)
     .map((need) => {
       const forNeed = contributions.filter((c) => c.needItemId === need.id)
+      const receivedFromBills = need.kind === 'money' ? confirmedMoney?.get(need.id) ?? 0 : 0
       return {
         id: need.id,
         label: need.label,
@@ -43,14 +44,14 @@ export function toNeedItems(needs: NeedRow[], contributions: ContributionRow[]):
         targetQty: need.targetQty,
         shift: need.shift ?? null,
         moneyUnitReviewRequired: need.moneyUnitReviewRequired ?? false,
-        committedQty: sumQuantity(forNeed.filter((c) => COUNTS_AS_COMMITTED.has(c.status))),
-        deliveredQty: sumQuantity(forNeed.filter((c) => COUNTS_AS_DELIVERED.has(c.status))),
-        confirmedQty: sumQuantity(forNeed.filter((c) => c.status === 'confirmed')),
+        committedQty: sumQuantity(forNeed.filter((c) => COUNTS_AS_COMMITTED.has(c.status))) + receivedFromBills,
+        deliveredQty: sumQuantity(forNeed.filter((c) => COUNTS_AS_DELIVERED.has(c.status))) + receivedFromBills,
+        confirmedQty: sumQuantity(forNeed.filter((c) => c.status === 'confirmed')) + receivedFromBills,
       }
     })
 }
 
-export function toSummary(project: ProjectRow, needs: NeedRow[], contributions: ContributionRow[]): ProjectSummary {
+export function toSummary(project: ProjectRow, needs: NeedRow[], contributions: ContributionRow[], confirmedMoney?: ReadonlyMap<string, number>): ProjectSummary {
   return {
     id: project.id,
     name: project.name,
@@ -63,12 +64,14 @@ export function toSummary(project: ProjectRow, needs: NeedRow[], contributions: 
     needs: toNeedItems(
       needs.filter((n) => n.projectId === project.id),
       contributions.filter((c) => c.projectId === project.id),
+      confirmedMoney,
     ),
   }
 }
 
-export function toPublicSummaries(projects: readonly ProjectRow[], needs: NeedRow[], contributions: ContributionRow[]): ProjectSummary[] {
-  return projects.filter(isPublicProject).map((project) => toSummary(project, needs, contributions))
+export function toPublicSummaries(projects: readonly ProjectRow[], needs: NeedRow[], contributions: ContributionRow[],
+  confirmedMoney?: ReadonlyMap<string, number>): ProjectSummary[] {
+  return projects.filter(isPublicProject).map((project) => toSummary(project, needs, contributions, confirmedMoney))
 }
 
 export function toMember(user: UserRow): Member {
@@ -95,6 +98,7 @@ export type DetailSource = {
   project: ProjectRow
   needs: NeedRow[]
   contributions: ContributionRow[]
+  confirmedMoney?: ReadonlyMap<string, number>
   audit: AuditRow[]
   assessments: AssessmentRow[]
   updates: UpdateRow[]
@@ -111,7 +115,7 @@ export function toDetail(src: DetailSource): ProjectDetailData {
   const needById = new Map(needs.map((n) => [n.id, n]))
 
   return {
-    ...toSummary(project, needs, contributions),
+    ...toSummary(project, needs, contributions, src.confirmedMoney),
     goal: project.goal,
     coordinator: userRef(users, project.coordinatorId),
     treasurer: project.treasurerId ? userRef(users, project.treasurerId) : null,

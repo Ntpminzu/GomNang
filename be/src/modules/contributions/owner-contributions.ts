@@ -10,7 +10,8 @@ import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { idOf, parseBody } from '../../common/middleware/validation.ts'
 import { contributions, ownerContributionProofs } from '../../infrastructure/database/schema.ts'
 import { currentUser } from '../auth/auth.middleware.ts'
-import { projectNotFound } from './contributions.service.ts'
+import { moneyTotalOutOfRange, projectNotFound } from './contributions.service.ts'
+import { fitsMoneyConfirmationTotal } from './money-contributions.repository.ts'
 import type { ContributionsDeps } from './contributions.types.ts'
 
 const metadata = z.strictObject({
@@ -63,7 +64,11 @@ export const recordOwnContribution = (deps: ContributionsDeps): RequestHandler =
     const locked = await deps.contributions.lockNeedWithTotals(tx, input.needItemId, project.id)
     if (!locked || locked.need.projectId !== project.id) throw new HttpError(404, 'NEED_NOT_FOUND', 'Không tìm thấy hạng mục trong dự án.')
     ensure(canRecordOwnContribution(project, locked.totals, input.quantity, user))
-    if (locked.need.kind === 'money' && !bytes) throw new HttpError(422, 'PROOF_REQUIRED', 'Khoản tiền tự góp cần ảnh chứng từ.')
+    if (locked.need.kind === 'money') {
+      if (!bytes) throw new HttpError(422, 'PROOF_REQUIRED', 'Khoản tiền tự góp cần ảnh chứng từ.')
+      if (!(await fitsMoneyConfirmationTotal(tx, { projectId: project.id, needItemId: locked.need.id, amountVnd: input.quantity })))
+        throw moneyTotalOutOfRange()
+    }
     const [row] = await tx.insert(contributions).values({
       projectId: project.id, contributorId: user.id, needItemId: locked.need.id,
       quantity: input.quantity, ownerDeclarationKey: input.idempotencyKey, status: 'confirmed',

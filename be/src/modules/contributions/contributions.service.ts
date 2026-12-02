@@ -4,7 +4,9 @@ import type { CommitInput, TransitionInput, UserRow } from '@gomnang/domain/type
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
 import type { ContributionsDeps, ContributionStreamAccess } from './contributions.types.ts'
+import { fitsMoneyConfirmationTotal } from './money-contributions.repository.ts'
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
+export const moneyTotalOutOfRange = () => new HttpError(409, 'MONEY_TOTAL_OUT_OF_RANGE', 'Tổng tiền sau xác nhận vượt giới hạn biểu diễn chính xác.')
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 
 export async function assertCanViewContributions(deps: ContributionsDeps, projectId: string, user: UserRow | null): Promise<ContributionStreamAccess> {
@@ -71,6 +73,9 @@ export async function transitionContribution(deps: ContributionsDeps, id: string
       if (!canViewProject(project, user) && !(project.hiddenAt && ownWithdrawal)) throw contributionNotFound()
 
       ensure(canTransitionContribution(contribution, to, project, need.kind, user))
+      if (to === 'confirmed' && need.kind === 'money' && need.unit === 'VND' &&
+        !(await fitsMoneyConfirmationTotal(tx, { projectId: project.id, needItemId: need.id, amountVnd: contribution.quantity }, { alreadyCommitted: true })))
+        throw moneyTotalOutOfRange()
       const changed = await deps.contributions.setContributionStatus(tx, id, contribution.status, to)
       if (!changed) throw new HttpError(409, 'INVALID_TRANSITION', 'Trạng thái đóng góp đã thay đổi.')
       await deps.audit.appendAudit(tx, {

@@ -8,12 +8,21 @@ import { ensure } from '../../common/errors/http-error.ts'
 import { projectNotFound } from './contributions.service.ts'
 import type { ContributionsDeps } from './contributions.types.ts'
 import { parseMoneyMetadata } from './money-contributions.schema.ts'
-import { declareMoneyContribution } from './money-contributions.service.ts'
+import { confirmMoneyContribution, declareMoneyContribution, listProjectMoney } from './money-contributions.service.ts'
 import { readMoneyForm } from './money-contributions.upload.ts'
 
 export function moneyContributionRoutes(deps: ContributionsDeps, auth: RequestHandler) {
   const router = Router()
   const projectId = validateId('PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
+  const moneyId = validateId('MONEY_CONTRIBUTION_NOT_FOUND', 'Không tìm thấy khoản tiền.')
+  router.get('/api/projects/:id/money-contributions', auth, projectId, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store')
+    res.json(await listProjectMoney(deps, idOf(res), currentUser(res), req.query.status))
+  })
+  router.patch('/api/money-contributions/:id', auth, moneyId, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store')
+    res.json(await confirmMoneyContribution(deps, idOf(res), currentUser(res), req.body))
+  })
   router.post('/api/projects/:id/money-contributions', auth, projectId, async (req, res) => {
     const actor = currentUser(res)
     const project = await deps.projects.findProject(deps.db, idOf(res))
