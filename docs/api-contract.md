@@ -85,7 +85,7 @@ Lỗi từ error handler có dạng `{ "error": { "code": "...", "message": "...
 | POST | `/api/projects/{id}/cancel` | Điều phối, đang kêu gọi/thực hiện | 200 `ProjectDetail` |
 | POST | `/api/projects/{id}/contributions` | JWT, dự án nhận đóng góp, số lượng/quyền hợp lệ | 201 `Contribution` |
 | POST | `/api/contributions/{id}/transition` | Theo actor và loại đóng góp | 200 `Contribution` |
-| POST | `/api/projects/{id}/updates` | Điều phối/tài chính, dự án đã công khai | 201 `ProjectUpdate` |
+| POST | `/api/projects/{id}/updates` | User là chủ, dự án đang hiển thị và đã công khai | 201 `ProjectUpdate` |
 | POST | `/api/projects/{id}/expenses` | Tài chính, dự án đang nhận đóng góp | 201 `Expense` |
 | POST | `/api/expenses/{id}/review` | Điều phối khác người ghi | 200 `Expense` |
 | POST | `/api/projects/{id}/receipts` | Người phụ trách tài chính, dự án đang nhận đóng góp; body là nội dung file, tên ở header `x-file-name` | 201 `FileMeta` `{ id, name, mime, size }` |
@@ -112,7 +112,7 @@ Lỗi từ error handler có dạng `{ "error": { "code": "...", "message": "...
 | Complete / cancel | `{ report }` tối thiểu 30 ký tự / `{ reason }` tối thiểu 10 sau trim |
 | Cam kết | `{ needItemId, quantity }`; nguyên dương, không vượt phần còn thiếu |
 | Chuyển đóng góp | `{ to: "delivered" hoặc "confirmed" hoặc "cancelled", note? }`, note tối đa 500 |
-| Cập nhật | `{ body }`, 20–2000 ký tự theo schema/rule |
+| Cập nhật | `UpdateInput { body: string }`. Tối đa 2.000 ký tự trước trim và tối thiểu 20 ký tự sau trim. |
 | Ghi chi | `{ needItemId, amount, description, receiptFileId?, receiptUrl? }`; amount nguyên dương trong giới hạn quỹ, description 10–500; `receiptFileId` là file vừa tải của chính người ghi, cùng dự án, chưa gắn khoản chi khác (sai → 422 `INVALID_RECEIPT_FILE`); `receiptUrl` giữ cho dữ liệu cũ |
 | Tải chứng từ | Nội dung file thô (không multipart), JPEG/PNG/WebP/PDF ≤ 3 MB, loại nhận theo byte đầu file: rỗng 400 `EMPTY_FILE`, quá lớn 413 `FILE_TOO_LARGE`, sai loại 415 `UNSUPPORTED_FILE_TYPE` |
 
@@ -220,6 +220,46 @@ Khanh có thể đối chiếu DTO với màn hình tương ứng. Ví dụ HTTP
 | [SCRUM-39 / 40](superpowers/plans/2026-12-01-scrum-39.md) | Đã triển khai local trên `An_feature_scrum39`, chờ review nhánh. |
 | [SCRUM-43 / 44](superpowers/plans/2026-12-01-scrum-43.md) | Hướng dẫn chuyển tiền và thông báo riêng đã kiểm local trên `An_feature_scrum43`. |
 | [SCRUM-45 / 46](superpowers/plans/2026-12-01-scrum-45.md) | API và form gửi số tiền và ảnh bill đã kiểm local trên `An_feature_scrum45`. |
+
+### SCRUM-26 / FE-27 — quyền đăng cập nhật
+
+**Đã kiểm cục bộ trên `An_feature_scrum26`.** HTTP, mock và FE đã được đối chiếu với ma trận quyền và giới hạn nội dung. Ca Playwright dùng API thật để kiểm quyền hiện ô soạn, tác giả bài cũ và bài mới trên bảng tin công khai.
+
+`POST /api/projects/{id}/updates` nhận JSON `UpdateInput`. Chỉ User là chủ của dự án đang hiển thị ở `published`, `in_progress`, `completed` hoặc `cancelled` được đăng. FE dùng `ProjectDetail.permissions.actions.postUpdate` để hiện ô soạn, gửi `body` đã trim và tải lại bảng tin sau khi đăng. Các bài từ thủ quỹ cũ giữ nội dung, tác giả và thời điểm. FE bỏ nhãn **Tài chính** trên bảng tin.
+
+| Trường hợp | Kết quả |
+|---|---|
+| Chủ đủ quyền và nội dung hợp lệ | `201 ProjectUpdate`. Tác giả lấy từ phiên. Nội dung lưu sau trim. |
+| Thiếu thông tin xác thực | `401 AUTH_REQUIRED` |
+| Token sai, hết hạn hoặc phiên đã bị thu hồi | `401 INVALID_TOKEN` |
+| Thiếu `body`, sai kiểu hoặc chuỗi thô quá 2.000 ký tự | `400 BAD_REQUEST` |
+| Dự án ngoài quyền đọc, đã xóa hoặc ID sai | `404 PROJECT_NOT_FOUND` |
+| Admin hoặc Verifier có quyền đọc | `403 USER_ROLE_REQUIRED` |
+| User khác chủ có quyền đọc, gồm thủ quỹ cũ | `403 NOT_COORDINATOR` |
+| Chủ gửi tới dự án đang ẩn | `409 PROJECT_HIDDEN` |
+| Chủ gửi tới nháp hoặc hồ sơ chờ xác minh | `409 PROJECT_NOT_PUBLIC` |
+| Chủ đủ quyền gửi nội dung dưới 20 ký tự sau trim | `422 UPDATE_TOO_SHORT` |
+
+Request và response mẫu.
+
+```json
+{"body":"  Đã bàn giao 100 phần cơm cho các em tại mái ấm.  "}
+```
+
+```json
+{
+  "id": "70000000-0000-4000-8000-000000000042",
+  "author": {"id":"00000000-0000-4000-8000-000000000001","name":"Chủ dự án"},
+  "body": "Đã bàn giao 100 phần cơm cho các em tại mái ấm.",
+  "createdAt": "2026-12-02T06:00:00.000Z"
+}
+```
+
+```json
+{"error":{"code":"NOT_COORDINATOR","message":"Chỉ chủ dự án được đăng cập nhật."}}
+```
+
+[Kế hoạch và ca kiểm SCRUM-26](superpowers/plans/2026-12-02-scrum-26.md)
 
 ### SCRUM-45 / FE-46 — khai tiền và gửi ảnh giao dịch
 
@@ -692,7 +732,7 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | [SCRUM-20](https://phaman0301.atlassian.net/browse/SCRUM-20) [SCRUM-21](https://phaman0301.atlassian.net/browse/SCRUM-21) | `GET /api/projects/{id}` | Contract permissions/projection tại mục SCRUM-20 phía trên, BE đã kiểm local. | Ma trận đọc, fieldnull/audit lọc,404 và giữ quyền hidden69. | FE21 tích hợp tabs/view/actions và accessLost khi reject; chưa nghiệm thu màn FE/Postman người dùng. |
 | [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23) | `POST /api/projects`, `PUT /api/projects/{id}` | Chủ dự án lấy từ phiên. Bỏ chọn `treasurerId`. Nháp có tiền bắt buộc một tài khoản thuộc chủ dự án, chọn ngân hàng từ danh mục. Mục tiêu từng hạng mục tiền ≤ 10 triệu VND. Bỏ hết nhu cầu tiền thì xóa thông tin nhận tiền khi lưu. | Tạo/sửa trả chi tiết nháp để mở lại form. FE hiển thị cảnh báo dữ liệu cũ bị gắn cờ. Mã hiện tại `201` khi tạo và `200` khi sửa. | Duyệt thiết kế `payout.bankCode`, danh mục và giới hạn chuỗi trong kế hoạch 22–24. |
 | [SCRUM-24](https://phaman0301.atlassian.net/browse/SCRUM-24) [SCRUM-25](https://phaman0301.atlassian.net/browse/SCRUM-25) | `POST /api/projects/{id}/submit` | Chủ dự án gửi bản nháp đã lưu. Kiểm lại dữ liệu và thông tin nhận tiền nếu có nhu cầu tiền. | Thành công chuyển `pending_verification` và lưu bản chụp hồ sơ cùng đánh giá/audit trong transaction. Lỗi nghiệp vụ `422 VALIDATION_FAILED` theo field, giữ nháp. Response giữ ProjectDetail, API đọc lịch sử thực hiện ở 36/37. | Duyệt schema snapshot và phương án lưu trong kế hoạch 22–24. |
-| [SCRUM-26](https://phaman0301.atlassian.net/browse/SCRUM-26) [SCRUM-27](https://phaman0301.atlassian.net/browse/SCRUM-27) | `POST /api/projects/{id}/updates` | Chỉ chủ dự án ở trạng thái cho phép. Body hiện tại `{ body }`. | Trả cập nhật có tác giả, nội dung và thời điểm. Người ngoài bị từ chối. | Mã lỗi quyền theo schema mới. |
+| [SCRUM-26](https://phaman0301.atlassian.net/browse/SCRUM-26) [SCRUM-27](https://phaman0301.atlassian.net/browse/SCRUM-27) | `POST /api/projects/{id}/updates` | User là chủ ở một trong bốn trạng thái công khai và dự án đang hiển thị. JSON `{ body: string }`. | `201 ProjectUpdate`. User khác chủ có quyền đọc nhận `403 NOT_COORDINATOR`. | Xem quyền, schema và ví dụ ở mục SCRUM-26 / FE-27. |
 | [SCRUM-28](https://phaman0301.atlassian.net/browse/SCRUM-28) [SCRUM-29](https://phaman0301.atlassian.net/browse/SCRUM-29) | `POST /api/projects/{id}/complete` | Chủ dự án, body hiện tại `{ report }`. | Chặn khi còn khoản tiền chờ xác nhận hoặc cần bổ sung và còn khoản chi cũ thuộc diện chờ xử lý. Thành công đóng nhận đóng góp mới và phát sự kiện sau commit. | Mã lỗi và chi tiết khoản còn mở để FE hiển thị. |
 | [SCRUM-30](https://phaman0301.atlassian.net/browse/SCRUM-30) [SCRUM-31](https://phaman0301.atlassian.net/browse/SCRUM-31) | `POST /api/projects/{id}/cancel` | Chủ dự án gửi lý do. Phương án xử lý dài 10–1000 ký tự và bắt buộc nếu đã có tiền hoặc hiện vật được xác nhận. | Thiếu phương án trong trường hợp bắt buộc → `422`. Dự án đã hủy hiển thị lý do và phương án công khai, giữ khoản đã xác nhận và chặn góp hoặc nộp minh chứng mới. | Tên field gửi/trả và mã lỗi nghiệp vụ. Xem mẫu đề xuất bên dưới. |
 | [SCRUM-32](https://phaman0301.atlassian.net/browse/SCRUM-32) [SCRUM-33](https://phaman0301.atlassian.net/browse/SCRUM-33) | Đề nghị sửa dự án công khai và duyệt/trả yêu cầu. | Chủ dự án chỉ sửa mục tiêu, chỉ tiêu nhu cầu và tài khoản nhận tiền. Verifier độc lập duyệt/trả có lý do. | Trường ngoài phạm vi `400`. Đã có yêu cầu chờ `409`. Chỉ tiêu mới thấp hơn số đã xác nhận `422`. Bản công khai chỉ đổi sau khi duyệt. Khoản đã chuyển vào tài khoản cũ vẫn hợp lệ, banner đổi tài khoản hiện 30 ngày. | Method/path, DTO so sánh trước/sau, trạng thái và ngày đổi tài khoản. |

@@ -589,20 +589,87 @@ describe('API GOM NẮNG', () => {
     )
   })
 
-  test('bảng tin: nhóm dự án đăng, người ngoài không đăng được, tin mới nhất ở trên', async () => {
-    const hoaMai = DEMO_IDS.projects.hoaMai
+  test('SCRUM-26: API chỉ cho chủ đăng cập nhật và giữ tác giả bài cũ', async () => {
+    const path = `/api/projects/${DEMO_IDS.projects.hoaMai}`
     const mai = await s.login('mai@gomnang.test')
-    const body = { body: 'Thứ Bảy 9h tập kết ở mái ấm, cần 5 bạn phụ bếp chia phần cơm.' }
-    const denied = await s.call('POST', `/api/projects/${hoaMai}/updates`, { token: an, body })
-    assert.equal(denied.status, 403)
-    assert.equal(denied.body.error.code, 'NOT_TEAM_MEMBER')
-    assert.equal((await s.call('POST', `/api/projects/${hoaMai}/updates`, { token: mai, body: { body: 'ngắn' } })).status, 422)
+    const post = (token?: string, body: unknown = { body: 'Thứ Bảy 9h tập kết ở mái ấm để chia phần cơm.' }) =>
+      s.call('POST', path + '/updates', { token, body })
+    const before = await s.call('GET', path, { token: mai })
+    assert.equal(before.body.permissions.actions.postUpdate, false)
+    for (const token of [an, mai]) {
+      const denied = await post(token)
+      assert.equal(denied.status, 403)
+      assert.equal(denied.body.error.code, 'NOT_COORDINATOR')
+      assert.equal(denied.body.error.message, 'Chỉ chủ dự án được đăng cập nhật.')
+    }
+    const verifierDenied = await post(tam)
+    assert.equal(verifierDenied.status, 403)
+    assert.equal(verifierDenied.body.error.code, 'USER_ROLE_REQUIRED')
+    const guestDenied = await post()
+    assert.equal(guestDenied.status, 401)
+    assert.equal(guestDenied.body.error.code, 'AUTH_REQUIRED')
+    const invalidSession = await post('invalid-token')
+    assert.equal(invalidSession.status, 401)
+    assert.equal(invalidSession.body.error.code, 'INVALID_TOKEN')
 
-    const posted = await s.call('POST', `/api/projects/${hoaMai}/updates`, { token: mai, body })
-    assert.equal(posted.status, 201)
-    assert.equal(posted.body.author.name, 'Nguyễn Thị Mai')
-    const detail = await s.call('GET', `/api/projects/${hoaMai}`)
-    assert.equal(detail.body.updates[0].id, posted.body.id)
+    for (const body of [{}, { body: 20 }, { body: ' ' + 'x'.repeat(2000) }]) {
+      const malformed = await post(khanh, body)
+      assert.equal(malformed.status, 400)
+      assert.equal(malformed.body.error.code, 'BAD_REQUEST')
+    }
+    const short = await post(khanh, { body: ` ${'x'.repeat(19)} ` })
+    assert.equal(short.status, 422)
+    assert.equal(short.body.error.code, 'UPDATE_TOO_SHORT')
+    assert.deepEqual((await s.call('GET', path)).body.updates, before.body.updates)
+
+    const atMinimum = await post(khanh, { body: ` ${'x'.repeat(20)} `, authorId: U.mai })
+    assert.equal(atMinimum.status, 201)
+    assert.equal(atMinimum.body.body, 'x'.repeat(20))
+    assert.deepEqual(atMinimum.body.author, { id: U.khanh, name: 'Võ Tuấn Khanh' })
+    assert.match(atMinimum.body.createdAt, /Z$/)
+    const atMaximum = await post(khanh, { body: 'y'.repeat(2000) })
+    assert.equal(atMaximum.status, 201)
+    assert.equal(atMaximum.body.body.length, 2000)
+    const detail = await s.call('GET', path)
+    assert.equal(detail.body.updates[0].id, atMaximum.body.id)
+    assert.deepEqual(detail.body.updates.slice(2), before.body.updates)
+  })
+
+  test('SCRUM-26: kiểm lại trạng thái và quyền đọc khi gửi cập nhật', async () => {
+    const created = await s.call('POST', '/api/projects', { token: khanh, body: projectBody({ name: 'Bảng tin vòng đời thử nghiệm' }) })
+    assert.equal(created.status, 201)
+    const id = created.body.id as string
+    const path = `/api/projects/${id}`
+    const post = (token: string, text = 'Đã đối chiếu báo cáo và liên hệ người góp về bước tiếp theo.') =>
+      s.call('POST', path + '/updates', { token, body: { body: text } })
+    const privateOwner = await post(khanh)
+    assert.equal(privateOwner.status, 409)
+    assert.equal(privateOwner.body.error.code, 'PROJECT_NOT_PUBLIC')
+    assert.equal((await post(an)).body.error.code, 'PROJECT_NOT_FOUND')
+
+    for (const status of ['completed', 'cancelled'] as const) {
+      await s.db.update(projects).set({ status }).where(eq(projects.id, id))
+      const posted = await post(khanh, `Cập nhật sổ theo dõi cho trạng thái ${status}.`)
+      assert.equal(posted.status, 201)
+      const detail = await s.call('GET', path, { token: khanh })
+      assert.equal(detail.body.permissions.actions.postUpdate, true)
+      assert.ok(detail.body.updates.some((update: { id: string }) => update.id === posted.body.id))
+    }
+    const visible = await s.call('GET', path)
+    assert.equal(visible.status, 200)
+    assert.equal(visible.body.updates.length, 2)
+    await s.db.update(projects).set({
+      hiddenAt: new Date(), hiddenBy: U.khanh, hiddenReason: 'Fixture kiểm trạng thái ẩn trước khi đăng.',
+    }).where(eq(projects.id, id))
+    const hidden = await post(khanh)
+    assert.equal(hidden.status, 409)
+    assert.equal(hidden.body.error.code, 'PROJECT_HIDDEN')
+    const hiddenOutsider = await post(an)
+    assert.equal(hiddenOutsider.status, 404)
+    assert.equal(hiddenOutsider.body.error.code, 'PROJECT_NOT_FOUND')
+    const ownerDetail = await s.call('GET', path, { token: khanh })
+    assert.equal(ownerDetail.body.permissions.actions.postUpdate, false)
+    assert.deepEqual(ownerDetail.body.updates, visible.body.updates)
   })
 
   test('sổ thu chi: thủ quỹ ghi, không vượt số dư, người điều phối duyệt, có ghi vết', async () => {

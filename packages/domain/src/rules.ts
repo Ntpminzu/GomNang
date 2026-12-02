@@ -350,9 +350,10 @@ export function allowedTransitions(
 // ---------------------------------------------------------------------------
 
 export const MIN_UPDATE_LENGTH = 20
+export const MAX_UPDATE_LENGTH = 2_000
 export const MIN_EXPENSE_DESCRIPTION_LENGTH = 10
 
-/** Bảng tin: chỉ nhóm dự án (điều phối, tài chính) được đăng, và chỉ khi dự án đã công khai. */
+/** User là chủ được đăng cập nhật khi dự án công khai và đang hiển thị. */
 export function canPostUpdate(project: ProjectRef, actor: Actor, input: UpdateInput): RuleResult {
   const state = canPostUpdateState(project, actor)
   if (!state.ok) return state
@@ -364,8 +365,8 @@ export function canPostUpdate(project: ProjectRef, actor: Actor, input: UpdateIn
 export function canPostUpdateState(project: ProjectRef, actor: Actor): RuleResult {
   const access = requireProjectUser(actor)
   if (!access.ok) return access
-  if (actor.id !== project.coordinatorId && actor.id !== project.treasurerId)
-    return fail('forbidden', 'NOT_TEAM_MEMBER', 'Chỉ người điều phối hoặc người phụ trách tài chính mới đăng tin cho dự án.')
+  if (actor.id !== project.coordinatorId)
+    return fail('forbidden', 'NOT_COORDINATOR', 'Chỉ chủ dự án được đăng cập nhật.')
   if (project.hiddenAt) return canWriteProject(project)
   if (!PUBLIC_PROJECT_STATUSES.includes(project.status))
     return fail('conflict', 'PROJECT_NOT_PUBLIC', 'Dự án cần được xác minh và công khai trước khi đăng tin.')

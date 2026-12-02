@@ -1,5 +1,7 @@
 import { z } from 'zod'
-export const updateBody = z.object({ body: z.string().max(2000) })
+import { MAX_UPDATE_LENGTH } from '@gomnang/domain/rules.ts'
+
+export const updateBody = z.object({ body: z.string().max(MAX_UPDATE_LENGTH) })
 export const expenseBody = z.object({
   needItemId: z.uuid(),
   amount: z.number().max(1_000_000_000),

@@ -174,13 +174,20 @@ test('huỷ cam kết: người đóng góp hoặc người điều phối, ch�
   assert.deepEqual(allowedTransitions(committed, project('published'), 'goods', CONTRIBUTOR), ['delivered', 'cancelled'])
 })
 
-test('bảng tin: chỉ nhóm dự án, chỉ khi đã công khai, nội dung đủ dài', () => {
+test('SCRUM-26: chỉ User là chủ đăng được cập nhật trên dự án công khai đang hiển thị', () => {
   const body = { body: 'Đã tập kết đủ gạo, thứ Bảy nấu và phát ở mái ấm.' }
-  assertFails(canPostUpdate(project('published'), CONTRIBUTOR, body), 'NOT_TEAM_MEMBER')
-  assertFails(canPostUpdate(project('draft'), COORDINATOR, body), 'PROJECT_NOT_PUBLIC')
-  assertFails(canPostUpdate(project('published'), TREASURER, { body: 'ok' }), 'UPDATE_TOO_SHORT')
-  assert.equal(canPostUpdate(project('in_progress'), TREASURER, body).ok, true)
-  assert.equal(canPostUpdate(project('completed'), COORDINATOR, body).ok, true)
+  for (const status of ['published', 'in_progress', 'completed', 'cancelled'] as const) {
+    assert.equal(canPostUpdate(project(status), COORDINATOR, body).ok, true, status)
+    assertFails(canPostUpdate(project(status), TREASURER, body), 'NOT_COORDINATOR')
+    assertFails(canPostUpdate(project(status), CONTRIBUTOR, body), 'NOT_COORDINATOR')
+  }
+  for (const status of ['draft', 'pending_verification'] as const)
+    assertFails(canPostUpdate(project(status), COORDINATOR, body), 'PROJECT_NOT_PUBLIC')
+  for (const role of ['admin', 'verifier'] as const)
+    assertFails(canPostUpdate(project('published'), { ...COORDINATOR, role }, body), 'USER_ROLE_REQUIRED')
+  assertFails(canPostUpdate({ ...project('published'), hiddenAt: '2026-12-02T06:00:00.000Z' }, COORDINATOR, body), 'PROJECT_HIDDEN')
+  assertFails(canPostUpdate(project('published'), COORDINATOR, { body: `  ${'x'.repeat(19)}  ` }), 'UPDATE_TOO_SHORT')
+  assert.equal(canPostUpdate(project('published'), COORDINATOR, { body: `  ${'x'.repeat(20)}  ` }).ok, true)
 })
 
 test('sổ thu chi: số dư = tiền đã xác nhận − khoản đã duyệt; khoản chờ duyệt giữ chỗ', () => {

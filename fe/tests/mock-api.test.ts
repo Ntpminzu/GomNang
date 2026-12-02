@@ -232,14 +232,27 @@ test('vòng đời: chốt sổ cần mọi đóng góp có kết cục; huỷ c
   assert.ok((await listProjects({ status: 'cancelled' })).items.some((p) => p.id === P.hoaMai), 'dự án huỷ vẫn công khai')
 })
 
-test('bảng tin và sổ thu chi: cùng luật, cùng mã lỗi với backend', async () => {
+test('SCRUM-26: mock bảng tin dùng quyền và giới hạn nội dung của HTTP', async () => {
+  const projectId = DEMO_IDS.projects.hoaMai
+  const body = 'Thứ Bảy 9h tập kết ở mái ấm, cần 5 bạn phụ bếp.'
+  for (const actor of [U.an, U.mai]) {
+    setSessionUser(actor)
+    assert.equal((await getProject(projectId)).permissions.actions.postUpdate, false)
+    await rejectsWith(postUpdate(projectId, { body }), 403, 'NOT_COORDINATOR')
+  }
+  setSessionUser(U.khanh)
+  await rejectsWith(postUpdate(projectId, { body: ' ' + 'a'.repeat(2000) }), 400, 'BAD_REQUEST')
+  await rejectsWith(postUpdate(projectId, { body: ' ' + 'a'.repeat(19) + ' ' }), 422, 'UPDATE_TOO_SHORT')
+  const update = await postUpdate(projectId, { body: `  ${body}  ` })
+  assert.equal(update.body, body)
+  assert.equal(update.author.id, U.khanh)
+  assert.equal((await getProject(projectId)).updates[0].id, update.id)
+})
+
+test('sổ thu chi: cùng luật, cùng mã lỗi với backend', async () => {
   const P = DEMO_IDS.projects
   const gas = DEMO_IDS.needs.gas
-  setSessionUser(U.an)
-  await rejectsWith(postUpdate(P.hoaMai, { body: 'Mình góp thêm được 10 phần cơm nhé mọi người.' }), 403, 'NOT_TEAM_MEMBER')
   setSessionUser(U.mai)
-  const update = await postUpdate(P.hoaMai, { body: 'Thứ Bảy 9h tập kết ở mái ấm, cần 5 bạn phụ bếp.' })
-  assert.equal((await getProject(P.hoaMai)).updates[0].id, update.id)
 
   const expense = { needItemId: gas, amount: 60, description: 'Mua thêm 1 bình gas mini cho nồi canh' }
   await rejectsWith(recordExpense(P.hoaMai, { ...expense, amount: 61 }), 409, 'EXCEEDS_BALANCE')

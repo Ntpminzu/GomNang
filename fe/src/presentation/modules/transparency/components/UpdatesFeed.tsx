@@ -4,8 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { Megaphone, Send } from 'lucide-react'
 import { toast } from 'sonner'
-import { MIN_UPDATE_LENGTH } from '@gomnang/domain/rules.ts'
-import type { ProjectDetail, UserRef } from '@gomnang/domain/types.ts'
+import { MAX_UPDATE_LENGTH, MIN_UPDATE_LENGTH } from '@gomnang/domain/rules.ts'
 import { postUpdate } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { EmptyState, ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
@@ -16,10 +15,7 @@ import { useAction } from '@/presentation/hooks/use-action.ts'
 import { initials } from '@/presentation/modules/auth/components/AccountMenu.tsx'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 
-const roleOf = (project: ProjectDetail, author: UserRef) =>
-  author.id === project.coordinator.id ? 'Điều phối' : author.id === project.treasurer?.id ? 'Tài chính' : null
-
-/** Bảng tin tiến độ kiểu "Kabar terbaru" (Kitabisa): nhóm dự án kể lại đã làm gì, người góp sức theo dõi ở một chỗ. */
+/** Chủ dự án chia sẻ tiến độ trên bảng tin công khai. */
 export function UpdatesFeed({ project, user, mode, onChanged }: PanelProps) {
   const canPost = !!user && project.permissions.actions.postUpdate
 
@@ -28,12 +24,12 @@ export function UpdatesFeed({ project, user, mode, onChanged }: PanelProps) {
       {canPost && <Composer projectId={project.id} mode={mode} onChanged={onChanged} />}
       {project.updates.length === 0 ? (
         <EmptyState title="Chưa có tin cập nhật">
-          <p>Nhóm dự án sẽ đăng tiến độ ở đây: đã mua gì, đã trao cho ai, khi nào cần thêm người.</p>
+          <p>Chủ dự án sẽ đăng tiến độ ở đây: đã mua gì, đã trao cho ai, khi nào cần thêm người.</p>
         </EmptyState>
       ) : (
         <ol aria-label="Bảng tin dự án" className="space-y-3">
           {project.updates.map((u) => {
-            const role = roleOf(project, u.author)
+            const isCoordinator = u.author.id === project.coordinator.id
             return (
               <li key={u.id} className="rounded-xl border bg-card p-4">
                 <div className="flex items-center gap-3">
@@ -48,9 +44,9 @@ export function UpdatesFeed({ project, user, mode, onChanged }: PanelProps) {
                       <Link href={`/u/${u.author.id}`} className="underline-offset-4 hover:text-primary hover:underline">
                         {u.author.name}
                       </Link>
-                      {role && (
+                      {isCoordinator && (
                         <Badge variant="outline" className="font-normal text-muted-foreground">
-                          {role}
+                          Điều phối
                         </Badge>
                       )}
                     </p>
@@ -96,7 +92,7 @@ function Composer({ projectId, mode, onChanged }: Pick<PanelProps, 'mode' | 'onC
         <Textarea
           {...a11yProps('update-body', fieldError, true)}
           rows={3}
-          maxLength={2000}
+          maxLength={MAX_UPDATE_LENGTH}
           placeholder="Ví dụ: Đã mua đủ gạo và thịt, sáng Thứ Bảy nấu ở bếp mái ấm. Cần thêm 3 bạn phụ chia phần lúc 10h."
           className="min-h-20 text-base"
           value={body}

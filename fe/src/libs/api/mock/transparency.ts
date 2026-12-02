@@ -1,4 +1,4 @@
-import { canPostUpdate, canRecordExpense, canReviewExpense, canUploadReceipt } from '@gomnang/domain/rules.ts'
+import { MAX_UPDATE_LENGTH, canPostUpdate, canRecordExpense, canReviewExpense, canUploadReceipt } from '@gomnang/domain/rules.ts'
 import type { Expense, ExpenseInput, ExpenseReviewInput, FileMeta, ProjectUpdate, UpdateInput } from '@gomnang/domain/types.ts'
 import { ledgerLines, toNeedItems } from '@gomnang/domain/views.ts'
 import { ApiError } from '../errors.ts'
@@ -12,11 +12,17 @@ export async function postUpdate(projectId: string, input: UpdateInput, mode: De
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
+  const body = input?.body
+  if (typeof body !== 'string' || body.length > MAX_UPDATE_LENGTH) {
+    throw new ApiError(400, 'BAD_REQUEST', 'Request không đúng định dạng.', {
+      body: `Nội dung cập nhật phải là chuỗi tối đa ${MAX_UPDATE_LENGTH.toLocaleString('vi-VN')} ký tự.`,
+    })
+  }
   const project = findVisibleProject(store, projectId, user)
   ensure(canPostUpdate(project, user, input))
 
   const id = crypto.randomUUID()
-  store.updates.push({ id, projectId, authorId: user.id, body: input.body.trim(), createdAt: now() })
+  store.updates.push({ id, projectId, authorId: user.id, body: body.trim(), createdAt: now() })
   writeStore(store)
   return detailOf(store, project).updates.find((u) => u.id === id)!
 }

@@ -41,6 +41,16 @@ test('complete waits for old items; hidden keeps cancellation but blocks new ope
   assert.equal(p.actions.cancel, true); assert.equal(p.tabs.contributions, true); assert.equal(p.view.moderation, true)
 })
 
+test('SCRUM-26: chủ có quyền soạn, thủ quỹ cũ vẫn đọc được bảng tin', () => {
+  for (const status of ['published', 'in_progress', 'completed', 'cancelled'] as const) {
+    const detail = { ...base, status }
+    assert.equal(buildProjectPermissions(detail, owner).actions.postUpdate, true)
+    const treasurer = buildProjectPermissions(detail, { id: 'treasurer', role: 'user' })
+    assert.equal(treasurer.actions.postUpdate, false)
+    assert.equal(treasurer.tabs.updates, true)
+  }
+})
+
 test('contribute applies to non-money pledges while money uses separate per-need eligibility', () => {
   const donor = { id: 'donor', role: 'user' as const }
   assert.equal(buildProjectPermissions(base, donor).actions.contribute, true)

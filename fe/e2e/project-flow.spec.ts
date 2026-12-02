@@ -103,6 +103,36 @@ async function loginAs(page: Page, email: string) {
   await expect(page.getByRole('button', { name: `Tài khoản: ${session.user.name}` })).toBeVisible()
 }
 
+test('SCRUM-26: chủ đăng cập nhật, bài thủ quỹ cũ vẫn đọc được qua HTTP', async ({ page, browser }) => {
+  const url = `/projects/${DEMO_IDS.projects.hoaMai}?tab=updates`
+  const postedBody = `Đợt phát cơm đã hoàn tất, nhóm đã bàn giao toàn bộ suất ăn cho mái ấm. ${crypto.randomUUID()}`
+  await loginAs(page, 'mai@gomnang.test')
+  await page.goto(url)
+  const feed = page.getByRole('list', { name: 'Bảng tin dự án' })
+  const legacy = feed.getByRole('listitem').filter({ hasText: 'Quỹ gas đã nhận 300 nghìn đồng' })
+  await expect(legacy.getByRole('link', { name: 'Nguyễn Thị Mai' })).toBeVisible()
+  await expect(legacy.getByText('Tài chính', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Đăng tin cập nhật')).toHaveCount(0)
+
+  await loginAs(page, 'khanh@gomnang.test')
+  await page.goto(url)
+  await page.getByLabel('Đăng tin cập nhật').fill(postedBody)
+  await page.getByRole('button', { name: 'Đăng tin', exact: true }).click()
+  await expect(feed.getByRole('listitem').first()).toContainText(postedBody)
+  await expect(feed.getByRole('listitem').first().getByText('Điều phối', { exact: true })).toBeVisible()
+
+  const guest = await browser.newPage()
+  try {
+    await guest.goto(url)
+    const guestFeed = guest.getByRole('list', { name: 'Bảng tin dự án' })
+    await expect(guestFeed.getByText(postedBody, { exact: true })).toBeVisible()
+    await expect(guestFeed.getByRole('link', { name: 'Nguyễn Thị Mai', exact: true })).toBeVisible()
+    await expect(guest.getByLabel('Đăng tin cập nhật')).toHaveCount(0)
+  } finally {
+    await guest.close()
+  }
+})
+
 /** Người xác minh tự đánh dấu đủ danh mục kiểm — nút duyệt chỉ bật khi đủ. */
 async function tickReviewChecklist(page: Page) {
   const approve = page.getByRole('button', { name: 'Duyệt và công khai' })
