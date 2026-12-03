@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { EventEmitter, once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -63,7 +64,7 @@ test('SSE HTTP: rights, post-commit transitions, rollback, project isolation, re
   const opened = await openDb(null)
   await seedIfEmpty(opened.db)
   const server = createApp({ db: opened.db, secret: new TextEncoder().encode('events-test-only-0123456789abcdef'),
-    devLoginEnabled: true, today: () => '2026-09-14', chatEmbedder: fixtureEmbedder, chatModel: { name: 'none', client: null },
+    devLoginEnabled: true, today: () => '2026-09-14', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder, chatModel: { name: 'none', client: null },
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`

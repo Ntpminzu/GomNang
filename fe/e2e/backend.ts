@@ -1,3 +1,4 @@
+import { createFixtureGuard, fixtureGuard } from '../../be/tests/helpers/chat-fixture.ts'
 /** Test-only server. Never imports a dotenv file or connects to DATABASE_URL. */
 import assert from 'node:assert/strict'
 import express from 'express'
@@ -6,7 +7,7 @@ import { hashSync } from 'bcryptjs'
 import { createApp } from '../../be/src/app.ts'
 import { openDb } from '../../be/src/infrastructure/database/client.ts'
 import { seedIfEmpty } from '../../be/src/infrastructure/database/seed.ts'
-import { users } from '../../be/src/infrastructure/database/schema.ts'
+import { users, chatRequests } from '../../be/src/infrastructure/database/schema.ts'
 import { bootstrapAdmin } from '../../be/scripts/bootstrap-admin.ts'
 import { fixtureCompletion, fixtureEmbedder } from '../../be/tests/helpers/chat-fixture.ts'
 import { buildChatChunks, createIndex } from '../../be/src/modules/chat/chat.retrieval.ts'
@@ -33,6 +34,12 @@ const assessmentModel = {
   },
 }
 const app = express()
+await opened.db.insert(chatRequests).values({ embeddingModel: 'fixture', promptVersion: 'legacy', queryPromptVersion: 'legacy',
+  status: 'refused', reasonCode: 'E2E_LEGACY', httpStatus: 200, origin: 'rule', modelCalls: 0, embeddingCalls: 0, latencyMs: 1, startedAt: new Date(), finishedAt: new Date() })
+app.get('/__e2e/chat-runs/:id', async (req, res) => {
+  const [row] = await opened.db.select().from(chatRequests).where(eq(chatRequests.correlationId, req.params.id)).limit(1)
+  res.json(row ?? {})
+})
 app.get('/__e2e/google', (req, res) => {
   const state = String(req.query.state), flow = pending.get(state)
   if (!flow) { res.status(400).end(); return }
@@ -50,7 +57,11 @@ app.use(createApp({
     if (current.includes('__e2e_chat_failure__')) throw new HttpError(503, 'OLLAMA_UNAVAILABLE', 'Model fixture tạm không khả dụng.')
     return fixtureCompletion('Bạn cần đăng nhập để tạo dự án [1].')
   } } },
-  chatEmbedder: fixtureEmbedder,
+  chatGuard: { async evaluate(input, metrics, signal) {
+    if (input.message.includes('__e2e_guard_failure__')) return createFixtureGuard(new HttpError(503, 'GUARD_UNAVAILABLE', 'fixture')).evaluate(input, metrics, signal)
+    if (input.message === 'Cho tôi email của An.') return createFixtureGuard({ decision: 'CLARIFY', reasonCode: 'AMBIGUOUS_REQUEST', contextMode: 'standalone', clarificationKind: 'CONTACT_SCOPE' }).evaluate(input, metrics, signal)
+    return fixtureGuard.evaluate(input, metrics, signal)
+  } }, chatEmbedder: fixtureEmbedder,
   google: { origin: frontend, client: {
     authorizationUrl({ state, nonce, verifier }) { pending.set(state, { nonce, verifier }); return backend + '/__e2e/google?state=' + state },
     async exchange(code, verifier, nonce) {

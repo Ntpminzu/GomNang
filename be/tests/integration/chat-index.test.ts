@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { eq } from 'drizzle-orm'
@@ -88,7 +89,7 @@ test('follow-up retrieval embeds user context only and returns current source li
   await createIndex(opened.db, fixtureEmbedder, buildChatChunks([]))
   let question = ''
   const deps: ChatDeps = {
-    db: opened.db,
+    guard: fixtureGuard, db: opened.db,
     embedder: { ...fixtureEmbedder, async embedQuery(input) { question = input; return fixtureEmbedder.embedQuery(input) } },
     model: { name: 'fixture', client: { async complete(messages) {
       assert.ok(messages.at(-1)!.content.includes('guide:create-project'))
@@ -110,7 +111,7 @@ test('a reply citing only source [2] preserves that number in response sources',
   const embedder = { ...fixtureEmbedder, model: 'all-similar', async embedDocuments(texts: string[]) { return texts.map(() => common) } }
   await createIndex(opened.db, embedder, buildChatChunks([]))
   const result = await answerQuestion({
-    db: opened.db, embedder,
+    guard: fixtureGuard, db: opened.db, embedder,
     model: { name: 'fixture', client: { async complete() { return fixtureCompletion('Thông tin [2].') } } },
   }, { message: 'Cách tạo dự án?', history: [] })
   assert.equal(result.generatedByModel, true)
@@ -122,7 +123,7 @@ test('a new unrelated question does not borrow project history to obtain unrelat
   await createIndex(opened.db, fixtureEmbedder, buildChatChunks([]))
   let query = ''
   const result = await answerQuestion({
-    db: opened.db,
+    guard: fixtureGuard, db: opened.db,
     embedder: { ...fixtureEmbedder, async embedQuery(value) { query = value; return fixtureEmbedder.embedQuery(value) } },
     model: { name: 'fixture', client: { async complete() { throw new Error('no evidence must not call generation') } } },
   }, { message: 'Hãy viết code tạo website bán hàng bằng React.', history: [

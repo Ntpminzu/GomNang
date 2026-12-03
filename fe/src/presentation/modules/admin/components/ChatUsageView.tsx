@@ -7,6 +7,7 @@ import { ListPanel, ListRow, MethodNote, StatusBadge, TableFrame } from './Usage
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   answered: { label: 'Đã trả lời', tone: 'success' },
   refused: { label: 'Từ chối', tone: 'warning' },
+  clarification: { label: 'Cần làm rõ', tone: 'warning' },
   failed: { label: 'Lỗi', tone: 'danger' },
 }
 const Status = ({ status }: { status: string }) => <StatusBadge {...(STATUS[status] ?? { label: status, tone: 'neutral' })} />
@@ -19,11 +20,24 @@ export function ChatUsageView({ data }: { data: AiUsage }) {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label="Request đã ghi nhận" value={number(totals.requests)} hint="Gồm trả lời, từ chối và lỗi" />
-        <StatTile label="Đã trả lời" value={number(totals.answered)} hint={`Từ chối ${number(totals.refused)} · lỗi ${number(totals.failed)}`} />
+        <StatTile label="Đã trả lời" value={number(totals.answered)} hint={`Từ chối ${number(totals.refused)} · làm rõ ${number(totals.clarification)} · lỗi ${number(totals.failed)}`} />
         <StatTile label="Thời gian trung bình" value={seconds(latency.avgMs)} hint={`Tổng latency / ${latency.denominator} request, gồm mọi trạng thái`} />
         <StatTile label="Token generation mỗi lượt" value={avg(tokens.avgTotalPerMeasuredRequest)}
           hint={`Tổng ${number(tokens.total)} · có số đo ${tokens.totalDenominator}/${totals.requests} request`} />
       </div>
+
+      <ListPanel id="input-guard-usage" title="Kiểm tra đầu vào">
+        <ListRow label="Có metadata guard / bản ghi cũ" value={`${data.guard.trackedRequests} / ${data.guard.legacyRequests}`} />
+        <ListRow label="Lần thử classifier / Judge" value={`${data.guard.classifierCalls} / ${data.guard.judgeCalls}`} />
+        <ListRow label="Judge ALLOW / BLOCK / CLARIFY" value={`${data.guard.decisions.allow} / ${data.guard.decisions.block} / ${data.guard.decisions.clarify}`} />
+        <ListRow label="Classifier INJECTION nhưng Judge ALLOW" value={number(data.guard.disagreements)} />
+        <ListRow label="Lỗi precheck / classifier / Judge" value={`${data.guard.stageFailures.precheck} / ${data.guard.stageFailures.classifier} / ${data.guard.stageFailures.judge}`} />
+        <ListRow label="Token Judge input / output / tổng" value={`${number(data.guard.judgeTokens.input)} / ${number(data.guard.judgeTokens.output)} / ${number(data.guard.judgeTokens.total)} · ${data.guard.judgeTokens.denominator} lượt có đủ số đo`} />
+        {(['queue', 'precheck', 'classifier', 'judge', 'total'] as const).map(stage => {
+          const value = data.guard.latency[stage]
+          return <ListRow key={stage} label={`Guard ${stage}: TB / p50 / p95`} value={`${seconds(value.meanMs)} / ${seconds(value.p50Ms)} / ${seconds(value.p95Ms)} · n=${value.denominator}`} />
+        })}
+      </ListPanel>
 
       {totals.requests === 0 && <EmptyState title="Chưa có request trong khoảng đã chọn" />}
       {totals.requests > 0 && (
@@ -46,7 +60,7 @@ export function ChatUsageView({ data }: { data: AiUsage }) {
             </ListPanel>
           </div>
 
-          <TableFrame id="usage-recent" title="Request gần nhất (tối đa 50)" note="Bảng có 12 cột: kéo ngang trong khung để xem hết.">
+          <TableFrame id="usage-recent" title="Request gần nhất (tối đa 50)" note="Kéo ngang trong khung để xem metadata guard và model.">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -55,6 +69,8 @@ export function ChatUsageView({ data }: { data: AiUsage }) {
                   <TableHead>Kết cục</TableHead>
                   <TableHead>Lý do · HTTP</TableHead>
                   <TableHead>Nguồn</TableHead>
+                  <TableHead>Guard / quyết định</TableHead>
+                  <TableHead>Thời gian classifier / Judge</TableHead>
                   <TableHead>Model yêu cầu / thực tế</TableHead>
                   <TableHead>Embedding model</TableHead>
                   <TableHead>Prompt / query prompt</TableHead>
@@ -72,6 +88,8 @@ export function ChatUsageView({ data }: { data: AiUsage }) {
                     <TableCell><Status status={r.status} /></TableCell>
                     <TableCell className="whitespace-nowrap"><code className="text-xs">{r.reasonCode} · HTTP {r.httpStatus}</code></TableCell>
                     <TableCell>{r.origin ?? '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap">{r.guardVersion ? <><span>{r.guardVersion} / {r.guardMetadata?.judge.decision ?? r.guardMetadata?.precheck.outcome ?? '—'}</span><small className="block">{r.correlationId ?? '—'}</small></> : '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap">{seconds(r.guardMetadata?.classifier.durationMs ?? null)} / {seconds(r.guardMetadata?.judge.durationMs ?? null)}</TableCell>
                     <TableCell className="whitespace-nowrap">{r.requestedModel ?? '—'} / {r.actualModel ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap">{r.embeddingModel}</TableCell>
                     <TableCell className="whitespace-nowrap">{r.promptVersion} / {r.queryPromptVersion}</TableCell>
@@ -92,6 +110,7 @@ export function ChatUsageView({ data }: { data: AiUsage }) {
         <p>Token trung bình = tổng token đã đo / số request có số đo; generation không gồm embedding. Không có số đo hiện “—”. Số 0 chỉ là số đo thực hoặc tổng của khoảng không có request.</p>
         <p>Latency là thời gian cả request; phản hồi quy tắc và lỗi nhanh cũng được tính. Log có thể thiếu khi tiến trình hoặc DB lỗi. Chỉ tính embedding câu hỏi, không gồm lệnh index tài liệu.</p>
         <p>Pipeline RAG hiện tại không gọi tools LLM.</p>
+        <p>Guard tính riêng với generation. Latency từng lớp gồm các lần thất bại có số đo, bỏ lớp chưa chạy và bản ghi cũ. Token Judge chỉ tính các lượt có đủ ba số đo. Bất đồng classifier/Judge không phải độ chính xác.</p>
       </MethodNote>
     </div>
   )

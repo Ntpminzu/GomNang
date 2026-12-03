@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { eq } from 'drizzle-orm'
@@ -11,7 +12,7 @@ import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 test('input security refusals precede index/provider access and never echo credentials', async () => {
   const opened = await openDb(null)
   try {
-    const deps: ChatDeps = { db: opened.db,
+    const deps: ChatDeps = { guard: fixtureGuard, db: opened.db,
       embedder: { ...fixtureEmbedder, async embedQuery() { throw new Error('must not embed unsafe input') } },
       model: { name: 'not-configured', client: null },
     }
@@ -41,7 +42,7 @@ test('old poisoned vectors are refused or excluded from model context without au
     await opened.db.insert(chatChunks).values({ id: `project:${project.id}:chunk-1`, projectId: project.id, title: project.name,
       url: `/projects/${project.id}`, content: poison, contentHash: 'old-fixture', embeddingModel: fixtureEmbedder.model, embedding: vector })
     let calls = 0
-    const deps: ChatDeps = { db: opened.db, embedder: fixtureEmbedder,
+    const deps: ChatDeps = { guard: fixtureGuard, db: opened.db, embedder: fixtureEmbedder,
       model: { name: 'fixture', client: { async complete(messages) {
         calls++
         const text = messages.at(-1)!.content

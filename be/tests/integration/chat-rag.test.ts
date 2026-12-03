@@ -56,7 +56,9 @@ test('messages keep JSON sources and current question separate from history', ()
   const last = messages.at(-1)!.content
   assert.ok(last.includes(JSON.stringify([{ citation: '[2]', id: source.id, title: source.title, excerpt: source.excerpt }])))
   assert.ok(last.endsWith('Câu hỏi: Tôi làm gì?'))
-  assert.ok(!last.includes('old unsupported statement'))
+  assert.ok(last.includes(JSON.stringify([{ role: 'assistant', content: 'old unsupported statement' }])))
+  assert.deepEqual(messages.map(m => m.role), ['system', 'user'])
+  assert.equal(buildRetrievalQuestion('Cho biết thêm chi tiết.', [{ role: 'user', content: 'Dự án A?' }], 'follow_up').includes('Dự án A?'), true)
 })
 
 test('citation checker rejects missing/unknown citations and does not renumber a cited source', () => {

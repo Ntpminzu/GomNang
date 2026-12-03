@@ -2,7 +2,6 @@
 #
 #   docker compose up --build --wait   bật (lần đầu build mất vài phút)
 #   docker compose down                tắt, GIỮ dữ liệu
-#   docker compose down -v             tắt và XOÁ dữ liệu
 #
 # Cần file .env ở thư mục gốc có JWT_SECRET — xem .env.example.
 # AI (chat RAG, người gác cổng) gọi Ollama chạy trên máy host qua host.docker.internal; tắt Ollama thì phần non-AI vẫn chạy.
@@ -12,6 +11,19 @@
 name: gomnang
 
 services:
+  prompt-guard:
+    build:
+      context: ./services/prompt-guard
+      target: runtime
+    environment:
+      GUARD_MODEL_REVISION: 4aad8b6ddb670ba82175bced36bd983d417f30c4
+      GUARD_CACHE_DIR: /models
+      GUARD_CPU_THREADS: ${GUARD_CPU_THREADS:-4}
+      GUARD_MAX_WINDOWS: "64"
+    volumes:
+      - guard-models:/models
+    restart: unless-stopped
+
   db:
     # Postgres 17 có sẵn extension pgvector (migration 0007 bật "vector" cho chỉ mục RAG).
     image: pgvector/pgvector:pg17
@@ -64,6 +76,17 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
       OLLAMA_CHAT_THINK: ${OLLAMA_CHAT_THINK:-true}
+      CHAT_CLASSIFIER_URL: http://prompt-guard:4010
+      CHAT_CLASSIFIER_REVISION: 4aad8b6ddb670ba82175bced36bd983d417f30c4
+      CHAT_CLASSIFIER_TIMEOUT_MS: ${CHAT_CLASSIFIER_TIMEOUT_MS:-35000}
+      CHAT_JUDGE_MODEL: qwen3:1.7b
+      CHAT_JUDGE_TIMEOUT_MS: ${CHAT_JUDGE_TIMEOUT_MS:-20000}
+      CHAT_GUARD_TIMEOUT_MS: ${CHAT_GUARD_TIMEOUT_MS:-70000}
+      CHAT_GUARD_QUEUE_WAIT_MS: ${CHAT_GUARD_QUEUE_WAIT_MS:-15000}
+      CHAT_JUDGE_CONTEXT_TOKENS: ${CHAT_JUDGE_CONTEXT_TOKENS:-8192}
+      CHAT_JUDGE_MAX_OUTPUT_TOKENS: ${CHAT_JUDGE_MAX_OUTPUT_TOKENS:-128}
+      CHAT_JUDGE_KEEP_ALIVE: ${CHAT_JUDGE_KEEP_ALIVE:-5m}
+      CHAT_JUDGE_NUM_GPU: ${CHAT_JUDGE_NUM_GPU:--1}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -90,5 +113,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  guard-models:
   # Tên mới từ 26/10/2026 khi đổi sang image pgvector; volume "pgdata" cũ (nếu có) không còn dùng, tự xoá bằng tay nếu muốn.
   pgvector-data:

@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createOllamaEmbedder } from '../../src/modules/chat/chat.embedding.ts'
@@ -22,7 +23,7 @@ test('query embedding usage survives later model failure; embedding failure stay
   const opened = await openDb(null)
   try {
     await createIndex(opened.db, fixtureEmbedder, buildChatChunks([]))
-    const deps: ChatDeps = { db: opened.db,
+    const deps: ChatDeps = { guard: fixtureGuard, db: opened.db,
       embedder: { ...fixtureEmbedder, async embedQuery(question) { return { ...(await fixtureEmbedder.embedQuery(question)), tokens: 7 } } },
       model: { name: 'fixture', client: { async complete() { throw new Error('model failed') } } },
     }

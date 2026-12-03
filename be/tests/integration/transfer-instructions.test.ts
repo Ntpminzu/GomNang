@@ -8,13 +8,13 @@ import type { Dashboard } from '@gomnang/domain/dashboard.ts'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { contributions, needItems, projectChangeRequests, projectPayoutVersions, projects, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 test('transfer instructions require the latest approved account and dashboard notice requires participation', async (t) => {
   const { db, close } = await openDb(null)
   const server = createApp({
     db, secret: new TextEncoder().encode('transfer-instructions-secret-at-least-32-bytes'),
-    devLoginEnabled: true, today: () => '2026-12-01', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-12-01', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: null },
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')

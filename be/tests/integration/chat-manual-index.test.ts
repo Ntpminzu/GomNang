@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { eq } from 'drizzle-orm'
@@ -21,7 +22,7 @@ test('chat reads old indexed public content without rebuilding it, and excludes 
     assert.equal(second.unchanged, chunks.length)
     await opened.db.update(projects).set({ goal: 'Mục tiêu mới.' }).where(eq(projects.id, project.id))
     let modelCalls = 0
-    const deps: ChatDeps = { db: opened.db,
+    const deps: ChatDeps = { guard: fixtureGuard, db: opened.db,
       embedder: { ...fixtureEmbedder, async embedDocuments() { throw new Error('chat must never index documents') } },
       model: { name: 'fixture', client: { async complete(messages) {
         modelCalls++

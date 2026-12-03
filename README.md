@@ -28,23 +28,24 @@ Chi tiết tiêu chí: [requirements](docs/requirements.md). Truy vết story �
 
 ## 2. Chạy bằng Docker Compose
 
-Cần Docker Desktop và Ollama trên máy host đã có hai model:
+Cần Docker Desktop và Ollama trên máy host đã có ba model:
 
 ```powershell
 ollama pull qwen3:4b
+ollama pull qwen3:1.7b
 ollama pull qwen3-embedding:0.6b
 ```
 
 1. Chép `.env.example` thành `.env` ở thư mục gốc, điền `JWT_SECRET` (≥ 32 ký tự). Muốn có admin và người xác minh thử thì điền `DEMO_ADMIN_*`, `DEMO_VERIFIER_*` với mật khẩu tự đặt. Ollama khác cổng 11434 thì sửa `DOCKER_OLLAMA_URL`; máy chạy CPU nên đặt `OLLAMA_CHAT_THINK=false`.
-2. `docker compose up --build --wait`. Compose chạy 4 service: `db` (Postgres 17 + pgvector), `init` (migration, dữ liệu mẫu, tài khoản thử), `backend` (:4000), `frontend` (:3000). Đổi cổng bằng `COMPOSE_API_PORT`, `COMPOSE_WEB_PORT`.
+2. Chuẩn bị cache classifier theo [hướng dẫn guard](services/prompt-guard/README.md#compose), rồi `docker compose up --build --wait`. Compose chạy `prompt-guard` (CPU, cổng nội bộ), `db` (Postgres 17 + pgvector), `init`, `backend` (:4000), `frontend` (:3000). Đổi cổng bằng `COMPOSE_API_PORT`, `COMPOSE_WEB_PORT`.
 3. Lập chỉ mục RAG cho chatbot: `docker compose exec backend node scripts/index-chat.ts`.
-4. Mở http://localhost:3000. Tắt: `docker compose down` (giữ dữ liệu) hoặc `docker compose down -v` (xoá dữ liệu).
+4. Mở http://localhost:3000. Tắt: `docker compose down` (giữ dữ liệu).
 
 Service `init` từ chối chạy nếu `DATABASE_URL` trỏ tới Supabase, nên Compose không đụng dữ liệu thật.
 
 ## 3. Chạy từ source trên Windows
 
-Cần Node.js ≥ 22.18 và Ollama như trên. Trong PowerShell tại thư mục gốc:
+Cần Node.js ≥ 22.18, Python 3.13 và Ollama như trên. Chuẩn bị classifier theo [hướng dẫn](services/prompt-guard/README.md), cấu hình `CHAT_CLASSIFIER_*` trong `be/.env` rồi mở terminal riêng chạy `npm.cmd run guard:start` trước khi dùng chat. Trong PowerShell tại thư mục gốc:
 
 ```powershell
 npm.cmd install
@@ -55,6 +56,8 @@ npm.cmd run rag:index                # lập chỉ mục RAG lần đầu và sa
 ```
 
 Có `DATABASE_URL` thì backend dùng PostgreSQL/Supabase, khi đó migration phải triển khai riêng. Không có thì dùng PGlite lưu trong `DATA_DIR` và tự migrate. Trình duyệt gọi `/api/*` cùng origin, Next.js chuyển tiếp tới backend.
+
+Chat kiểm tra credential → classifier tiếng Việt → Judge qwen3:1.7b (think=false) trước embedding. SAFE không cấp phép; Judge không có quyền truy xuất DB. Mọi lỗi guard dừng lượt chat. [Eval và giới hạn đã đo](be/evals/guard/README.md) phân biệt kiểm thử kỹ thuật và chất lượng model.
 
 ## 4. Biến môi trường
 

@@ -1,0 +1,7 @@
+{
+  "kind": "owned-postgres-eval-query-bound",
+  "readonly": "on",
+  "statementTimeout": "1500ms",
+  "elapsedMs": 1503.628,
+  "queryCancelled": true
+}

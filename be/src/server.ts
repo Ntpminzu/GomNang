@@ -7,6 +7,7 @@ import { log } from './infrastructure/logging/logger.ts'
 import { createOllamaChat } from './modules/chat/chat.model.ts'
 import { createOllamaEmbedder } from './modules/chat/chat.embedding.ts'
 import { createGoogleClient } from './modules/auth/auth.oauth.ts'
+import { configuredChatGuard } from './modules/chat/chat.guard-policy.ts'
 
 function readConfig(): Config {
   try {
@@ -33,6 +34,7 @@ if (config.seedOnEmpty && (await seedIfEmpty(db))) {
 }
 
 const app = createApp({
+  chatGuard: configuredChatGuard(config),
   google: config.google ? { origin: config.google.origin, client: createGoogleClient(config.google) } : undefined,
   db,
   chatDb: chatDatabase?.db,

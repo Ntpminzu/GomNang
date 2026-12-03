@@ -225,6 +225,13 @@
       "when": 1796209250913,
       "tag": "0031_project_disposition_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796284879625,
+      "tag": "0032_chat_input_guard",
+      "breakpoints": true
     }
   ]
 }

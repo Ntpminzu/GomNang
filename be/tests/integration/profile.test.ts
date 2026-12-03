@@ -9,14 +9,14 @@ import { users, oauthIdentities, projects } from '../../src/infrastructure/datab
 import { completeGoogle } from '../../src/modules/auth/auth.oauth.service.ts'
 import * as authRepository from '../../src/modules/auth/auth.repository.ts'
 import { OAuthStateStore } from '../../src/modules/auth/auth.oauth-state.ts'
-import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 test('SCRUM-79 profile updates use current identity and preserve omitted fields', async (t) => {
   const { db, close } = await openDb(null)
   const secret = new TextEncoder().encode('test-profile-secret-at-least-32-characters')
   const deps = {
     db, secret,
-    devLoginEnabled: true, today: () => '2026-11-30', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-11-30', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: { async complete() { return fixtureCompletion('ok') } } },
   }
   const app = createApp(deps)

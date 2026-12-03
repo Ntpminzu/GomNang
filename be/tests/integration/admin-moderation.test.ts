@@ -6,7 +6,7 @@ import { eq, sql } from 'drizzle-orm'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { adminActions, contributions, expenses, files, needItems, projects, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 import { assessProject } from '@gomnang/domain/assess.ts'
 import { insertAssessment } from '../../src/modules/verification/verification.repository.ts'
 import * as projectsRepository from '../../src/modules/projects/projects.repository.ts'
@@ -17,7 +17,7 @@ import { getProject } from '../../src/modules/projects/projects.service.ts'
 test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
   const { db, close } = await openDb(null)
   const config = { db, secret: new TextEncoder().encode('moderation-test-secret-at-least-32-characters'),
-    devLoginEnabled: true, today: () => '2026-11-30', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-11-30', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: { async complete() { return fixtureCompletion('ok') } } } }
   const app = createApp(config)
   const server = app.listen(0, '127.0.0.1')

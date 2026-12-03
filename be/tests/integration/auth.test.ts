@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -62,7 +63,7 @@ before(async () => {
   server = createApp({
     db: opened.db, secret: SECRET, devLoginEnabled: true, today: () => '2026-10-25',
     chatModel: { name: 'test', client: null },
-    chatEmbedder: fixtureEmbedder,
+    chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     google: { origin: ORIGIN, client: {
       authorizationUrl({ state }) { return 'https://accounts.google.com/test?state=' + state },
       async exchange(code, verifier, nonce) { assert.ok(verifier && nonce); calls.push(code); const profile = profiles.get(code); if (!profile) throw new Error('fake provider failure'); return profile },

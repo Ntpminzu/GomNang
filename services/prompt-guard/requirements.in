@@ -1,0 +1,7 @@
+torch==2.9.1+cpu
+transformers>=4.51,<6
+fastapi
+uvicorn
+httpx
+huggingface-hub
+psutil

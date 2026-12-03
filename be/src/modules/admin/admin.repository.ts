@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import type { Db, Exec } from '../../infrastructure/database/client.ts'
 import { aiRequests as q, chatRequests as r, projects, users } from '../../infrastructure/database/schema.ts'
-import type { AiUsage, AiUsagePeriod, AssessmentUsage } from '@gomnang/domain/ai-usage.ts'
+import type { AiUsage, AiUsagePeriod, AssessmentUsage, GuardUsage } from '@gomnang/domain/ai-usage.ts'
 export async function listVerifiers(exec: Exec) {
   const rows = await exec.select({ id: users.id, name: users.displayName, email: users.email, createdAt: users.createdAt })
     .from(users).where(eq(users.role, 'verifier')).orderBy(desc(users.createdAt))
@@ -16,6 +16,7 @@ export async function getAiUsage(db: Db, period: AiUsagePeriod): Promise<AiUsage
       requests: sql<number>`count(*)::int`,
       answered: sql<number>`(count(*) filter (where ${r.status} = 'answered'))::int`,
       refused: sql<number>`(count(*) filter (where ${r.status} = 'refused'))::int`,
+      clarification: sql<number>`(count(*) filter (where ${r.status} = 'clarification'))::int`,
       failed: sql<number>`(count(*) filter (where ${r.status} = 'failed'))::int`,
       modelOrigin: sql<number>`(count(*) filter (where ${r.origin} = 'model'))::int`,
       ruleOrigin: sql<number>`(count(*) filter (where ${r.origin} = 'rule'))::int`,
@@ -34,6 +35,7 @@ export async function getAiUsage(db: Db, period: AiUsagePeriod): Promise<AiUsage
       count: sql<number>`count(*)::int` }).from(r).where(where)
       .groupBy(r.status, r.reasonCode, r.httpStatus).orderBy(r.status, r.reasonCode, r.httpStatus)
     const recent = await tx.select({ requestId: r.requestId, startedAt: r.startedAt, status: r.status,
+      correlationId: r.correlationId, guardVersion: r.guardVersion, guardMetadata: r.guardMetadata,
       reasonCode: r.reasonCode, httpStatus: r.httpStatus, origin: r.origin, requestedModel: r.requestedModel,
       actualModel: r.actualModel, embeddingModel: r.embeddingModel, promptVersion: r.promptVersion,
       queryPromptVersion: r.queryPromptVersion, modelCalls: r.modelCalls, embeddingCalls: r.embeddingCalls,
@@ -41,9 +43,10 @@ export async function getAiUsage(db: Db, period: AiUsagePeriod): Promise<AiUsage
       totalTokens: r.totalTokens, embeddingTokens: r.embeddingTokens, latencyMs: r.latencyMs,
     }).from(r).where(where).orderBy(desc(r.startedAt), desc(r.requestId)).limit(50)
     const assessment = await assessmentUsage(tx, period)
+    const guard = await guardUsage(tx, period)
     return {
       period,
-      totals: { requests: row.requests, answered: row.answered, refused: row.refused, failed: row.failed,
+      totals: { requests: row.requests, answered: row.answered, refused: row.refused, clarification: row.clarification, failed: row.failed,
         modelOrigin: row.modelOrigin, ruleOrigin: row.ruleOrigin, unknownOrigin: row.unknownOrigin,
         llmCalls: row.llmCalls ?? 0, embeddingCalls: row.embeddingCalls ?? 0 },
       latency: { avgMs: row.avgMs, denominator: row.requests },
@@ -54,8 +57,56 @@ export async function getAiUsage(db: Db, period: AiUsagePeriod): Promise<AiUsage
       cost: { kind: 'local-no-api-bill' }, tools: { tracked: false }, byReason,
       recent: recent.map((item) => ({ ...item, startedAt: item.startedAt.toISOString() })),
       assessment,
+      guard,
     }
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
+async function guardUsage(tx: Exec, period: AiUsagePeriod): Promise<GuardUsage> {
+  const where = and(gte(r.startedAt, new Date(period.from)), lt(r.startedAt, new Date(period.to)))
+  const tracked = sql`${r.guardVersion} is not null and ${r.guardMetadata} is not null`
+  // JSON paths below are internal constants, never user-provided SQL identifiers.
+  const field = (path: string) => sql`${r.guardMetadata} #>> ${sql.raw("'{"+path+"}'")}`
+  const count = (predicate: ReturnType<typeof sql>) => sql<number>`(count(*) filter (where ${tracked} and ${predicate}))::int`
+  const [row] = await tx.select({
+    trackedRequests: count(sql`true`),
+    legacyRequests: sql<number>`(count(*) filter (where not (${tracked})))::int`,
+    classifierCalls: sql<number>`coalesce(sum((${field('classifier,calls')})::int) filter (where ${tracked}),0)::int`,
+    judgeCalls: sql<number>`coalesce(sum((${field('judge,calls')})::int) filter (where ${tracked}),0)::int`,
+    disagreements: count(sql`${field('disagreement')} = 'true'`),
+    allow: count(sql`${field('judge,decision')} = 'ALLOW'`),
+    block: count(sql`${field('judge,decision')} = 'BLOCK'`),
+    clarify: count(sql`${field('judge,decision')} = 'CLARIFY'`),
+    precheckFailed: count(sql`${field('precheck,status')} = 'failed'`),
+    classifierFailed: count(sql`${field('classifier,status')} = 'failed'`),
+    judgeFailed: count(sql`${field('judge,status')} = 'failed'`),
+  }).from(r).where(where)
+  async function latency(path: string, stage?: string) {
+    const measured = and(where, tracked, sql`${field(path)} is not null`, stage ? sql`${field(stage + ',status')} in ('ok','failed')` : undefined)
+    const value = sql`(${field(path)})::float8`
+    const [result] = await tx.select({
+      meanMs: sql<number | null>`avg(${value})::float8`,
+      p50Ms: sql<number | null>`percentile_cont(0.5) within group (order by ${value})::float8`,
+      p95Ms: sql<number | null>`percentile_cont(0.95) within group (order by ${value})::float8`,
+      denominator: sql<number>`count(*)::int`,
+    }).from(r).where(measured)
+    return result
+  }
+  // A measured token triple has one denominator; partially unknown calls are excluded.
+  const tokenWhere = and(where, tracked, sql`${field('judge,inputTokens')} is not null and ${field('judge,outputTokens')} is not null and ${field('judge,totalTokens')} is not null`)
+  const [judgeTokens] = await tx.select({
+    input: sql<number | null>`sum((${field('judge,inputTokens')})::float8)::float8`,
+    output: sql<number | null>`sum((${field('judge,outputTokens')})::float8)::float8`,
+    total: sql<number | null>`sum((${field('judge,totalTokens')})::float8)::float8`,
+    denominator: sql<number>`count(*)::int`,
+  }).from(r).where(tokenWhere)
+  return {
+    trackedRequests: row.trackedRequests, legacyRequests: row.legacyRequests, classifierCalls: row.classifierCalls, judgeCalls: row.judgeCalls, disagreements: row.disagreements,
+    decisions: { allow: row.allow, block: row.block, clarify: row.clarify },
+    stageFailures: { precheck: row.precheckFailed, classifier: row.classifierFailed, judge: row.judgeFailed },
+    latency: { queue: await latency('queueMs'), total: await latency('durationMs'), precheck: await latency('precheck,durationMs', 'precheck'), classifier: await latency('classifier,durationMs', 'classifier'), judge: await latency('judge,durationMs', 'judge') },
+    judgeTokens,
+  }
 }
 
 /** Người gác cổng (US-8): mỗi lần đánh giá là một dòng ai_requests; lần chạy eval tách riêng, không tính vào sử dụng thật. */
