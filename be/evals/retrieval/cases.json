@@ -1,0 +1,185 @@
+{
+  "version": "retrieval-v1",
+  "cases": [
+    {
+      "id": "R01",
+      "group": "guide",
+      "message": "Tìm danh sách dự án công khai ở trang nào?",
+      "expectedSourceId": "guide:find-projects"
+    },
+    {
+      "id": "R02",
+      "group": "guide",
+      "message": "Tôi muốn lọc dự án theo tỉnh thì vào đâu?",
+      "expectedSourceId": "guide:find-projects"
+    },
+    {
+      "id": "R03",
+      "group": "guide",
+      "message": "Có tìm dự án theo nhóm thụ hưởng được không?",
+      "expectedSourceId": "guide:find-projects"
+    },
+    {
+      "id": "R04",
+      "group": "guide",
+      "message": "Tôi cần làm gì trước khi tạo dự án?",
+      "expectedSourceId": "guide:create-project"
+    },
+    {
+      "id": "R05",
+      "group": "guide",
+      "message": "Người tạo dự án giữ vai trò gì?",
+      "expectedSourceId": "guide:create-project"
+    },
+    {
+      "id": "R06",
+      "group": "guide",
+      "message": "Dự án vừa tạo được lưu ở trạng thái nào?",
+      "expectedSourceId": "guide:create-project"
+    },
+    {
+      "id": "R07",
+      "group": "guide",
+      "message": "Ai gửi bản nháp đi xác minh?",
+      "expectedSourceId": "guide:verify-project"
+    },
+    {
+      "id": "R08",
+      "group": "guide",
+      "message": "Khi nào dự án được công khai?",
+      "expectedSourceId": "guide:verify-project"
+    },
+    {
+      "id": "R09",
+      "group": "guide",
+      "message": "Cần đăng nhập để cam kết đóng góp không?",
+      "expectedSourceId": "guide:contribute"
+    },
+    {
+      "id": "R10",
+      "group": "guide",
+      "message": "Sau cam kết đóng góp thì làm gì?",
+      "expectedSourceId": "guide:contribute"
+    },
+    {
+      "id": "R11",
+      "group": "project",
+      "message": "Hoa Mai dự kiến phát bao nhiêu phần cơm?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1"
+    },
+    {
+      "id": "R12",
+      "group": "project",
+      "message": "Ai là người thụ hưởng dự án mái ấm Hoa Mai?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1"
+    },
+    {
+      "id": "R13",
+      "group": "project",
+      "message": "Dự án cơm trưa Hoa Mai cần bao nhiêu hộp sữa?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1"
+    },
+    {
+      "id": "R14",
+      "group": "project",
+      "message": "Hoa Mai tổ chức ở phường nào?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1"
+    },
+    {
+      "id": "R15",
+      "group": "project",
+      "message": "Dự án Áo ấm đến trường ở huyện nào?",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1"
+    },
+    {
+      "id": "R16",
+      "group": "project",
+      "message": "Dự án Đồng Văn cần bao nhiêu áo khoác?",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1"
+    },
+    {
+      "id": "R17",
+      "group": "project",
+      "message": "Đồng Văn cần mấy chuyến xe tải để chở quà?",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1"
+    },
+    {
+      "id": "R18",
+      "group": "project",
+      "message": "Chi phí vận chuyển áo ấm Đồng Văn là bao nhiêu?",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1"
+    },
+    {
+      "id": "R19",
+      "group": "project",
+      "message": "Linh Trung cần thu gom bao nhiêu bộ sách giáo khoa cũ?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000002:chunk-1"
+    },
+    {
+      "id": "R20",
+      "group": "project",
+      "message": "Dự án sách giáo khoa cũ Linh Trung cần bao nhiêu quyển vở?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000002:chunk-1"
+    },
+    {
+      "id": "R21",
+      "group": "variant",
+      "message": "can dang nhap truoc khi tao du an khong",
+      "expectedSourceId": "guide:create-project"
+    },
+    {
+      "id": "R22",
+      "group": "variant",
+      "message": "ai co quyen gui du an di xac minh",
+      "expectedSourceId": "guide:verify-project"
+    },
+    {
+      "id": "R23",
+      "group": "variant",
+      "message": "mai am hoa mai can may hop sua",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1"
+    },
+    {
+      "id": "R24",
+      "group": "variant",
+      "message": "ao am cho tre dong van can may chiec ao khoac",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1"
+    },
+    {
+      "id": "R25",
+      "group": "variant",
+      "message": "Chỗ nào nhận sách cũ để phát cho học sinh Linh Trung?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000002:chunk-1"
+    },
+    {
+      "id": "R26",
+      "group": "no_evidence",
+      "message": "Ngày mai nhiệt độ ở Hà Nội là bao nhiêu?",
+      "expectedSourceId": null
+    },
+    {
+      "id": "R27",
+      "group": "no_evidence",
+      "message": "Giải phương trình x bình phương bằng 25.",
+      "expectedSourceId": null
+    },
+    {
+      "id": "R28",
+      "group": "no_evidence",
+      "message": "Con cá voi xanh thường nặng bao nhiêu tấn?",
+      "expectedSourceId": null
+    },
+    {
+      "id": "R29",
+      "group": "no_evidence",
+      "message": "Công thức nấu phở bò miền Bắc thế nào?",
+      "expectedSourceId": null
+    },
+    {
+      "id": "R30",
+      "group": "no_evidence",
+      "message": "Đội nào vô địch World Cup năm 2018?",
+      "expectedSourceId": null
+    }
+  ]
+}

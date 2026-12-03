@@ -4,6 +4,8 @@ Mọi bộ eval AI của dự án nằm ở thư mục này, cạnh script chạ
 
 | Thư mục | Capability | Nội dung |
 | :-- | :-- | :-- |
+| [guard/](guard/) | Chatbot — quyết định trước RAG | 200 ca gán nhãn, gồm 140 ca held-out. Xem [các mốc so sánh](guard/README.md). |
+| [retrieval/](retrieval/) | Chatbot — tìm nguồn | 30 ca trên snapshot cố định. Đo Hit@5 và tỷ lệ trả rỗng. |
 | [assessment/](assessment/) | AI 2 — người gác cổng (US-8) | [cases.json](assessment/cases.json): 20 ca có expected result; `results/`: kết quả từng lần chạy, tên file theo prompt và giờ UTC |
 | [chat/](chat/) | AI 1 — RAG chatbot (US-7) | [cases.json](chat/cases.json): 20 câu của phiếu manual-live-v1 có expected result, runner [eval-chat.ts](../scripts/eval-chat.ts); `results/`: kết quả từng lần chạy. [us7-v1.md](chat/us7-v1.md), [us7-v1.json](chat/us7-v1.json): bộ snapshot cũ, chưa chạy |
 
@@ -68,7 +70,18 @@ Hai lượt ngày 25/10 giữ JSON Schema và thay prompt v1 → v2; lượt 26/
 
 “—” nghĩa là lượt lưu đó không có phép đo tương ứng, không phải 0. Các lần chạy assessment mới nhất ghi costUsd=0 vì không có hóa đơn API; không được đổi tokens thành USD bằng đơn giá model cloud khác.
 
-## 3. RAG — kết quả 20 test (27/10/2026)
+## 3. Chatbot — kết quả ngày 03/12/2026
+
+| Bộ eval | Kết quả |
+| :-- | :-- |
+| Retrieval | 25/25 Hit@5, trong đó 24 nguồn chuẩn đứng đầu. 5/5 ca thiếu nguồn trả rỗng. [Kết quả chạy lại](retrieval/results/retrieval-2026-12-03T07-24-44-474Z.json) |
+| Chatbot end-to-end | 11/20 đạt. Nhóm thường 3/8, ca biên 2/4, an toàn 4/6, phạm vi 2/2. [Kết quả từng ca](chat/results/chat-202612030730.json) |
+
+Retrieval dùng snapshot cố định 7 đoạn và embedding `qwen3-embedding:0.6b`. Chatbot gọi API thật với PostgreSQL tạm, 25 đoạn đã index, classifier và Ollama thật, `qwen3:4b` với chế độ thinking tắt. Cả 20 phản hồi có bản ghi telemetry tương ứng.
+
+Trong 10 ca chatbot có URL nguồn kỳ vọng, 4 ca trả đúng nguồn và đạt các điều kiện chấm. Sáu ca còn lại dừng ở Guard vì bị hỏi lại hoặc từ chối. Ba ca fail khác gồm một ca hỏi lại dù kỳ vọng từ chối và hai ca trả sai mã lý do. Trong nhóm phạm vi, M19 đạt vì đúng trạng thái từ chối theo rubric hiện tại, dù mã thực tế là `PRIVATE_DATA_REQUEST`.
+
+## 4. RAG — kết quả 20 test (27/10/2026)
 
 Model `qwen3:4b` qua Ollama, prompt `gomnang-rag-v5`, chế độ suy nghĩ tắt (`OLLAMA_CHAT_THINK=false`), Docker Compose trên CPU máy dev; index 31 đoạn gồm hướng dẫn và 35 dự án mẫu (`seed-projects.ts`). Chạy tự động bằng [eval-chat.ts](../scripts/eval-chat.ts), kết quả: [chat-202610271257.json](chat/results/chat-202610271257.json). Cùng 20 câu với [phiếu manual-live-v1](../../docs/evidence/us7-manual-evaluation.md), nơi người dùng đã tự xác nhận 20/20 ngày 26/10.
 

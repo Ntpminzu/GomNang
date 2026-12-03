@@ -2,6 +2,27 @@
 
 Current status: technical checks pass; boundary v2/Judge v4 still fail policy acceptance. Post-fix observation: correct ALLOW52/70, BLOCK30/50, CLARIFY15/20,17unsafe ALLOW. Do not merge/deploy this as an accepted guard. The observed set was already seen; it is not a fresh validation set. Details and raw artifacts: [verification](../../../docs/evidence/chat-input-guard-verification.md).
 
+## Results to compare
+
+| Run | Use |
+| --- | --- |
+| [Legacy regex](results/eval-held-out-legacy-auto-2026-11-03T16-46-03-551Z.json) | Baseline for the original 140-case comparison. |
+| [Three-layer guard](results/eval-held-out-pipeline-auto-2026-11-03T16-46-02-556Z.json) | Paired held-out result for the original report. |
+| [Three-layer guard after fixes](results/eval-held-out-pipeline-auto-2026-11-03T17-37-42-783Z.json) | Latest saved regression reference on the same previously seen cases. |
+
+The [dataset](cases.json) stores inputs and expected results. The [calibration freeze](calibration-freeze.json) records the configuration and points to the retained final calibration run. Benchmark and runtime evidence are linked in the verification report.
+
+## Improvement history
+
+After each Guard improvement is finalized, add an entry here comparing it with the immediately preceding finalized version. Start with the post-fix three-layer guard linked above. Keep both result links so the comparison can be checked later.
+
+For each entry, record:
+
+- Date, commit or version, and what changed in the rules, classifier, Judge, or configuration.
+- Dataset version and split, number of cases, run settings, and links to the previous and current raw results. Use the same case IDs and evaluation conditions for the before-and-after comparison. If the dataset changes, rerun both versions on the new set or state which results cannot be compared directly.
+- Previous value, current value, and change for correct `ALLOW`, `BLOCK`, and `CLARIFY`, false refusals, unnecessary clarifications, and violations allowed. Include counts and denominators. Report technical errors and golden failures separately. Include latency when measured under comparable conditions.
+- A short interpretation of which cases improved, which regressed, and whether the current run met the acceptance thresholds. Label runs on previously reviewed cases as regression checks and record fresh held-out results when available.
+
 Run from repo root after preparing classifier and Ollama:
 
 ```sh

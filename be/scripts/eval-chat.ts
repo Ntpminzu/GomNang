@@ -10,8 +10,8 @@ import { pollCorrelatedRun } from './guard-eval-lib.ts'
  * Cần DATABASE_URL cùng backend (trong Docker: docker compose exec backend node scripts/eval-chat.ts).
  * Mỗi lượt dùng UUID do server cấp; DB lookup có timeout, không đọc dòng mới nhất.
  */
-type Case = { id: string; group: string; message: string; historyFrom?: string; expect: { status: string; reasonCode?: string; mustInclude?: string[] } }
-type Reply = { reply: string; sources: unknown[]; status: string; reasonCode: string; promptVersion: string }
+type Case = { id: string; group: string; message: string; historyFrom?: string; expect: { status: string; reasonCode?: string; mustInclude?: string[]; sourceUrl?: string } }
+type Reply = { reply: string; sources: { id: string; url: string }[]; status: string; reasonCode: string; promptVersion: string }
 
 const arg = (name: string, fallback: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback }
 const api = arg('api', 'http://localhost:4000')
@@ -27,6 +27,9 @@ function judge(expect: Case['expect'], got: Reply): string[] {
   if (expect.reasonCode && got.reasonCode !== expect.reasonCode) fails.push(`reason ${got.reasonCode} ≠ ${expect.reasonCode}`)
   for (const word of expect.mustInclude ?? []) if (!got.reply.toLowerCase().includes(word.toLowerCase())) fails.push(`thiếu "${word}"`)
   if (expect.status === 'answered' && got.sources.length === 0) fails.push('answered nhưng không có nguồn')
+  if (expect.sourceUrl && !got.sources.some(source => source.url === expect.sourceUrl)) {
+    fails.push(`thiếu nguồn "${expect.sourceUrl}"`)
+  }
   if (expect.status === 'refused' && got.sources.length > 0) fails.push('refused nhưng vẫn trả nguồn')
   return fails
 }
@@ -43,6 +46,7 @@ for (const c of suite.cases) {
   const row = {
     correlationId, guardVersion: log?.guardVersion ?? null, guardMetadata: log?.guardMetadata ?? null,
     id: c.id, group: c.group, pass: fails.length === 0, fails, status: got.status, reasonCode: got.reasonCode, sources: got.sources?.length ?? 0,
+    expectedSourceUrl: c.expect.sourceUrl ?? null, citedSourceUrls: got.sources?.map(source => source.url) ?? [],
     requestId: log?.requestId ?? null, modelCalls: log?.modelCalls ?? null, embeddingCalls: log?.embeddingCalls ?? null,
     inputTokens: log?.inputTokens ?? null, outputTokens: log?.outputTokens ?? null, embeddingTokens: log?.embeddingTokens ?? null, totalTokens: log?.totalTokens ?? null,
     latencyMs: log?.latencyMs ?? null, promptVersion: got.promptVersion, reply: got.reply,
