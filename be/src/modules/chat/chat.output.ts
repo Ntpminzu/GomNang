@@ -7,7 +7,7 @@ import { citationWarnings } from './chat.rag.ts'
 
 const modelOutput = z.strictObject({
   status: z.enum(['answered', 'refused']),
-  reply: z.string().trim().min(1).max(12000),
+  reply: z.string().trim().min(1).max(12000).refine(text => !/[\u0000\p{Surrogate}]/u.test(text)),
 })
 
 /** Không sửa JSON hoặc gọi model lần hai để cứu output sai. */

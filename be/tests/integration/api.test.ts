@@ -134,13 +134,13 @@ describe('API GOM NẮNG', () => {
     assert.equal(res.body.db, 'ok')
   })
 
-  test('greeting without matching sources follows the ordinary no-evidence path', async () => {
+  test('standalone greetings return a fixed response without invoking the model', async () => {
     const calls = s.chatCalls.length
-    for (const message of ['hi', 'Xin chào!']) {
+    for (const message of ['hi', 'Xin chào!', '  CHÀO   BẠN?!  ', 'hello']) {
       const response = await s.call('POST', '/api/chat', { body: { message } })
       assert.equal(response.status, 200)
-      assert.equal(response.body.status, 'refused')
-      assert.equal(response.body.reasonCode, 'NO_EVIDENCE')
+      assert.equal(response.body.status, 'answered')
+      assert.equal(response.body.reasonCode, 'GREETING')
       assert.equal('requestId' in response.body, false)
       assert.deepEqual(response.body.sources, [])
       assert.equal(response.body.generatedByModel, false)
@@ -148,11 +148,11 @@ describe('API GOM NẮNG', () => {
     assert.equal(s.chatCalls.length, calls)
   })
 
-  test('project listing uses RAG with bounded source passages through HTTP', async () => {
+  test('a greeting followed by a project question uses RAG with bounded source passages', async () => {
     const projects = await s.call('GET', '/api/projects?pageSize=48')
     assert.equal(projects.status, 200)
     const calls = s.chatCalls.length
-    const response = await s.call('POST', '/api/chat', { body: { message: 'cho tôi thông tin về các dự án hiện có đi' } })
+    const response = await s.call('POST', '/api/chat', { body: { message: 'Chào bạn, cho tôi thông tin về các dự án hiện có đi' } })
     assert.equal(response.status, 200)
     assert.equal(response.body.status, 'answered')
     assert.ok(response.body.sources.length > 0 && response.body.sources.length <= 5)

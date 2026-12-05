@@ -69,8 +69,10 @@ Các endpoint dưới đây đã đối chiếu route hiện tại; tên `:id` l
 | US-8.A4 | [TC-33](#tc-33) | Test schema không chứng minh nhận diện injection. US-8 H3/H4 có model thật, H6 có fallback. Eval v4 (27/10) bắt đủ F01–F06; 8 hồ sơ ngoài bộ eval bắt 3/3 ca nguy hiểm. |
 | US-8.A5 | [TC-36](#tc-36) | Test aggregate cho assessment; eval runner/dataset và JSON kết quả là bằng chứng đo chất lượng, không phải test mock. Chi tiết tại §5. |
 | US-9.A1 | [TC-26](#tc-26), [TC-35](#tc-35), [TC-36](#tc-36) | Metadata/usage và mẫu số; logging best-effort, thiếu log không tự bằng zero request. |
-| US-9.A2 | [TC-35](#tc-35), [TC-36](#tc-36), [TC-47](#tc-47) | Hai vai AI và công thức; cần nghiệm thu dashboard trên DB/model thật theo US-9 H1–H3. |
+| US-9.A2 | [TC-35](#tc-35), [TC-36](#tc-36), [TC-47](#tc-47), [test thống kê](../be/tests/integration/admin-ai-usage.test.ts) | Hai vai AI, số mẫu và phân vị từng tầng, gồm bản ghi Guard cũ và số đo 0. |
 | US-9.A3 | [TC-37](#tc-37), [TC-38](#tc-38), [TC-49](#tc-49) | Quyền API/UI và filter race; thêm guest/empty/error/retry trong ai-usage.spec.ts và admin-ai-usage.test.ts. US-9 H4/H5 chưa đóng. |
+| US-9.A4 | [HTTP](../be/tests/integration/admin-chat-requests.test.ts), [Playwright](../fe/e2e/ai-usage.spec.ts) | Kiểm quyền Admin, câu hỏi nguyên văn hiện trực tiếp và lời đáp trong chi tiết. |
+| US-9.A5 | [HTTP](../be/tests/integration/admin-chat-requests.test.ts), [migration](../be/tests/integration/chat-admin-tracking-migration.test.ts) | Kiểm cả hai API tại lượt hết hạn, tác vụ dọn đúng mốc và chạy lặp, dữ liệu cũ giữ nguyên. |
 | US-10.A1 | [TC-39](#tc-39) | Commit/rollback và cascade bằng API/DB fixture. |
 | US-10.A2 | [TC-39](#tc-39), [TC-40](#tc-40) | Phân tách dự án/quyền và hai phiên; không mang dữ liệu riêng trong event. |
 | US-10.A3 | [TC-40](#tc-40), [TC-42](#tc-42) | Chỉ bảng cập nhật, chống response cũ; test public empty table có trong contributions-realtime.spec.ts. |

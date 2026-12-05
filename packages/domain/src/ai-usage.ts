@@ -1,3 +1,19 @@
+export const CHAT_STAGES = ['queue', 'precheck', 'classifier', 'judge', 'embedding', 'sourceLookup', 'generation', 'outputValidation'] as const
+export type ChatStage = typeof CHAT_STAGES[number]
+export type ChatStageTimingsMs = Record<ChatStage, number | null>
+export type ChatStageLatency = Record<ChatStage, { sampleCount: number; p50Ms: number | null; p95Ms: number | null }>
+
+export type AdminChatRequestDetail = {
+  requestId: number
+  startedAt: string
+  status: string
+  reasonCode: string
+  httpStatus: number
+  latencyMs: number
+  stageTimingsMs: ChatStageTimingsMs
+  content: { message: string; reply: string | null; expiresAt: string } | null
+}
+
 type Phase = { status: 'not_run' | 'ok' | 'failed'; durationMs: number | null; errorCode: string | null }
 export type GuardMetadata = {
   queueMs: number | null; historyOmitted: number; durationMs: number | null; disagreement: boolean
@@ -9,6 +25,7 @@ export type GuardMetadata = {
 export type AiUsagePeriod = { from: string; to: string; timezone: 'Asia/Ho_Chi_Minh' }
 export type AiUsage = {
   guard: GuardUsage
+  chatStageLatency: ChatStageLatency
   period: AiUsagePeriod
   totals: { requests: number; answered: number; refused: number; clarification: number; failed: number;
     modelOrigin: number; ruleOrigin: number; unknownOrigin: number; llmCalls: number; embeddingCalls: number }
@@ -18,7 +35,7 @@ export type AiUsage = {
   cost: { kind: 'local-no-api-bill' }
   tools: { tracked: false }
   byReason: { status: string; reasonCode: string; httpStatus: number; count: number }[]
-  recent: { correlationId: string | null; guardVersion: string | null; guardMetadata: GuardMetadata | null; requestId: number; startedAt: string; status: string; reasonCode: string; httpStatus: number;
+  recent: { correlationId: string | null; guardVersion: string | null; guardMetadata: GuardMetadata | null; requestId: number; startedAt: string; status: string; reasonCode: string; httpStatus: number; message?: string | null;
     origin: string | null; requestedModel: string | null; actualModel: string | null; embeddingModel: string;
     promptVersion: string; queryPromptVersion: string; modelCalls: number; embeddingCalls: number;
     inputTokens: number | null; outputTokens: number | null; thinkingTokens: number | null;

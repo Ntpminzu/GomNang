@@ -3,6 +3,7 @@ import { CHAT_GUIDES } from '@gomnang/domain/chat-knowledge.ts'
 import { PUBLIC_PROJECT_STATUSES, STATUS_LABEL, type ChatSource } from '@gomnang/domain/types.ts'
 import type { Db, Tx } from '../../infrastructure/database/client.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
+import { withAbort } from './chat.runtime.ts'
 import type { listPublicChatSources } from '../projects/projects.repository.ts'
 import type { ChatEmbedder } from './chat.embedding.ts'
 import { ragConfig } from './chat.config.ts'
@@ -174,15 +175,25 @@ export async function retrieve(
   limit = ragConfig.topK,
   minSimilarity = ragConfig.minSimilarity,
   signal?: AbortSignal,
+  onSourceLookup?: (durationMs: number) => void,
 ): Promise<IndexedChatSource[]> {
+  const lookup = async <T>(query: () => Promise<T>) => {
+    signal?.throwIfAborted()
+    const started = performance.now()
+    try {
+      return await withAbort(signal, query)
+    } finally {
+      onSourceLookup?.(performance.now() - started)
+    }
+  }
   signal?.throwIfAborted()
-  if (!await repository.hasIndexForModel(db, embedder.model)) {
+  if (!await lookup(() => repository.hasIndexForModel(db, embedder.model))) {
     throw new HttpError(503, 'CHAT_INDEX_NOT_READY', 'Nguồn trả lời của trợ lý chưa được chuẩn bị cho model tìm kiếm hiện tại. Vui lòng liên hệ người quản trị.')
   }
   signal?.throwIfAborted()
   const { embedding: queryEmbedding } = await embedder.embedQuery(question, { signal })
   signal?.throwIfAborted()
-  const sources = await repository.selectSources(db, embedder.model, queryEmbedding, limit, minSimilarity)
+  const sources = await lookup(() => repository.selectSources(db, embedder.model, queryEmbedding, limit, minSimilarity))
   signal?.throwIfAborted()
   return sources
 }

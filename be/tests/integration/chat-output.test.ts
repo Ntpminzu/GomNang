@@ -6,6 +6,10 @@ import { QUERY_INSTRUCTION, SYSTEM_GUIDANCE } from '../../src/modules/chat/chat.
 test('model output accepts the strict envelope and rejects untrusted extra fields or broken JSON', () => {
   assert.deepEqual(parseChatOutput('{"status":"answered","reply":" Thông tin [1]. "}'), { status: 'answered', reply: 'Thông tin [1].' })
   assert.equal(parseChatOutput('{"status":"refused","reply":"Không đủ nguồn"}').status, 'refused')
+  assert.equal(parseChatOutput('{"status":"answered","reply":"Dự án ☀️ [1]"}').reply, 'Dự án ☀️ [1]')
+  for (const reply of ['x\u0000 [1]', 'x\ud800 [1]']) {
+    assert.throws(() => parseChatOutput(JSON.stringify({ status: 'answered', reply })), { code: 'CHAT_OUTPUT_INVALID' })
+  }
   for (const content of ['plain text [1]', '```json\n{}\n```', '{}', '{"status":"failed","reply":"x"}', '{"status":"answered","reply":" "}', '{"status":"answered","reply":"x [1]","sources":["invented"]}']) {
     assert.throws(() => parseChatOutput(content), (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CHAT_OUTPUT_INVALID')
   }

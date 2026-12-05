@@ -1,8 +1,9 @@
-import type { AiUsage } from '@gomnang/domain/ai-usage.ts'
+import { CHAT_STAGES, type AiUsage } from '@gomnang/domain/ai-usage.ts'
 import { EmptyState, StatTile, type Tone } from '@/presentation/components/index.ts'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/presentation/components/ui/table.tsx'
-import { dateTime, number, seconds } from './usage-format.ts'
+import { chatStageLabel, dateTime, number, seconds } from './usage-format.ts'
 import { ListPanel, ListRow, MethodNote, StatusBadge, TableFrame } from './UsageParts.tsx'
+import { ChatRequestDetailDialog } from './ChatRequestDetailDialog.tsx'
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   answered: { label: 'Đã trả lời', tone: 'success' },
@@ -39,6 +40,25 @@ export function ChatUsageView({ data }: { data: AiUsage }) {
         })}
       </ListPanel>
 
+      <TableFrame id="chat-stage-latency" title="Thời gian từng tầng"
+        note="Phân vị tính trên các lượt có số đo trong khoảng đã chọn.">
+        <Table>
+          <TableHeader><TableRow>
+            <TableHead>Tầng</TableHead><TableHead className="text-right">Số mẫu</TableHead>
+            <TableHead className="text-right">P50</TableHead><TableHead className="text-right">P95</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>{CHAT_STAGES.map(stage => {
+            const timing = data.chatStageLatency[stage]
+            return <TableRow key={stage}>
+              <TableCell>{chatStageLabel[stage]}</TableCell>
+              <TableCell className="text-right tabular-nums">{number(timing.sampleCount)}</TableCell>
+              <TableCell className="text-right tabular-nums">{seconds(timing.p50Ms)}</TableCell>
+              <TableCell className="text-right tabular-nums">{seconds(timing.p95Ms)}</TableCell>
+            </TableRow>
+          })}</TableBody>
+        </Table>
+      </TableFrame>
+
       {totals.requests === 0 && <EmptyState title="Chưa có request trong khoảng đã chọn" />}
       {totals.requests > 0 && (
         <>
@@ -60,20 +80,18 @@ export function ChatUsageView({ data }: { data: AiUsage }) {
             </ListPanel>
           </div>
 
-          <TableFrame id="usage-recent" title="Request gần nhất (tối đa 50)" note="Kéo ngang trong khung để xem metadata guard và model.">
+          <TableFrame id="usage-recent" title="Request gần nhất (tối đa 50)" note="Chọn mã lượt để xem lời đáp và thời gian xử lý.">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Thời điểm</TableHead>
                   <TableHead>Request</TableHead>
+                  <TableHead>Câu hỏi người dùng</TableHead>
                   <TableHead>Kết cục</TableHead>
                   <TableHead>Lý do · HTTP</TableHead>
                   <TableHead>Nguồn</TableHead>
                   <TableHead>Guard / quyết định</TableHead>
                   <TableHead>Thời gian classifier / Judge</TableHead>
-                  <TableHead>Model yêu cầu / thực tế</TableHead>
-                  <TableHead>Embedding model</TableHead>
-                  <TableHead>Prompt / query prompt</TableHead>
                   <TableHead className="text-right">Gọi model / embedding</TableHead>
                   <TableHead className="text-right">Tokens input / output / thinking</TableHead>
                   <TableHead className="text-right">Tokens generation / embedding</TableHead>
@@ -84,15 +102,17 @@ export function ChatUsageView({ data }: { data: AiUsage }) {
                 {data.recent.map((r) => (
                   <TableRow key={r.requestId}>
                     <TableCell className="whitespace-nowrap"><time dateTime={r.startedAt}>{dateTime(r.startedAt)}</time></TableCell>
-                    <TableCell className="tabular-nums">#{r.requestId}</TableCell>
+                    <TableCell className="tabular-nums"><ChatRequestDetailDialog requestId={r.requestId} /></TableCell>
+                    <TableCell>
+                      <p className="w-48 max-w-[55vw] whitespace-pre-wrap [overflow-wrap:anywhere] sm:w-64">
+                        {r.message ?? '—'}
+                      </p>
+                    </TableCell>
                     <TableCell><Status status={r.status} /></TableCell>
                     <TableCell className="whitespace-nowrap"><code className="text-xs">{r.reasonCode} · HTTP {r.httpStatus}</code></TableCell>
                     <TableCell>{r.origin ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap">{r.guardVersion ? <><span>{r.guardVersion} / {r.guardMetadata?.judge.decision ?? r.guardMetadata?.precheck.outcome ?? '—'}</span><small className="block">{r.correlationId ?? '—'}</small></> : '—'}</TableCell>
                     <TableCell className="whitespace-nowrap">{seconds(r.guardMetadata?.classifier.durationMs ?? null)} / {seconds(r.guardMetadata?.judge.durationMs ?? null)}</TableCell>
-                    <TableCell className="whitespace-nowrap">{r.requestedModel ?? '—'} / {r.actualModel ?? '—'}</TableCell>
-                    <TableCell className="whitespace-nowrap">{r.embeddingModel}</TableCell>
-                    <TableCell className="whitespace-nowrap">{r.promptVersion} / {r.queryPromptVersion}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.modelCalls} / {r.embeddingCalls}</TableCell>
                     <TableCell className="text-right tabular-nums whitespace-nowrap">{number(r.inputTokens)} / {number(r.outputTokens)} / {number(r.thinkingTokens)}</TableCell>
                     <TableCell className="text-right tabular-nums whitespace-nowrap">{number(r.totalTokens)} / {number(r.embeddingTokens)}</TableCell>

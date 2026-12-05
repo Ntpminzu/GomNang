@@ -47,6 +47,26 @@ function row(values: Partial<typeof chatRequests.$inferInsert> = {}): typeof cha
     ...values }
 }
 const range = () => resolveAiUsageRange({ period: '7d' }, now)
+test('chat stage latency counts measured stages across all rows, including old Guard timing and zero', async () => {
+  const timings = { queue: 0, precheck: null, classifier: null, judge: null, embedding: null,
+    sourceLookup: null, generation: null, outputValidation: null }
+  const guard = newGuardMetrics()
+  guard.precheck = { status: 'ok', durationMs: 4, outcome: 'pass', errorCode: null }
+  await opened.db.insert(chatRequests).values([
+    row({ startedAt: new Date('2026-10-20T01:00:00Z'), stageTimingsMs: { ...timings, generation: 10 } }),
+    row({ stageTimingsMs: { ...timings, generation: 30 }, status: 'failed' }),
+    row({ stageTimingsMs: { ...timings, generation: 50 } }),
+    row({ guardVersion: GUARD_VERSION, guardMetadata: guard }),
+    ...Array.from({ length: 50 }, () => row()),
+    row({ startedAt: new Date('2026-10-18T12:00:00Z'), stageTimingsMs: { ...timings, generation: 900 } }),
+  ])
+  const usage = await getAiUsage(opened.db, range())
+  assert.equal(usage.recent.length, 50)
+  assert.deepEqual(usage.chatStageLatency.generation, { sampleCount: 3, p50Ms: 30, p95Ms: 48 })
+  assert.deepEqual(usage.chatStageLatency.queue, { sampleCount: 3, p50Ms: 0, p95Ms: 0 })
+  assert.deepEqual(usage.chatStageLatency.precheck, { sampleCount: 1, p50Ms: 4, p95Ms: 4 })
+  assert.deepEqual(usage.chatStageLatency.judge, { sampleCount: 0, p50Ms: null, p95Ms: null })
+})
 function api(query = '', role = 'admin') {
   return fetch(base + '/api/admin/ai-usage' + query, { headers: role ? { authorization: 'Bearer ' + tokens[role] } : {} })
 }

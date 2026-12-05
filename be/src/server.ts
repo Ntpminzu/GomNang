@@ -8,6 +8,7 @@ import { createOllamaChat } from './modules/chat/chat.model.ts'
 import { createOllamaEmbedder } from './modules/chat/chat.embedding.ts'
 import { createGoogleClient } from './modules/auth/auth.oauth.ts'
 import { configuredChatGuard } from './modules/chat/chat.guard-policy.ts'
+import { scheduleChatContentPurge } from './modules/chat/chat.retention.ts'
 
 function readConfig(): Config {
   try {
@@ -45,6 +46,7 @@ const app = createApp({
   chatEmbedder: createOllamaEmbedder(config.ollamaBaseUrl, config.ollamaEmbeddingModel),
 })
 
+const stopChatContentPurge = scheduleChatContentPurge(chatDatabase?.db ?? db)
 const server = app.listen(config.port, () => {
   log('info', 'api started', {
     port: config.port,
@@ -60,6 +62,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     log('info', 'shutting down', { signal })
     server.close(async () => {
+      await stopChatContentPurge()
       await chatDatabase?.close()
       await close()
       log('info', 'database closed')

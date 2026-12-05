@@ -226,7 +226,7 @@ export type ChatReply = {
   sources: ChatSource[]
   generatedByModel: boolean
   status: Exclude<ChatStatus, 'failed'>
-  reasonCode: 'RAG_ANSWERED' | 'NO_EVIDENCE' | 'MODEL_REFUSED' | ChatGuardReason | 'UNSAFE_SOURCES' | 'AMBIGUOUS_REQUEST'
+  reasonCode: 'GREETING' | 'RAG_ANSWERED' | 'NO_EVIDENCE' | 'MODEL_REFUSED' | ChatGuardReason | 'UNSAFE_SOURCES' | 'AMBIGUOUS_REQUEST'
   promptVersion: string
 }
 

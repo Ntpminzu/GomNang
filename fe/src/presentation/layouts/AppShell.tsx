@@ -50,7 +50,7 @@ const isActive = (pathname: string, href: string) => (href === '/' ? pathname ==
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const { user, revision } = useSession()
+  const { user, revision, ready } = useSession()
   const items = NAV.filter((item) => (!item.userOnly || user?.role === 'user') && (!item.verifierOnly || user?.role === 'verifier') && (!item.adminOnly || user?.role === 'admin') && (!item.authOnly || !!user))
   const tasks = useTaskCount(user?.id, pathname)
   const hideChat = pathname.startsWith('/admin') || ['/login', '/register', '/auth/callback', '/change-password'].includes(pathname)
@@ -172,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </p>
         </div>
       </footer>
-      {!hideChat && <ChatWidget key={revision} />}
+      {ready && !hideChat && <ChatWidget key={revision} />}
     </>
   )
 }

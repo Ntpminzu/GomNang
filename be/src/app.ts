@@ -53,7 +53,7 @@ export function createApp(deps: AppDeps) {
   app.use(moneyContributionRoutes({ ...deps, projects, contributions, audit, events }, auth))
   app.use(transparencyRoutes({ ...deps, projects, transparency, audit }, auth, guest))
   app.use(dashboardRoutes({ ...deps, users, dashboard }, auth))
-  app.use(chatRoutes({ db: chatDb, model: deps.chatModel, embedder: deps.chatEmbedder, guard: deps.chatGuard }))
+  app.use(chatRoutes({ db: chatDb, model: deps.chatModel, embedder: deps.chatEmbedder, guard: deps.chatGuard }, guest))
   app.use(notFound)
   app.use(errorHandler)
   return app

@@ -1,14 +1,15 @@
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import type { Db, Exec } from '../../infrastructure/database/client.ts'
-import { aiRequests as q, chatRequests as r, projects, users } from '../../infrastructure/database/schema.ts'
+import { aiRequests as q, chatRequestContents, chatRequests as r, projects, users } from '../../infrastructure/database/schema.ts'
 import type { AiUsage, AiUsagePeriod, AssessmentUsage, GuardUsage } from '@gomnang/domain/ai-usage.ts'
+import { availableChatContent, getChatStageLatency } from './admin.chat-requests.repository.ts'
 export async function listVerifiers(exec: Exec) {
   const rows = await exec.select({ id: users.id, name: users.displayName, email: users.email, createdAt: users.createdAt })
     .from(users).where(eq(users.role, 'verifier')).orderBy(desc(users.createdAt))
   return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))
 }
 
-export async function getAiUsage(db: Db, period: AiUsagePeriod): Promise<AiUsage> {
+export async function getAiUsage(db: Db, period: AiUsagePeriod, includeChatMessages = false): Promise<AiUsage> {
   // One database snapshot keeps totals, reasons and recent consistent while chat logs arrive.
   return db.transaction(async (tx) => {
     const where = and(gte(r.startedAt, new Date(period.from)), lt(r.startedAt, new Date(period.to)))
@@ -41,9 +42,12 @@ export async function getAiUsage(db: Db, period: AiUsagePeriod): Promise<AiUsage
       queryPromptVersion: r.queryPromptVersion, modelCalls: r.modelCalls, embeddingCalls: r.embeddingCalls,
       inputTokens: r.inputTokens, outputTokens: r.outputTokens, thinkingTokens: r.thinkingTokens,
       totalTokens: r.totalTokens, embeddingTokens: r.embeddingTokens, latencyMs: r.latencyMs,
-    }).from(r).where(where).orderBy(desc(r.startedAt), desc(r.requestId)).limit(50)
+      ...(includeChatMessages ? { message: chatRequestContents.message } : {}),
+    }).from(r).leftJoin(chatRequestContents, includeChatMessages ? availableChatContent : sql`false`)
+      .where(where).orderBy(desc(r.startedAt), desc(r.requestId)).limit(50)
     const assessment = await assessmentUsage(tx, period)
     const guard = await guardUsage(tx, period)
+    const chatStageLatency = await getChatStageLatency(tx, where)
     return {
       period,
       totals: { requests: row.requests, answered: row.answered, refused: row.refused, clarification: row.clarification, failed: row.failed,
@@ -58,6 +62,7 @@ export async function getAiUsage(db: Db, period: AiUsagePeriod): Promise<AiUsage
       recent: recent.map((item) => ({ ...item, startedAt: item.startedAt.toISOString() })),
       assessment,
       guard,
+      chatStageLatency,
     }
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
 }
