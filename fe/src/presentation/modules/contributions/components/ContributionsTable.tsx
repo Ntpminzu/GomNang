@@ -15,6 +15,7 @@ import { Button } from '@/presentation/components/ui/button.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { useContributionUpdates } from '../use-contribution-updates.ts'
+import { openAgent, useAgentAvailable } from '@/presentation/modules/chat/agent-context.ts'
 
 const TONE: Record<ContributionStatus, Tone> = {
   proposed: 'neutral',
@@ -47,6 +48,7 @@ export function ContributionsTable(props: PanelProps) {
 
 function ContributionRows({ project, user, mode, onChanged }: PanelProps) {
   const { busy, error, run } = useAction()
+  const agentAvailable = useAgentAvailable(user?.role === 'user' && mode === 'normal')
 
   if (project.contributions.length === 0) {
     return (
@@ -125,6 +127,9 @@ function ContributionRows({ project, user, mode, onChanged }: PanelProps) {
                     success="Đã báo bàn giao. Người điều phối sẽ xác nhận sớm."
                     onSubmit={(note) => transitionContribution(c.id, { to, note: note || undefined }, mode)}
                     onDone={onChanged}
+                    onPrepareInChat={agentAvailable && c.contributor.id === user?.id ? note =>
+                      openAgent({ kind: 'handover', contributionId: c.id },
+                        note ? `Soạn báo đã bàn giao. Ghi chú của tôi: ${note}` : `Chuẩn bị báo đã bàn giao ${c.needLabel}.`) : undefined}
                   >
                     <Button size="lg" variant="outline" disabled={busy}>
                       <PackageCheck aria-hidden="true" />

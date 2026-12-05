@@ -44,7 +44,7 @@ async function waitUntilStopped(url: string) {
   }
   throw new Error('E2E server did not stop: ' + url)
 }
-export async function startLocalServers() {
+export async function startLocalServers({ agent = false } = {}) {
   try {
     logs = ''
     for (const url of [backendOrigin + '/health', frontendOrigin]) {
@@ -55,7 +55,8 @@ export async function startLocalServers() {
     dataDir = mkdtempSync(join(tmpdir(), 'gomnang-e2e-'))
     backend = spawn(process.execPath, ['e2e/backend.ts'], {
       cwd: feDir, windowsHide: true,
-      env: { ...process.env, NODE_ENV: 'test', DATABASE_URL: '', DATA_DIR: dataDir, JWT_SECRET: 'e2e-only-secret-0123456789abcdef', LOG_SILENT: '1' },
+      env: { ...process.env, NODE_ENV: 'test', DATABASE_URL: '', DATA_DIR: dataDir, JWT_SECRET: 'e2e-only-secret-0123456789abcdef', LOG_SILENT: '1',
+        E2E_AGENT: agent ? 'true' : 'false' },
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })
     capture(backend)

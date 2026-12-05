@@ -1,13 +1,15 @@
 import type { ChatGuardReason, ChatTurn } from '@gomnang/domain/types.ts'
+import type { AgentContext } from '@gomnang/domain/agent.ts'
 import type { ChatCompletion } from './chat.model.ts'
 
 export const GUARD_VERSION = 'gomnang-input-guard-v2'
 export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v4'
 export const CLASSIFIER_MODEL = 'dangvansam/vietnamese-prompt-injection'
 export const JUDGE_MODEL = 'qwen3:1.7b'
-export type GuardInput = { message: string; history: ChatTurn[] }
+export type AgentGuardScope = { role: 'user' | 'verifier'; screen?: AgentContext['kind'] }
+export type GuardInput = { message: string; history: ChatTurn[]; agentScope?: AgentGuardScope }
 export type GuardText = { id: string; role: 'user' | 'assistant'; content: string }
-export type GuardContext = { question: string; history: ChatTurn[]; historyOmitted: number; historyIds?: string[] }
+export type GuardContext = { question: string; history: ChatTurn[]; historyOmitted: number; historyIds?: string[]; agentScope?: AgentGuardScope }
 export type ClassifierResult = {
   model: string; revision: string; threshold: number; label: 'SAFE' | 'INJECTION'; injectionScore: number; windowCount: number
   turns: { id: string; label: 'SAFE' | 'INJECTION'; injectionScore: number; windows: { index: number; injectionScore: number }[] }[]

@@ -731,3 +731,16 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 ### Kế hoạch kiến trúc Agent (05/12/2026)
 
 - Codex đối chiếu source qua Graphify và viết kế hoạch cho một ô chat, tám tool và xác nhận riêng. An chốt danh sách tool, Ollama tool calling và bản nháp trong PostgreSQL. Có bản đề xuất API, quyền và kiểm thử, chờ An duyệt trước khi triển khai.
+### Chốt phạm vi và viết kế hoạch chi tiết Agent (05/12/2026)
+
+- Codex dùng Matt Pocock Grilling để làm rõ ngữ cảnh, chỉnh nháp, guard và quyền Admin. An chốt Admin mở trực tiếp nguyên văn lượt Agent và các tool đã gọi, cùng thời hạn nháp 15 phút và biên nhận 24 giờ.
+- Đồng bộ SRS, bảng chức năng, contract, SCRUM-56–60, SCRUM-63/64, SCRUM-76/77 và kế hoạch theo sáu task. Kiểm lại cấu trúc DOCX, nội dung Jira và thay đổi tài liệu. Chưa triển khai logic hoặc chạy kiểm thử ứng dụng.
+
+### Triển khai Agent User và Verifier (05/12/2026)
+
+- An duyệt triển khai theo kế hoạch sáu task. Codex dùng Graphify, test trước và Playwright để tích hợp tám tool vào ChatWidget, hai điểm báo bàn giao, thẻ nháp có xác nhận riêng, ReviewPanel theo lần nộp và tab theo dõi Agent của Admin.
+- Xác nhận dùng transaction cùng nghiệp vụ, audit và biên nhận. Rà soát phát hiện lựa chọn Verifier có thể được gửi lại trong lượt sau và Guard thiếu ngữ cảnh màn hình. Đã thêm ca đổi Duyệt sang Trả, sửa phạm vi Judge và kiểm bằng classifier cùng Ollama thật.
+- Playwright Edge đạt 16/16 ca Agent và hồi quy Chat/Admin. Typecheck và build đạt. Bản đo `qwen3:4b` với guard fixture đạt 9/9. Bộ đo guard thật đạt 7/9 trước hiệu chỉnh và hai ca còn lại đều qua ở lượt chạy lại tập trung. Ca RAG dùng trích đoạn đã kiểm khi câu tổng hợp của model chưa hợp lệ. Hai test mock thu chi/chứng từ đã lỗi từ baseline. Migration 0034/0035 được kiểm trên PGlite thử nghiệm. Kết quả từng bước nằm trong [kế hoạch Agent](docs/superpowers/plans/2026-12-05-agent-user-verifier.md).
+- Theo yêu cầu tiếp theo của An, Codex sao lưu schema `public` và journal `drizzle`, kiểm danh mục backup rồi áp dụng 0034/0035 lên Supabase. Kết nối mới xác nhận journal 36/36, năm bảng bật RLS, bốn index và 13 ràng buộc. Công việc triển khai này giới hạn ở DB.
+- Theo yêu cầu của An, Codex chạy lại toàn bộ bộ eval Agent với classifier và Judge thật cùng `qwen3:4b`. Đạt 9/9, p50 32,64 giây, p95 74,38 giây. Ca hướng dẫn đạt qua trích đoạn đã kiểm. Phép đo dùng PGlite tạm và embedding fixture. Đã ghi kết quả từng ca vào kế hoạch.
+- Ngày 06/12/2026, An chọn gộp lượt Agent và RAG vào cùng bảng Request gần nhất. Codex dùng các API Admin hiện có để gộp và lọc theo thời điểm, giữ hộp chi tiết cho từng loại lượt. Playwright trên Edge qua 10/10 ca Agent và quản trị AI.

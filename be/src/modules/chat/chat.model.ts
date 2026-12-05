@@ -1,6 +1,8 @@
 import { HttpError } from '../../common/errors/http-error.ts'
 import { providerFailure, providerSignal, readProviderJson, type ChatCallOptions } from './chat.transport.ts'
 import { withAbort } from './chat.runtime.ts'
+import { z } from 'zod'
+import type { AgentToolDefinition } from './chat.tools.ts'
 
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 export type ChatCompletion = {
@@ -17,6 +19,44 @@ export type ChatCompletion = {
 }
 export type ChatModel = { complete(messages: ChatMessage[], options?: ChatCallOptions): Promise<ChatCompletion> }
 export type ConfiguredChatModel = { name: string; client: ChatModel | null }
+
+const toolMessage = z.object({
+  role: z.literal('assistant'),
+  content: z.string().max(12000),
+  tool_calls: z.array(z.object({ function: z.object({
+    name: z.string().min(1).max(100), arguments: z.record(z.string(), z.unknown()),
+  }) })).max(8).optional(),
+})
+type AgentAssistantMessage = z.output<typeof toolMessage>
+export type AgentMessage = ChatMessage | AgentAssistantMessage | { role: 'tool'; tool_name: string; content: string }
+export type OllamaAgent = {
+  next(messages: AgentMessage[], tools: AgentToolDefinition[], signal?: AbortSignal): Promise<AgentAssistantMessage>
+}
+
+export function createOllamaAgent(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch): OllamaAgent {
+  return {
+    async next(messages, tools, deadline) {
+      const signal = providerSignal(deadline)
+      const timeout = new HttpError(504, 'AGENT_TIMEOUT', 'Trợ lý phản hồi quá lâu. Vui lòng thử lại.')
+      const unavailable = new HttpError(503, 'CHAT_MODEL_UNAVAILABLE', 'Không kết nối được model Agent.')
+      try {
+        const response = await withAbort(signal, () => fetchImpl(`${baseUrl}/api/chat`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, signal,
+          body: JSON.stringify({ model, messages, tools, stream: false, think: false, options: { temperature: 0 } }),
+        }))
+        if (!response.ok) throw unavailable
+        const payload = await readProviderJson(response, signal) as { message?: unknown } | null
+        const parsed = toolMessage.safeParse(payload?.message)
+        if (!parsed.success) throw new HttpError(502, 'CHAT_OUTPUT_INVALID', 'Model Agent trả về dữ liệu không hợp lệ.')
+        const { content, ...message } = parsed.data
+        const visible = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
+        return { ...message, content: /<\/?think>/i.test(visible) ? '' : visible }
+      } catch (error) {
+        throw providerFailure(error, signal, timeout, unavailable)
+      }
+    },
+  }
+}
 
 export function tokenCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null

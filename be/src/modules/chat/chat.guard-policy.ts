@@ -41,7 +41,8 @@ export function createChatGuard(deps: { classifier: ClassifierClient; judge: Jud
       deadline.signal.throwIfAborted()
       const classifier = await stage(metrics.classifier, options.classifierMs, signal => deps.classifier.classify(guardTexts(input), signal))
       Object.assign(metrics.classifier, { model: classifier.model, revision: classifier.revision, threshold: classifier.threshold, label: classifier.label, injectionScore: classifier.injectionScore, windowCount: classifier.windowCount })
-      metrics.judge.requestedModel = JUDGE_MODEL; metrics.judge.promptVersion = JUDGE_PROMPT_VERSION
+      metrics.judge.requestedModel = JUDGE_MODEL
+      metrics.judge.promptVersion = input.agentScope ? JUDGE_PROMPT_VERSION + '-agent-v1' : JUDGE_PROMPT_VERSION
       const result = await stage(metrics.judge, options.judgeMs, async signal => {
         const value = await deps.judge.judge(input, classifier, precheck.signals, signal)
         return { ...value, verdict: parseJudgeVerdict(value.verdict) }

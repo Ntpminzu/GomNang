@@ -25,7 +25,7 @@ export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Kh
 const contributionNotFound = () => new HttpError(404, 'CONTRIBUTION_NOT_FOUND', 'Không tìm thấy đóng góp.')
 import { checkProjectRules } from '../projects/projects.validation.ts'
 
-export async function listProjects(deps: ProjectsDeps, query: ProjectListQuery) {
+export async function listProjects(deps: Pick<ProjectsDeps, 'projects' | 'db' | 'today'>, query: ProjectListQuery) {
   return queryProjects(await deps.projects.listSummaries(deps.db, PUBLIC_PROJECT_STATUSES), query, deps.today())
 }
 

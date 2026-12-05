@@ -239,6 +239,20 @@
       "when": 1796455330344,
       "tag": "0033_chat_admin_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796466037576,
+      "tag": "0034_agent_action_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796466545387,
+      "tag": "0035_agent_request_tracking",
+      "breakpoints": true
     }
   ]
 }

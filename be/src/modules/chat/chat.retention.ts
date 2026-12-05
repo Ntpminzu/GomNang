@@ -1,7 +1,8 @@
-import { lte } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, lte } from 'drizzle-orm'
 import type { Db } from '../../infrastructure/database/client.ts'
-import { chatRequestContents } from '../../infrastructure/database/schema.ts'
+import { agentActionDrafts, agentConversations, agentRequestContents, chatRequestContents } from '../../infrastructure/database/schema.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
+import { agentContentCutoff } from './agent-telemetry.repository.ts'
 
 const DAY_MS = 86_400_000
 const CONTENT_RETENTION_DAYS = 90
@@ -16,12 +17,30 @@ export async function purgeExpiredChatContent(db: Db, now = new Date()) {
   return rows.length
 }
 
+export async function purgeExpiredAgentContent(db: Db, now = new Date()) {
+  return db.transaction(async tx => {
+    const conversations = await tx.select({ id: agentConversations.id }).from(agentConversations)
+      .where(lte(agentConversations.lastMessageAt, agentContentCutoff(now))).for('update')
+    const cutoff = new Date(now.getTime() - DAY_MS)
+    await tx.update(agentActionDrafts).set({ receipt: null }).where(and(
+      eq(agentActionDrafts.status, 'confirmed'), isNotNull(agentActionDrafts.receipt), lte(agentActionDrafts.confirmedAt, cutoff),
+    ))
+    await tx.delete(agentActionDrafts).where(and(eq(agentActionDrafts.status, 'pending'), lte(agentActionDrafts.expiresAt, cutoff)))
+    if (!conversations.length) return 0
+    const ids = conversations.map(conversation => conversation.id)
+    const removed = await tx.delete(agentRequestContents).where(inArray(agentRequestContents.conversationId, ids))
+      .returning({ id: agentRequestContents.requestId })
+    await tx.delete(agentConversations).where(inArray(agentConversations.id, ids))
+    return removed.length
+  })
+}
+
 export function scheduleChatContentPurge(db: Db) {
   let active: Promise<void> | undefined
   const tick = () => {
     if (active) return
-    active = purgeExpiredChatContent(db)
-      .then(deleted => log('info', 'expired chat content purged', { deleted }))
+    active = Promise.all([purgeExpiredChatContent(db), purgeExpiredAgentContent(db)])
+      .then(([deleted, agentDeleted]) => log('info', 'expired chat content purged', { deleted, agentDeleted }))
       .catch(() => log('error', 'chat content purge failed', { code: 'CHAT_CONTENT_PURGE_FAILED' }))
       .finally(() => { active = undefined })
   }

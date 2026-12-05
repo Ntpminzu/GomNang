@@ -7,6 +7,7 @@ import { DEFAULT_GUARD_RUNTIME, type GuardRuntimeOptions } from '../modules/chat
 import { DEFAULT_JUDGE_OPTIONS, type JudgeOptions } from '../modules/chat/chat.guard-context.ts'
 
 export type Config = {
+  agent: { enabled: boolean; model: string; timeoutMs: number }
   chatGuard: { classifierUrl: string | null; classifierRevision: string | null; runtime: GuardRuntimeOptions; judge: JudgeOptions }
   port: number
   env: 'development' | 'production' | 'test'
@@ -40,6 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const keepAlive = env.CHAT_JUDGE_KEEP_ALIVE ?? '5m'
   if (!/^(?:0|[1-9][0-9]{0,2}[smh])$/.test(keepAlive)) throw new Error('CHAT_JUDGE_KEEP_ALIVE không hợp lệ.')
   const nodeEnv = env.NODE_ENV === 'production' ? 'production' : env.NODE_ENV === 'test' ? 'test' : 'development'
+  const ollamaModel = env.OLLAMA_MODEL || 'qwen3:4b'
 
   const jwtSecret = env.JWT_SECRET ?? ''
   if (jwtSecret.length < 32) {
@@ -59,6 +61,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   return {
+    agent: {
+      enabled: env.AGENT_ENABLED === 'true',
+      model: env.AGENT_MODEL?.trim() || ollamaModel,
+      timeoutMs: integer('AGENT_TIMEOUT_MS', 120_000),
+    },
     chatGuard: {
       classifierUrl: classifierUrl?.replace(/\/$/, '') ?? null, classifierRevision: revision,
       runtime: { ...DEFAULT_GUARD_RUNTIME,
@@ -82,7 +89,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     devLoginEnabled: nodeEnv !== 'production' && env.ENABLE_DEV_LOGIN !== 'false',
     seedOnEmpty: env.SEED_ON_EMPTY !== 'false',
     ollamaBaseUrl: (env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
-    ollamaModel: env.OLLAMA_MODEL || 'qwen3:4b',
+    ollamaModel,
     ollamaEmbeddingModel: env.OLLAMA_EMBEDDING_MODEL || 'qwen3-embedding:0.6b',
     ollamaChatThink: env.OLLAMA_CHAT_THINK !== 'false',
   }

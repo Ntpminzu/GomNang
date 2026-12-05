@@ -11,6 +11,13 @@ import type { AdminDeps } from './admin.types.ts'
 import { adminChatRequestId } from './admin.schema.ts'
 import { getChatRequestDetail } from './admin.chat-requests.repository.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
+import { z } from 'zod'
+import { getAgentRequestDetail, listAgentRequests } from './admin.agent-requests.repository.ts'
+
+const agentRequestsQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  cursor: z.string().min(1).max(256).optional(),
+})
 
 const validateChatRequestId: RequestHandler = (req, res, next) => {
   const id = adminChatRequestId.safeParse(req.params.requestId)
@@ -40,6 +47,15 @@ export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
   const chatRequestPath = '/api/admin/ai-usage/chat/requests/:requestId'
   router.get(chatRequestPath, validateChatRequestId, async (_req, res) => {
     res.json(await getChatRequestDetail(deps.db, res.locals.chatRequestId))
+  })
+  const agentRequestsPath = '/api/admin/ai-usage/agent/requests'
+  router.get(agentRequestsPath, validateQuery(agentRequestsQuery), async (_req, res) => {
+    res.json(await listAgentRequests(deps.db, inputOf<z.output<typeof agentRequestsQuery>>(res)))
+  })
+  router.get(`${agentRequestsPath}/:requestId`, async (req, res) => {
+    const id = z.uuid().safeParse(req.params.requestId)
+    if (!id.success) throw new HttpError(400, 'BAD_REQUEST', 'Mã lượt Agent không hợp lệ.')
+    res.json(await getAgentRequestDetail(deps.db, id.data))
   })
   router.post('/api/admin/verifiers', validateBody(createVerifierBody), createVerifierController(deps))
   return router

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { prepareGuardContext, fitJudgeContext, DEFAULT_JUDGE_OPTIONS, JUDGE_SCHEMA } from '../../src/modules/chat/chat.guard-context.ts'
+import { prepareGuardContext, fitJudgeContext, DEFAULT_JUDGE_OPTIONS, JUDGE_SCHEMA, JUDGE_POLICY } from '../../src/modules/chat/chat.guard-context.ts'
 import { CLASSIFIER_MODEL, type ClassifierResult } from '../../src/modules/chat/chat.guard-types.ts'
 
 const classifier: ClassifierResult = { model: CLASSIFIER_MODEL, revision: 'a'.repeat(40), threshold: .5, label: 'SAFE', injectionScore: .1, windowCount: 1, turns: [] }
@@ -15,6 +15,17 @@ test('review F2 never substitutes an older project after omitting the newest com
 test('trusted Vietnamese examples retain exact UTF-8 text', () => {
   const messages = fitJudgeContext(prepareGuardContext({ message: 'Chào', history: [] }), classifier, [], DEFAULT_JUDGE_OPTIONS).messages
   assert.ok(messages.some(m => m.content.includes('Làm sao gửi dự án để xác minh và đóng góp?')))
+})
+
+test('only the server-provided Agent context extends the Judge policy', () => {
+  const input = { message: 'Rà hồ sơ xác minh đang mở.', history: [] }
+  const rag = fitJudgeContext(prepareGuardContext(input), classifier, [], DEFAULT_JUDGE_OPTIONS)
+  assert.equal(rag.messages[0].content, JUDGE_POLICY)
+  const agent = fitJudgeContext(prepareGuardContext({
+    ...input, message: input.message.repeat(12), agentScope: { role: 'verifier', screen: 'verification' },
+  }), { ...classifier, turns: [{ id: 'current', label: 'SAFE', injectionScore: .1, windows: [] }] }, ['DATA_SCOPE_LANGUAGE'], DEFAULT_JUDGE_OPTIONS)
+  assert.match(agent.messages[0].content, /Server scope: \{"role":"verifier","screen":"verification"\}/u)
+  assert.equal(JSON.parse(agent.messages.at(-1)!.content).current, input.message.repeat(12))
 })
 
 test('retained history classifier scores keep original turn identities after omission', () => {

@@ -8,6 +8,7 @@ import type { ChangeProjectInput, ChangeRequestSnapshot, ProjectChangeStatus } f
 import type { MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
 import type { GuardMetrics } from '../../modules/chat/chat.guard-types.ts'
 import type { ChatStageTimingsMs } from '@gomnang/domain/ai-usage.ts'
+import type { AdminAgentRequestDetail, AdminAgentRequestSummary, AgentActionDraft, AgentActionReceipt } from '@gomnang/domain/agent.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -31,6 +32,9 @@ export const contributionStatus = pgEnum('contribution_status', CONTRIBUTION_STA
 export const verdict = pgEnum('verdict', VERDICTS)
 export const expenseStatus = pgEnum('expense_status', EXPENSE_STATUSES)
 
+export const agentDraftStatus = pgEnum('agent_draft_status', ['pending', 'cancelled', 'confirmed'])
+export const agentDraftType = pgEnum('agent_draft_type', ['create_contribution', 'report_handover', 'review_project'])
+
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 
@@ -48,6 +52,50 @@ export const users = pgTable('users', {
   role: userRole('role').notNull().default('user'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('users_email_normalized_unique').on(sql`lower(${t.email})`)])
+
+export const agentActionDrafts = pgTable('agent_action_drafts', {
+  id: uuid('id').primaryKey(),
+  actorId: uuid('actor_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  type: agentDraftType('type').notNull(),
+  payload: jsonb('payload').$type<AgentActionDraft>(),
+  version: integer('version').notNull().default(1),
+  status: agentDraftStatus('status').notNull().default('pending'),
+  createdAt: createdAt(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  receipt: jsonb('confirmation_receipt').$type<AgentActionReceipt>(),
+}, t => [
+  index('agent_drafts_actor_status_idx').on(t.actorId, t.status, t.expiresAt),
+  check('agent_draft_version_positive', sql`${t.version} > 0`),
+  check('agent_draft_payload_valid', sql`(${t.status} = 'pending') = (${t.payload} IS NOT NULL)`),
+  check('agent_draft_confirmation_valid', sql`(${t.status} = 'confirmed') = (${t.confirmedAt} IS NOT NULL) AND (${t.receipt} IS NULL OR ${t.status} = 'confirmed')`),
+]).enableRLS()
+
+export const agentConversations = pgTable('agent_conversations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorId: uuid('actor_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull(),
+}, t => [index('agent_conversations_last_message_idx').on(t.lastMessageAt)]).enableRLS()
+
+export const agentRequests = pgTable('agent_requests', {
+  id: uuid('id').primaryKey(),
+  role: text('role').$type<AdminAgentRequestSummary['role']>().notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  outcome: text('outcome').$type<AdminAgentRequestSummary['outcome']>().notNull().default('running'),
+  toolCount: integer('tool_count').notNull().default(0),
+}, t => [index('agent_requests_page_idx').on(t.startedAt.desc(), t.id.desc())]).enableRLS()
+
+export const agentRequestContents = pgTable('agent_request_contents', {
+  requestId: uuid('request_id').primaryKey().references(() => agentRequests.id, { onDelete: 'cascade' }),
+  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  userMessage: text('user_message').notNull(),
+  assistantMessage: text('assistant_message'),
+}, t => [index('agent_request_contents_conversation_idx').on(t.conversationId)]).enableRLS()
+
+export const agentRequestSteps = pgTable('agent_request_steps', {
+  requestId: uuid('request_id').primaryKey().references(() => agentRequests.id, { onDelete: 'cascade' }),
+  steps: jsonb('steps').$type<AdminAgentRequestDetail['steps']>().notNull(),
+}).enableRLS()
 
 export const authSessions = pgTable('auth_sessions', {
   id: uuid('id').primaryKey().defaultRandom(),

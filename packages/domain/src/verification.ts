@@ -2,6 +2,14 @@ import type { NeedItemInput, PayoutInput, ProjectDetail, ProjectInput, Shift, Us
 
 export const MAX_SUBMISSION_NO = 2_147_483_647
 
+export const REVIEW_CHECKLIST = [
+  'Mục tiêu nói rõ làm gì, cho ai, bao nhiêu',
+  'Người thụ hưởng có thật và đã được xác nhận',
+  'Địa điểm và thời gian cụ thể, làm được',
+  'Nhu cầu và số lượng khớp với mục tiêu',
+  'Không lộ dữ liệu cá nhân, không có dấu hiệu lừa đảo',
+] as const
+
 /** null biểu thị hồ sơ đang chờ nhưng thiếu bản chụp lịch sử. */
 export type VerificationRoundInput = { expectedSubmissionNo: number | null }
 

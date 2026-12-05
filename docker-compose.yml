@@ -74,6 +74,9 @@ services:
       SEED_ON_EMPTY: "false"
       OLLAMA_BASE_URL: ${DOCKER_OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
+      AGENT_ENABLED: ${AGENT_ENABLED:-false}
+      AGENT_MODEL: ${AGENT_MODEL:-}
+      AGENT_TIMEOUT_MS: ${AGENT_TIMEOUT_MS:-120000}
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
       OLLAMA_CHAT_THINK: ${OLLAMA_CHAT_THINK:-true}
       CHAT_CLASSIFIER_URL: http://prompt-guard:4010

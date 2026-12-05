@@ -14,6 +14,7 @@ import { buildChatChunks, createIndex } from '../../be/src/modules/chat/chat.ret
 import { listPublicChatSources } from '../../be/src/modules/projects/projects.repository.ts'
 import { HttpError } from '../../be/src/common/errors/http-error.ts'
 import { E2E_PASSWORD } from './fixtures.ts'
+import { fixtureAgentModel } from './agent-model.ts'
 const frontend = 'http://127.0.0.1:3100', backend = 'http://127.0.0.1:4100'
 if (process.env.NODE_ENV !== 'test' || process.env.DATABASE_URL || !process.env.DATA_DIR) throw new Error('E2E isolation configuration rejected')
 const opened = await openDb(process.env.DATA_DIR)
@@ -48,6 +49,7 @@ app.get('/__e2e/google', (req, res) => {
   res.redirect(frontend + '/api/auth/google/callback?state=' + state + '&code=' + code)
 })
 app.use(createApp({
+  agent: process.env.E2E_AGENT === 'true' ? { name: 'fixture-agent', timeoutMs: 8000, model: fixtureAgentModel } : undefined,
   db: opened.db, secret: new TextEncoder().encode(process.env.JWT_SECRET!), devLoginEnabled: false,
   today: () => '2026-09-14',
   chatModel: { name: 'test', client: { async complete(messages, options) {

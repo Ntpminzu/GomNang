@@ -1,12 +1,13 @@
 import { loadConfig } from '../src/config/env.ts'
 import { openDb } from '../src/infrastructure/database/client.ts'
-import { purgeExpiredChatContent } from '../src/modules/chat/chat.retention.ts'
+import { purgeExpiredAgentContent, purgeExpiredChatContent } from '../src/modules/chat/chat.retention.ts'
 
 try {
   const config = loadConfig()
   const opened = await openDb(config.dataDir, config.databaseUrl)
   try {
-    console.log(JSON.stringify({ deleted: await purgeExpiredChatContent(opened.db) }))
+    const deleted = await purgeExpiredChatContent(opened.db)
+    console.log(JSON.stringify({ deleted, agentDeleted: await purgeExpiredAgentContent(opened.db) }))
   } finally {
     await opened.close()
   }
