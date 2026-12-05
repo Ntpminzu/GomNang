@@ -7,6 +7,7 @@ import type { AdminAction } from '@gomnang/domain/admin.ts'
 import type { ChangeProjectInput, ChangeRequestSnapshot, ProjectChangeStatus } from '@gomnang/domain/project-changes.ts'
 import type { MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
 import type { GuardMetrics } from '../../modules/chat/chat.guard-types.ts'
+import type { ChatStageTimingsMs } from '@gomnang/domain/ai-usage.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -239,6 +240,7 @@ export const chatRequests = pgTable('chat_requests', {
   correlationId: uuid('correlation_id'),
   guardVersion: text('guard_version'),
   guardMetadata: jsonb('guard_metadata').$type<GuardMetrics>(),
+  stageTimingsMs: jsonb('stage_timings_ms').$type<ChatStageTimingsMs>(),
   requestedProvider: text('requested_provider', { enum: ['ollama'] }),
   requestedModel: text('requested_model'),
   actualModel: text('actual_model'),
@@ -264,6 +266,13 @@ export const chatRequests = pgTable('chat_requests', {
   uniqueIndex('chat_requests_correlation_id_idx').on(t.correlationId),
   check('chat_requests_status_valid', sql`${t.status} IN ('answered', 'refused', 'clarification', 'failed')`),
 ]).enableRLS()
+
+export const chatRequestContents = pgTable('chat_request_contents', {
+  requestId: integer('request_id').primaryKey().references(() => chatRequests.requestId, { onDelete: 'cascade' }),
+  message: text('message').notNull(),
+  reply: text('reply'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (t) => [index('chat_request_contents_expires_at_idx').on(t.expiresAt)]).enableRLS()
 
 export const needItems = pgTable(
   'need_items',

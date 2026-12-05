@@ -7,6 +7,7 @@ const pagination = {
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 }
+export const adminChatRequestId = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.number().max(2_147_483_647))
 export const moderationBody = z.strictObject({ reason: z.string().trim()
   .refine((value) => [...value].length >= 10 && [...value].length <= 1000, 'Lý do cần 10–1000 ký tự.')
   .refine((value) => !value.includes('\u0000'), 'Lý do không được chứa ký tự null.') })

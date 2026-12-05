@@ -10,8 +10,10 @@ import { MessageCircle, Send, X } from 'lucide-react'
 import { Button } from '../../components/ui/button.tsx'
 import { Textarea } from '../../components/ui/textarea.tsx'
 import { cn } from '../../../libs/utils/cn.ts'
+import { useSession } from '../../providers/SessionProvider.tsx'
 
 export function ChatWidget() {
+  const { user } = useSession()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [messages, setMessages] = useState<ChatUiTurn[]>([])
@@ -38,8 +40,8 @@ export function ChatWidget() {
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const message = draft.trim()
-    if (!message || busy || isMockMode || !canChat) return
+    const message = draft
+    if (!message.trim() || busy || isMockMode || !canChat) return
     const history = buildChatHistory(messages)
     setDraft('')
     setError(null)
@@ -63,12 +65,14 @@ export function ChatWidget() {
         <div><strong className="block text-sm">Trợ lý GOM NẮNG</strong><small className="text-xs opacity-85">Hỗ trợ thông tin dự án</small></div>
         <Button type="button" variant="ghost" size="icon" className="text-primary-foreground hover:bg-white/15 hover:text-primary-foreground" onClick={() => { setOpen(false); toggleRef.current?.focus() }} aria-label="Đóng trợ lý"><X /></Button>
       </div>
+      {(user?.role === 'user' || user?.role === 'verifier') && !isMockMode &&
+        <p className="border-b px-4 py-2 text-xs text-muted-foreground">Câu hỏi và lời đáp của lượt chat được lưu 90 ngày. Admin có thể mở nội dung để kiểm tra chất lượng.</p>}
       <div className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite" aria-relevant="additions text">
         {messages.length === 0 && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">Xin chào! Bạn có thể hỏi cách tạo dự án, đóng góp hoặc tìm dự án công khai.</p>}
         {messages.map((item, index) => <div key={index} className={cn('max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm', item.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted')}>
           <span className="sr-only">{item.role === 'user' ? 'Bạn: ' : 'Trợ lý: '}</span>
           {item.modelName && <span className="mb-1 block text-[11px] text-muted-foreground">{item.modelName}</span>}
-          {item.status && <span className="mb-1 block text-[11px] font-medium text-muted-foreground">{item.status === 'answered' ? 'Trả lời có nguồn' : item.status === 'clarification' ? 'Cần làm rõ' : 'Chưa thể trả lời'}</span>}
+          {item.status && item.reasonCode !== 'GREETING' && <span className="mb-1 block text-[11px] font-medium text-muted-foreground">{item.status === 'answered' ? 'Trả lời có nguồn' : item.status === 'clarification' ? 'Cần làm rõ' : 'Chưa thể trả lời'}</span>}
           <p className="whitespace-pre-wrap">{item.content}</p>
           {item.sources && item.sources.length > 0 && <div className="mt-2 border-t pt-2 text-xs">
             <strong>Nguồn kiểm tra</strong>

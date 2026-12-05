@@ -11,9 +11,9 @@ const GUARD_MIGRATION = { index: 32, tag: '0032_chat_input_guard' } as const
 
 export function guardDeploymentState(count: number) {
   const migrations = localMigrations()
-  assert.equal(migrations.length, GUARD_MIGRATION.index + 1, 'GUARD_LOCAL_BASELINE_MISMATCH')
+  assert.ok(migrations.length > GUARD_MIGRATION.index, 'GUARD_LOCAL_BASELINE_MISMATCH')
   assert.equal(migrations[GUARD_MIGRATION.index].tag, GUARD_MIGRATION.tag, 'GUARD_LOCAL_BASELINE_MISMATCH')
-  assert.ok(count === GUARD_MIGRATION.index || count === GUARD_MIGRATION.index + 1, 'GUARD_DATABASE_BASELINE_MISMATCH')
+  assert.ok(count >= GUARD_MIGRATION.index && count <= migrations.length, 'GUARD_DATABASE_BASELINE_MISMATCH')
   return count === GUARD_MIGRATION.index ? 'pending' : 'current'
 }
 

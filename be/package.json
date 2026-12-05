@@ -26,6 +26,7 @@
     "eval:assessment": "node --env-file-if-exists=.env scripts/eval-assessment.ts",
     "eval:chat": "node --env-file-if-exists=.env scripts/eval-chat.ts",
     "eval:retrieval": "node --env-file-if-exists=.env scripts/eval-retrieval.ts",
+    "chat:purge": "node --env-file-if-exists=.env scripts/purge-chat-content.ts",
     "db:seed-projects": "node --env-file-if-exists=.env scripts/seed-projects.ts",
     "db:generate": "drizzle-kit generate",
     "db:reset": "node -e \"require('node:fs').rmSync('.data', { recursive: true, force: true })\"",

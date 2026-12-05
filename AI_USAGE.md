@@ -707,3 +707,20 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - **Công cụ và yêu cầu** · Codex và Graphify. An yêu cầu giữ bản chatbot hiện tại, merge local và duyệt chuyển migration Guard sang 0032.
 - **Đóng góp** · Kết hợp Guard ba tầng với kiểm tra nguồn công khai trước khi trả lời của main. Cập nhật runner, test fixture và API contract.
 - **Kiểm chứng** · Trên PGlite tạm, migration từ journal 32 lên 33 giữ dữ liệu log và RLS, chấp nhận trạng thái clarification. Kết quả eval model trong be/evals được ghi từ nhánh trước khi tích hợp.
+
+
+### Trả lời lời chào chatbot (05/12/2026)
+
+- Codex triển khai theo lựa chọn của An: khớp toàn bộ tin nhắn với danh sách lời chào cố định, trả lời sau khi kiểm tra secret. Câu có thêm yêu cầu tiếp tục qua Guard và RAG. Cập nhật contract, widget và test HTTP hồi quy.
+
+
+### Cập nhật yêu cầu theo dõi Chatbot RAG (05/12/2026)
+
+- Codex dùng Graphify và đối chiếu ticket Jira với mô tả chức năng và SRS. Người dùng duyệt giữ nguyên văn câu hỏi/lời đáp 90 ngày, thêm timing từng tầng và chỉ ẩn ba cột model/prompt trên UI.
+- Cập nhật tài liệu và tiêu chí nghiệm thu TD-01, TD-02, TD-03, TD-05. Quyền đọc của Admin và audit theo C7. Đây là phạm vi chờ triển khai.
+
+### Triển khai theo dõi lượt Chatbot RAG (05/12/2026)
+
+- An duyệt lưu nguyên văn trong 90 ngày và chốt Admin đọc câu hỏi trực tiếp trong bảng, đọc lời đáp khi mở chi tiết. Codex triển khai xác thực, lưu nội dung riêng, dọn hết hạn và thời gian tám tầng. Ba cột model/prompt được ẩn khỏi bảng Chat, các trường vẫn có trong DB và API metadata.
+- Codex dùng Graphify và rà soát độc lập. Bổ sung kiểm ký tự không lưu được trong PostgreSQL và thu hồi quyền trực tiếp của anon/authenticated trên bảng nội dung. Đối chiếu hành vi, schema và phát hành trong [kế hoạch](docs/superpowers/plans/2026-12-05-admin-chat-tracking.md) và [API contract](docs/api-contract.md#mở-rộng-theo-dõi-lượt-chatbot-rag).
+- Kiểm qua Edge đạt 13 ca quản trị AI và hồi quy Chat. Typecheck đạt. Kiểm tích hợp trên PGlite tạm gồm quyền Admin, giữ nguyên văn, lỗi trước khi có lời đáp, số liệu cũ và mốc 90 ngày. Test mock frontend vẫn có hai lỗi sổ thu chi xuất hiện cả trên main tại `5b77add`.

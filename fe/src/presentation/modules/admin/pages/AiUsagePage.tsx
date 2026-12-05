@@ -31,7 +31,7 @@ function UsageDashboard() {
   useEffect(() => {
     let active = true
     setLoading(true); setError(null); setData(null)
-    void request<AiUsage>('/api/admin/ai-usage?' + query).then((result) => {
+    void request<AiUsage>('/api/admin/ai-usage?' + query + '&chatMessages=1').then((result) => {
       if (active) setData(result)
     }).catch((err) => {
       if (!active) return
@@ -47,7 +47,7 @@ function UsageDashboard() {
   }
   return <div className="space-y-6">
     <PageHeader eyebrow="Quản trị" title="Mức sử dụng AI"
-      description="GomNang dùng AI ở hai vai: trợ lý hỏi đáp cho mọi người và người gác cổng hỗ trợ người xác minh. Số liệu lấy từ log từng lượt gọi, không lưu nội dung câu hỏi hay hồ sơ." />
+      description="Theo dõi câu hỏi của người dùng, thời gian xử lý Chat và lượt đánh giá hồ sơ." />
     <form onSubmit={submit} className="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4">
       <Field id="usage-period" label="Khoảng đo" className="w-full sm:w-48"><NativeSelect id="usage-period" className="h-10 w-full" value={mode} onChange={(e) => setMode(e.target.value)}>
         <NativeSelectOption value="24h">24 giờ qua</NativeSelectOption><NativeSelectOption value="7d">7 ngày qua</NativeSelectOption>

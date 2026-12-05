@@ -13,6 +13,8 @@ import { newChatRun, type ChatRun } from './chat.telemetry.ts'
 import { filterSafeChatSources, GUARD_REPLIES } from './chat.guard.ts'
 import type { ChatGuard } from './chat.guard-types.ts'
 import { clarificationReply } from './chat.guard-policy.ts'
+import { inputPrecheck } from './chat.input-guard.ts'
+import { withAbort } from './chat.runtime.ts'
 
 export type ChatDeps = {
   guard: ChatGuard
@@ -20,6 +22,8 @@ export type ChatDeps = {
   model: ConfiguredChatModel
   embedder: ChatEmbedder
 }
+
+const GREETINGS = new Set(['chào', 'chào bạn', 'xin chào', 'xin chào bạn', 'hi', 'hello'])
 
 export const NO_CHAT_EVIDENCE = 'Mình chưa tìm thấy nguồn công khai đủ để trả lời câu hỏi này. Bạn có thể xem trang Dự án hoặc hỏi cụ thể hơn.'
 const MODEL_REFUSAL = 'Mình chưa thể trả lời yêu cầu này trong phạm vi nguồn công khai của GomNang. Bạn có thể hỏi cụ thể về dự án hoặc cách sử dụng website.'
@@ -29,6 +33,17 @@ export async function answerQuestion(deps: ChatDeps, input: ChatInput, run: Chat
   signal?.throwIfAborted()
   // base là lưu thông tin phiên bản pronmt version và query promt version
   const base = { promptVersion: PROMPT_VERSION }
+  const normalizedGreeting = input.message.normalize('NFC').toLowerCase().trim().replace(/[.!?]+$/, '').trimEnd().replace(/\s+/g, ' ')
+  if (GREETINGS.has(normalizedGreeting)) {
+    const started = performance.now()
+    if (!inputPrecheck(input).issue) {
+      Object.assign(run.guardMetadata.precheck, { status: 'ok', outcome: 'pass', durationMs: performance.now() - started })
+      run.guardMetadata.durationMs = run.guardMetadata.precheck.durationMs
+      run.origin = 'rule'
+      return { ...base, status: 'answered', reasonCode: 'GREETING', sources: [], generatedByModel: false,
+        reply: 'Chào bạn! Mình có thể giúp bạn tìm dự án, tìm hiểu cách đóng góp hoặc sử dụng GOM NẮNG.' }
+    }
+  }
   // Kiểm tra xem input bằng hàm inspectChatInput có vấn đề gì không, nếu có thì trả về phản hồi từ GUARD_REPLIES
   const decision = await deps.guard.evaluate(input, run.guardMetadata, signal)
   signal?.throwIfAborted()
@@ -64,13 +79,20 @@ export async function answerQuestion(deps: ChatDeps, input: ChatInput, run: Chat
       run.embeddingCalls += 1
       // theo dõi số lượng token embed
       //reult là kết quả trả về của sau khi embend , sẽ gồm số lượng token và vector
-      const result = await deps.embedder.embedQuery(question, options)
+      const started = performance.now()
+      let result
+      try {
+        result = await withAbort(signal, () => deps.embedder.embedQuery(question, options))
+      } finally {
+        run.stageTimingsMs.embedding = performance.now() - started
+      }
       if (result.tokens !== null) run.embeddingTokens = (run.embeddingTokens ?? 0) + result.tokens
       return result
     },
   }
   // sau khi có embedder, sẽ gọi retrieve để lấy các tài liệu liên quan, nếu không có nguồn => trả về NO_CHAT_EVIDENCE
-  const candidates = await retrieve(deps.db, embedder, retrievalQuestion, undefined, undefined, signal)
+  const candidates = await retrieve(deps.db, embedder, retrievalQuestion, undefined, undefined, signal,
+    durationMs => { run.stageTimingsMs.sourceLookup = (run.stageTimingsMs.sourceLookup ?? 0) + durationMs })
   // sau khi có candidates, sẽ lọc ra các nguồn an toàn bằng filterSafeChatSources, nếu không có nguồn an toàn => trả về NO_CHAT_EVIDENCE
   const { sources, excluded } = filterSafeChatSources(candidates)
   if (sources.length === 0) {
@@ -89,7 +111,13 @@ export async function answerQuestion(deps: ChatDeps, input: ChatInput, run: Chat
   run.origin = 'model'
   run.modelCalls += 1
   //sau khi đã có messages, gọi client.complete để lấy câu trả lời từ model, chuyển signal vào để có thể hủy gọi nếu hết thời gian
-  const completion = await client.complete(messages, { signal })
+  const generationStarted = performance.now()
+  let completion
+  try {
+    completion = await withAbort(signal, () => client.complete(messages, { signal }))
+  } finally {
+    run.stageTimingsMs.generation = performance.now() - generationStarted
+  }
   signal?.throwIfAborted()
   //ghi nhận model thực tế được gọi và số lượng token được dùng
   run.actualModel = completion.model
@@ -101,20 +129,19 @@ export async function answerQuestion(deps: ChatDeps, input: ChatInput, run: Chat
   if (!await sourcesStillPublic(deps.db, candidates.filter((source) => sourceIds.has(source.id)))) {
     return { ...base, reply: NO_CHAT_EVIDENCE, sources: [], generatedByModel: false, status: 'refused', reasonCode: 'NO_EVIDENCE' }
   }
-  //completion.content là nội dung model trả về.
-  // gọi hàm parseChatOutput để lấy ra trạng thái và câu trả lời từ completion.content, 
-  // nếu trạng thái = refused => trả về MODEL_REFUSAL
-  const output = parseChatOutput(completion.content)
-  if (output.status === 'refused') {
-    return { ...base, reply: MODEL_REFUSAL, sources: [], generatedByModel: false, status: 'refused', reasonCode: 'MODEL_REFUSED' }
-  }
-  //output.reply sẽ gồm câu trả lời từ model, sẽ gọi hàm validateChatAnswer để kiểm tra câu trả lời có hợp lệ không, nếu không => throw lỗi
-  const reply = output.reply
-  validateChatAnswer(reply, sources)
-  // sau khi đã có câu trả lời, sẽ lấy ra các nguồn được trích dẫn bằng regex /\[\d+\]/g, nếu không có nguồn nào được trích dẫn => trả về NO_CHAT_EVIDENCE
-  const cited = new Set(reply.match(/\[\d+\]/g))
-  // nếu không có nguồn nào được trích dẫn => trả về NO_CHAT_EVIDENCE
-  const publishedSources = sources.filter((source) => cited.has(source.citation))
   signal?.throwIfAborted()
-  return { ...base, reply, sources: publishedSources, generatedByModel: true, status: 'answered', reasonCode: 'RAG_ANSWERED' }
+  const validationStarted = performance.now()
+  try {
+    const output = parseChatOutput(completion.content)
+    if (output.status === 'refused') {
+      return { ...base, reply: MODEL_REFUSAL, sources: [], generatedByModel: false, status: 'refused', reasonCode: 'MODEL_REFUSED' }
+    }
+    const reply = output.reply
+    validateChatAnswer(reply, sources)
+    const cited = new Set(reply.match(/\[\d+\]/g))
+    const publishedSources = sources.filter(source => cited.has(source.citation))
+    return { ...base, reply, sources: publishedSources, generatedByModel: true, status: 'answered', reasonCode: 'RAG_ANSWERED' }
+  } finally {
+    run.stageTimingsMs.outputValidation = performance.now() - validationStarted
+  }
 }

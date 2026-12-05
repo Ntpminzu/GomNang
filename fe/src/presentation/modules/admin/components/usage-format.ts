@@ -1,3 +1,10 @@
+import type { ChatStage } from '@gomnang/domain/ai-usage.ts'
+
+export const chatStageLabel: Record<ChatStage, string> = {
+  queue: 'Hàng đợi', precheck: 'Precheck', classifier: 'Classifier', judge: 'Judge',
+  embedding: 'Embedding', sourceLookup: 'Tìm nguồn', generation: 'Sinh trả lời', outputValidation: 'Kiểm đầu ra',
+}
+
 export const number = (value: number | null) => value === null ? '—' : value.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 export const dateTime = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 export const seconds = (ms: number | null) => ms === null ? '—' : ms < 1000 ? Math.round(ms) + ' ms'

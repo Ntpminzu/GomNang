@@ -8,9 +8,20 @@ import { listAdminProjects } from './admin.projects.repository.ts'
 import { adminProjectDetail, moderateProject } from './admin.moderation.service.ts'
 import { aiUsageController, createVerifierController, listVerifiersController } from './admin.controller.ts'
 import type { AdminDeps } from './admin.types.ts'
+import { adminChatRequestId } from './admin.schema.ts'
+import { getChatRequestDetail } from './admin.chat-requests.repository.ts'
+import { HttpError } from '../../common/errors/http-error.ts'
+
+const validateChatRequestId: RequestHandler = (req, res, next) => {
+  const id = adminChatRequestId.safeParse(req.params.requestId)
+  if (!id.success) throw new HttpError(400, 'BAD_REQUEST', 'Mã lượt chat không hợp lệ.')
+  res.locals.chatRequestId = id.data
+  next()
+}
+
 export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
   const router = Router()
-  router.use('/api/admin', auth, requireAdmin, (_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
+  router.use('/api/admin', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next() }, auth, requireAdmin)
   router.get('/api/admin/verifiers', listVerifiersController(deps))
   router.get('/api/admin/actions', validateQuery(adminActionsQuery), async (_req, res) => {
     res.json(await deps.db.transaction((tx) => listAdminActions(tx, inputOf<AdminActionsQuery>(res)), { isolationLevel: 'repeatable read' }))
@@ -26,6 +37,10 @@ export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
     })
   }
   router.get('/api/admin/ai-usage', aiUsageController(deps))
+  const chatRequestPath = '/api/admin/ai-usage/chat/requests/:requestId'
+  router.get(chatRequestPath, validateChatRequestId, async (_req, res) => {
+    res.json(await getChatRequestDetail(deps.db, res.locals.chatRequestId))
+  })
   router.post('/api/admin/verifiers', validateBody(createVerifierBody), createVerifierController(deps))
   return router
 }

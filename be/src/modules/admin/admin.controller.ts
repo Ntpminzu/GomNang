@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express'
 import { inputOf } from '../../common/middleware/validation.ts'
+import { HttpError } from '../../common/errors/http-error.ts'
 import { currentUser } from '../auth/auth.middleware.ts'
 import { createVerifier, resolveAiUsageRange } from './admin.service.ts'
 import type { AdminDeps, CreateVerifierInput } from './admin.types.ts'
@@ -10,5 +11,9 @@ export const listVerifiersController = (deps: AdminDeps): RequestHandler => asyn
   res.json(await deps.admin.listVerifiers(deps.db))
 }
 export const aiUsageController = (deps: AdminDeps): RequestHandler => async (req, res) => {
-  res.json(await deps.admin.getAiUsage(deps.db, resolveAiUsageRange(req.query, new Date())))
+  const { chatMessages, ...range } = req.query
+  if (chatMessages !== undefined && chatMessages !== '1') {
+    throw new HttpError(400, 'BAD_REQUEST', 'chatMessages phải có giá trị 1.')
+  }
+  res.json(await deps.admin.getAiUsage(deps.db, resolveAiUsageRange(range, new Date()), chatMessages === '1'))
 }
