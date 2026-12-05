@@ -234,3 +234,8 @@ An duyệt1A/2A và [kế hoạch](superpowers/plans/2026-12-01-scrum-41.md). Ty
 | Snapshot chỉ ảnh đã che | **Chờ51**, chưa có publicImage/API tiền để xác nhận; không đóng DoD41 bằng phần SSE. |
 
 Kiểm290/290, typecheck và kết quả build/review tại [evidence](evidence/scrum-41-verification.md); [Postman](postman-scrum-41.md) và FE42/human acceptance còn chờ. Không migration hoặc thay Supabase ở41; Jira giữ In Progress.
+
+## Lịch sử và theo dõi Agent
+
+- SCRUM-61/62 · Lịch sử, quyền và tiếp tục qua thiết bị. [HTTP](../be/tests/integration/agent-history.test.ts) · [Edge](../fe/e2e/agent-flow.spec.ts).
+- SCRUM-76/77/78 · Gộp yêu cầu và hết hạn nội dung. [HTTP Admin](../be/tests/integration/admin-agent-requests.test.ts) · [Cách kiểm và bằng chứng Supabase](superpowers/plans/2026-12-06-agent-user-history.md).

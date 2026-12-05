@@ -77,3 +77,11 @@ test('Agent is opt-in and inherits the configured Ollama model', () => {
     { enabled: true, model: 'custom', timeoutMs: 40000 })
   assert.throws(() => loadConfig({ ...env, AGENT_TIMEOUT_MS: '0' }), /AGENT_TIMEOUT_MS/)
 })
+
+test('rejects invalid continuation keys and accepts legacy User requests',()=>{
+  const key='90000000-0000-4000-8000-000000000001'
+  assert.equal(agentChatRequest.safeParse({message:'Xin chào'}).success,true)
+  assert.equal(agentChatRequest.safeParse({message:'Hoa Mai',interactionId:key,expectedInteractionVersion:2,clientMessageId:key}).success,true)
+  assert.equal(agentChatRequest.safeParse({message:'Hoa Mai',expectedInteractionVersion:0}).success,false)
+  assert.equal(agentChatRequest.safeParse({message:'Hoa Mai',interactionId:'abc'}).success,false)
+})

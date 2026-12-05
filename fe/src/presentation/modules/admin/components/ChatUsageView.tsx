@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AdminAgentRequestSummary } from '@gomnang/domain/agent.ts'
+import type { ActivityRow } from '@gomnang/domain/agent.ts'
 import { request } from '@/libs/api/client.ts'
 import { toApiError, type ApiError } from '@/libs/api/errors.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -98,24 +98,26 @@ export function ChatUsageView({ data, onRefresh }: { data: AiUsage; onRefresh: (
   )
 }
 
-type AgentRequestPage = { items: AdminAgentRequestSummary[]; nextCursor: string | null }
+type AgentRequestPage = { items: ActivityRow[]; nextCursor: string | null }
 
 async function loadAgentRequests(period: AiUsage['period'], count: number, signal: AbortSignal) {
   const from = Date.parse(period.from), to = Date.parse(period.to)
-  const items: AdminAgentRequestSummary[] = []
+  const items: ActivityRow[] = []
   const seen = new Set<string>()
   let cursor: string | null = null
 
   do {
     const query = new URLSearchParams({ limit: String(Math.min(count, 100)) })
+    query.set('from', period.from)
+    query.set('to', period.to)
     if (cursor) query.set('cursor', cursor)
-    const page: AgentRequestPage = await request('/api/admin/ai-usage/agent/requests?' + query, { signal })
+    const page: AgentRequestPage = await request('/api/admin/ai-usage/agent/activity?' + query, { signal })
     for (const entry of page.items) {
-      const time = Date.parse(entry.startedAt)
+      const time = Date.parse(entry.updatedAt)
       if (time >= from && time < to) items.push(entry)
     }
     const oldest = page.items.at(-1)
-    cursor = oldest && Date.parse(oldest.startedAt) >= from ? page.nextCursor : null
+    cursor = oldest && Date.parse(oldest.updatedAt) >= from ? page.nextCursor : null
     if (cursor && seen.has(cursor)) throw new Error('Không đọc được trang lượt Agent tiếp theo.')
     if (cursor) seen.add(cursor)
   } while (cursor && items.length < count)
@@ -144,7 +146,7 @@ function RecentRequests({ data, onRefresh }: { data: AiUsage; onRefresh: () => v
 
   const rows = [
     ...data.recent.map(row => ({ kind: 'rag' as const, row })),
-    ...agent.items.map(row => ({ kind: 'agent' as const, row })),
+    ...agent.items.map(row => ({ kind: 'agent' as const, row: { ...row, startedAt: row.updatedAt } })),
   ].sort((a, b) => Date.parse(b.row.startedAt) - Date.parse(a.row.startedAt))
   const canLoadMore = !loading && !error && (agent.hasMore || rows.length > limit)
 
@@ -193,13 +195,13 @@ function RecentRequests({ data, onRefresh }: { data: AiUsage; onRefresh: () => v
                 <TableCell className="text-right tabular-nums whitespace-nowrap">{seconds(r.latencyMs)}</TableCell>
               </TableRow>
             ) : (
-              <TableRow key={r.requestId}>
+              <TableRow key={r.id}>
                 <TableCell className="whitespace-nowrap"><time dateTime={r.startedAt}>{dateTime(r.startedAt)}</time></TableCell>
-                <TableCell><AgentRequestDetailDialog id={r.requestId} /></TableCell>
+                <TableCell><AgentRequestDetailDialog id={r.id} grouped={r.kind === 'interaction'} /></TableCell>
                 <TableCell className="text-muted-foreground">{r.role === 'guest' || r.role === 'admin' ? '—' : 'Xem trong chi tiết'}</TableCell>
-                <TableCell><StatusBadge label={agentOutcomes[r.outcome]} tone={r.outcome === 'completed' ? 'success' : r.outcome === 'failed' ? 'danger' : 'neutral'} /></TableCell>
+                <TableCell><StatusBadge label={agentOutcomes[r.status]} tone={r.status === 'completed' ? 'success' : r.status === 'failed' ? 'danger' : 'neutral'} /></TableCell>
                 <TableCell>—</TableCell>
-                <TableCell className="whitespace-nowrap">{agentRoles[r.role]} · {r.toolCount} tool</TableCell>
+                <TableCell className="whitespace-nowrap">{agentRoles[r.role]} · {r.requestCount} lượt · {r.toolCount} tool</TableCell>
                 <TableCell colSpan={6} className="text-muted-foreground">—</TableCell>
               </TableRow>
             ))}

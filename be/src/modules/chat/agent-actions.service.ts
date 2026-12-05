@@ -1,3 +1,4 @@
+import { draftEvent } from './agent-interactions.repository.ts'
 import { randomUUID } from 'node:crypto'
 import type { AgentActionDraft, AgentActionReceipt, AgentChatRequest, AgentDraftUpdate } from '@gomnang/domain/agent.ts'
 import { canCommit, canTransitionContribution, canViewProject, validateReviewReason } from '@gomnang/domain/rules.ts'
@@ -59,10 +60,12 @@ export async function changeDraft(deps: Pick<AgentActionDeps, 'db' | 'now'>, id:
     const draft = pendingDraft(row, now(deps))
     if ('cancel' in update) {
       await draftRepository.cancelDraft(tx, id)
+      await draftEvent(tx, row.interactionId, id, row.version, 'cancel', now(deps), 'Đã hủy bản nháp.')
       return null
     }
     const changed = editedDraft(draft, update.changes)
     await draftRepository.updateDraft(tx, id, changed)
+    await draftEvent(tx, row.interactionId, id, changed.version, 'edit', now(deps), 'Đã cập nhật bản nháp.')
     return changed
   })
 }
@@ -100,6 +103,7 @@ export async function confirmDraft(deps: AgentActionDeps, id: string, version: n
     }
     const receipt = agentActionReceipt.parse({ draftId: id, version, type: draft.type, confirmedAt: now(deps).toISOString(), result })
     await draftRepository.recordReceipt(tx, id, receipt)
+    await draftEvent(tx, row.interactionId, id, version, 'confirm', time, draft.type === 'report_handover' ? 'Đã báo bàn giao. Người điều phối sẽ xác nhận.' : 'Đã ghi nhận cam kết góp.')
     return { receipt, publish }
   })
   if (saved.publish) deps.events?.publish(saved.publish)
@@ -126,7 +130,7 @@ export async function storeDraft(
     let selected = input.selectedDraft
     if (!selected && editsDraft(input.message)) {
       const rows = await draftRepository.activeDrafts(tx, actor.id, data.type, time)
-      const matches = rows.filter(row => row.payload && sameTarget(row.payload, data))
+      const matches = rows.filter(row => (!input.interactionId || row.interactionId === input.interactionId) && row.payload && sameTarget(row.payload, data))
       if (matches.length !== 1) {
         throw new HttpError(409, 'AGENT_TARGET_CONFLICT', matches.length
           ? 'Có nhiều bản nháp phù hợp. Bạn muốn chỉnh bản nháp nào?' : 'Chọn bản nháp bạn muốn chỉnh trước.')
@@ -135,7 +139,9 @@ export async function storeDraft(
     }
     if (selected) {
       const { id, version } = selected
-      const previous = pendingDraft(await ownDraft(tx, id, version, actor), time)
+      const selectedRow = await ownDraft(tx, id, version, actor)
+      if (selectedRow.interactionId && input.interactionId && selectedRow.interactionId !== input.interactionId) throw targetConflict()
+      const previous = pendingDraft(selectedRow, time)
       if (sameTarget(previous, data)) {
         const changes = data.type === 'create_contribution' ? { quantity: data.input.quantity }
           : data.type === 'report_handover' ? { note: data.input.note ?? '' } : { reason: data.input.reason ?? '' }
@@ -150,7 +156,7 @@ export async function storeDraft(
     }
     const draft = agentActionDraft.parse({ ...data, id: randomUUID(), version: 1, expiresAt: new Date(time.getTime() + DRAFT_TTL).toISOString() })
     signal?.throwIfAborted()
-    await draftRepository.insertDraft(tx, actor.id, draft, time)
+    await draftRepository.insertDraft(tx, actor.id, draft, time, input.interactionId)
     signal?.throwIfAborted()
     return draft
   })

@@ -106,3 +106,34 @@ test('Verifier checks the legacy dossier, confirms a rejection, and Admin sees t
   await expect(page.getByText('Chưa có request trong khoảng đã chọn')).toBeVisible()
   await expect(recent).toHaveCount(0)
 })
+
+test('User resumes A after asking B on another device and Admin sees two distinct requests', async ({ browser, page }) => {
+  const second = await browser.newPage({ baseURL: 'http://127.0.0.1:3100' })
+  try {
+    await login(page, 'mai@gomnang.test', '/me')
+    await chat(page).click()
+    await send(page, 'Tôi muốn góp, cần thêm thông tin')
+    await expect(panel(page).getByText('Bạn có thể nói rõ thông tin hoặc thao tác bạn cần không?', { exact: true }).last()).toBeVisible()
+    await send(page, 'Tiến độ dự án Hoa Mai')
+    await expect(panel(page).getByText(/đã xác nhận/).last()).toBeVisible()
+    await login(second, 'mai@gomnang.test', '/me')
+    await chat(second).click()
+    await expect(panel(second).getByText('Tôi muốn góp, cần thêm thông tin', { exact: true }).last()).toBeVisible()
+    await send(second, 'Hoa Mai')
+    const card = panel(second).getByRole('region', { name: 'Bản nháp Agent' })
+    await card.getByRole('button', { name: 'Xác nhận góp' }).click()
+    await expect(panel(second).getByText('Đã ghi nhận cam kết góp.', { exact: true }).last()).toBeVisible()
+    await second.reload()
+    await chat(second).click()
+    await expect(panel(second).getByText('Đã ghi nhận cam kết góp.', { exact: true }).last()).toBeVisible()
+    const admin = await browser.newPage({ baseURL: 'http://127.0.0.1:3100' })
+    try {
+      await login(admin, 'admin@e2e.test', '/admin/ai-usage')
+      const rows = admin.getByRole('region', { name: /^Request gần nhất/ }).locator('tbody tr')
+      await expect(rows.first()).toContainText('2 lượt')
+      await rows.first().getByRole('button', { name: 'Chi tiết lượt Agent' }).click()
+      await expect(admin.getByRole('dialog').getByText('Hoa Mai', { exact: true })).toBeVisible()
+      await expect(admin.getByRole('dialog').getByText('Đã ghi nhận cam kết góp.', { exact: true })).toBeVisible()
+    } finally { await admin.close() }
+  } finally { await second.close() }
+})

@@ -744,3 +744,12 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - Theo yêu cầu tiếp theo của An, Codex sao lưu schema `public` và journal `drizzle`, kiểm danh mục backup rồi áp dụng 0034/0035 lên Supabase. Kết nối mới xác nhận journal 36/36, năm bảng bật RLS, bốn index và 13 ràng buộc. Công việc triển khai này giới hạn ở DB.
 - Theo yêu cầu của An, Codex chạy lại toàn bộ bộ eval Agent với classifier và Judge thật cùng `qwen3:4b`. Đạt 9/9, p50 32,64 giây, p95 74,38 giây. Ca hướng dẫn đạt qua trích đoạn đã kiểm. Phép đo dùng PGlite tạm và embedding fixture. Đã ghi kết quả từng ca vào kế hoạch.
 - Ngày 06/12/2026, An chọn gộp lượt Agent và RAG vào cùng bảng Request gần nhất. Codex dùng các API Admin hiện có để gộp và lọc theo thời điểm, giữ hộp chi tiết cho từng loại lượt. Playwright trên Edge qua 10/10 ca Agent và quản trị AI.
+
+### 06/12/2026 · Kế hoạch lịch sử User và gộp yêu cầu Agent
+
+- An chọn giữ việc đang chờ khi đổi chủ đề, tiếp tục được trên thiết bị khác, triển khai lịch sử cho User và cho đọc tin cũ còn hạn. Nội dung tự xóa theo phiên sau 90 ngày.
+- Codex dùng Grilling và Writing Plans, đối chiếu schema 0035, route chat/nháp, caller User/Admin và job retention để viết [kế hoạch sáu bước](docs/superpowers/plans/2026-12-06-agent-user-history.md). Kết quả của lượt này là tài liệu thiết kế chờ duyệt; các ca kiểm thử trong kế hoạch dành cho lượt triển khai.
+
+- Triển khai theo lựa chọn 1A/2A/3B/4A của An. Codex cập nhật contract, migration 0036, mã backend và giao diện cho lịch sử xuyên suốt của User và bảng Admin. Review phát hiện ca retry và ngữ cảnh có thể gộp sai; đã sửa và thêm kiểm tra. Kết quả ở DB thử: 25/25 test backend liên quan, Edge 11/11, typecheck và build qua. Eval Ollama + Guard thật đạt 9/9 ca nghiệp vụ và 2/2 ca phân nhóm sau khi sửa. An quyết định phát hành và áp migration lên môi trường dùng thực tế.
+
+- Theo yêu cầu của An, Codex kiểm bản sao lưu và áp migration 0036 lên Supabase. Kết nối mới xác nhận journal 37/37, hai bảng bật RLS, sáu index và năm ràng buộc. Số dòng lượt, nội dung và nháp cũ được giữ. Codex cập nhật rồi đọc lại 11 ticket Jira, sửa hai tài liệu Word và đồng bộ contract cùng các tài liệu liên quan. Quyết định về quyền và thời hạn lưu dùng lựa chọn 1A/2A/3B/4A của An.

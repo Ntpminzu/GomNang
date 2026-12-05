@@ -2,7 +2,7 @@ import { isMockMode } from '../config/env.ts'
 import { request } from './client.ts'
 import { ApiError } from './errors.ts'
 import type { ChatModelInfo, ChatReply, ChatRequest } from '@gomnang/domain/types.ts'
-import type { AgentActionDraft, AgentActionReceipt, AgentChatRequest, AgentChatResult, AgentDraftUpdate } from '@gomnang/domain/agent.ts'
+import type { AgentPage, HistoryEvent, PendingInteraction, AgentActionDraft, AgentActionReceipt, AgentChatRequest, AgentChatResult, AgentDraftUpdate } from '@gomnang/domain/agent.ts'
 
 export type { ChatTurn } from '@gomnang/domain/types.ts'
 
@@ -41,4 +41,18 @@ export function askChat(message: string, history: NonNullable<ChatRequest['histo
     timeoutMs: 310_000,
     signal,
   })
+}
+
+export function getAgentHistory(cursor?: string, signal?: AbortSignal) {
+  return request<AgentPage<HistoryEvent>>('/api/agent/history' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''), { signal })
+}
+export async function getPendingInteractions(signal?: AbortSignal) {
+  const items: PendingInteraction[] = []
+  let cursor: string | null = null
+  do {
+    const page: AgentPage<PendingInteraction> = await request('/api/agent/interactions/pending' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), { signal })
+    items.push(...page.items)
+    cursor = page.nextCursor
+  } while (cursor)
+  return items
 }

@@ -8,7 +8,7 @@ import type { ChangeProjectInput, ChangeRequestSnapshot, ProjectChangeStatus } f
 import type { MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
 import type { GuardMetrics } from '../../modules/chat/chat.guard-types.ts'
 import type { ChatStageTimingsMs } from '@gomnang/domain/ai-usage.ts'
-import type { AdminAgentRequestDetail, AdminAgentRequestSummary, AgentActionDraft, AgentActionReceipt } from '@gomnang/domain/agent.ts'
+import type { AgentChatResult, AgentContext, InteractionStatus, AdminAgentRequestDetail, AdminAgentRequestSummary, AgentActionDraft, AgentActionReceipt } from '@gomnang/domain/agent.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -56,6 +56,7 @@ export const users = pgTable('users', {
 export const agentActionDrafts = pgTable('agent_action_drafts', {
   id: uuid('id').primaryKey(),
   actorId: uuid('actor_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  interactionId: uuid('interaction_id').references(() => agentInteractions.id),
   type: agentDraftType('type').notNull(),
   payload: jsonb('payload').$type<AgentActionDraft>(),
   version: integer('version').notNull().default(1),
@@ -75,22 +76,50 @@ export const agentConversations = pgTable('agent_conversations', {
   id: uuid('id').primaryKey().defaultRandom(),
   actorId: uuid('actor_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull(),
-}, t => [index('agent_conversations_last_message_idx').on(t.lastMessageAt)]).enableRLS()
+}, t => [index('agent_conversations_last_message_idx').on(t.lastMessageAt), index('agent_conversations_owner_page_idx').on(t.actorId, t.lastMessageAt, t.id)]).enableRLS()
+
+export const agentInteractions = pgTable('agent_interactions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  conversationId: uuid('conversation_id').references(() => agentConversations.id, { onDelete: 'set null' }),
+  status: text('status').$type<InteractionStatus>().notNull().default('running'),
+  version: integer('version').notNull().default(1),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+}, t => [index('agent_interaction_page_idx').on(t.updatedAt, t.id), index('agent_interaction_session_idx').on(t.conversationId)]).enableRLS()
 
 export const agentRequests = pgTable('agent_requests', {
   id: uuid('id').primaryKey(),
+  interactionId: uuid('interaction_id').references(() => agentInteractions.id),
   role: text('role').$type<AdminAgentRequestSummary['role']>().notNull(),
   startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
   outcome: text('outcome').$type<AdminAgentRequestSummary['outcome']>().notNull().default('running'),
   toolCount: integer('tool_count').notNull().default(0),
-}, t => [index('agent_requests_page_idx').on(t.startedAt.desc(), t.id.desc())]).enableRLS()
+}, t => [index('agent_request_interaction_idx').on(t.interactionId), index('agent_requests_page_idx').on(t.startedAt.desc(), t.id.desc())]).enableRLS()
+
+type OmitResultMessage<T> = T extends {message:string} ? Omit<T,'message'> : never
 
 export const agentRequestContents = pgTable('agent_request_contents', {
   requestId: uuid('request_id').primaryKey().references(() => agentRequests.id, { onDelete: 'cascade' }),
   conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
   userMessage: text('user_message').notNull(),
   assistantMessage: text('assistant_message'),
-}, t => [index('agent_request_contents_conversation_idx').on(t.conversationId)]).enableRLS()
+  repliedAt: timestamp('replied_at', { withTimezone: true }),
+  result: jsonb('result').$type<OmitResultMessage<AgentChatResult>>(),
+  context: jsonb('context').$type<AgentContext>(),
+  actorId: uuid('actor_id').references(() => users.id, { onDelete: 'cascade' }),
+  clientMessageId: uuid('client_message_id'),
+  inputHash: text('input_hash'),
+}, t => [uniqueIndex('agent_user_message_key').on(t.actorId, t.clientMessageId), index('agent_request_contents_conversation_idx').on(t.conversationId)]).enableRLS()
+
+export const agentHistoryEvents = pgTable('agent_history_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  interactionId: uuid('interaction_id').notNull().references(() => agentInteractions.id),
+  draftId: uuid('draft_id').notNull(),
+  eventKey: text('event_key').notNull().unique(),
+  text: text('text').notNull(),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+}, t => [index('agent_events_session_page_idx').on(t.conversationId, t.occurredAt, t.id)]).enableRLS()
 
 export const agentRequestSteps = pgTable('agent_request_steps', {
   requestId: uuid('request_id').primaryKey().references(() => agentRequests.id, { onDelete: 'cascade' }),

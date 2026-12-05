@@ -14,6 +14,10 @@ export type AgentContext =
 export type AgentChatRequest = ChatRequest & {
   context?: AgentContext
   selectedDraft?: { id: string; version: number }
+  expectedInteractionVersion?: number
+  resolvesRequestId?: string
+  clientMessageId?: string
+  interactionId?: string
   conversationId?: string
 }
 export type AgentManualTarget =
@@ -51,6 +55,9 @@ export type AgentDraftUpdate = { version: number } & (
 )
 
 export type AgentChatResult = {
+  interactionId?: string
+  interactionChoices?: { id: string; label: string }[]
+  interactionStatus?: InteractionStatus
   runId: string
   conversationId?: string
   message: string
@@ -76,3 +83,24 @@ export type AdminAgentRequestDetail = Omit<AdminAgentRequestSummary, 'toolCount'
   | { contentState: 'available'; userMessage: string; assistantMessage: string | null }
   | { contentState: 'unavailable'; userMessage: null; assistantMessage: null }
 )
+
+export const INTERACTION_STATUSES = ['running', 'awaiting_input', 'awaiting_confirmation', 'completed', 'refused', 'partial', 'failed', 'cancelled', 'expired'] as const
+export type InteractionStatus = typeof INTERACTION_STATUSES[number]
+export type HistoryEvent = {
+  id: string; occurredAt: string; expiresAt?: string; role: 'user' | 'assistant' | 'system'; kind: 'message' | 'draft' | 'action'
+  text: string; interactionId: string | null; draftId?: string
+  resolution?: { requestId: string; message: string; choices: { id: string; label: string }[] }
+}
+export type AgentPage<T> = { items: T[]; nextCursor: string | null }
+export type PendingInteraction = {
+  interactionId: string; status: InteractionStatus; version: number; prompt: string
+  choices?: { id: string; label: string }[]; draft?: AgentActionDraft
+}
+export type ActivityRow = {
+  kind: 'interaction' | 'request'; id: string; role: AgentRole; startedAt: string; updatedAt: string
+  status: InteractionStatus; requestCount: number; toolCount: number
+}
+export type InteractionDetail = {
+  interactionId: string; status: InteractionStatus; contentState: 'available' | 'unavailable'
+  events: HistoryEvent[]; requests: AdminAgentRequestDetail[]
+}

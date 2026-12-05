@@ -1,14 +1,13 @@
 import { and, eq, inArray, isNotNull, lte } from 'drizzle-orm'
 import type { Db } from '../../infrastructure/database/client.ts'
-import { agentActionDrafts, agentConversations, agentRequestContents, chatRequestContents } from '../../infrastructure/database/schema.ts'
+import { agentInteractions, agentActionDrafts, agentConversations, agentRequestContents, chatRequestContents } from '../../infrastructure/database/schema.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
-import { agentContentCutoff } from './agent-telemetry.repository.ts'
+import { agentContentCutoff, retentionDays } from './agent-history.repository.ts'
 
 const DAY_MS = 86_400_000
-const CONTENT_RETENTION_DAYS = 90
 
 export function chatContentExpiry(startedAt: Date) {
-  return new Date(startedAt.getTime() + CONTENT_RETENTION_DAYS * DAY_MS)
+  return new Date(startedAt.getTime() + retentionDays * DAY_MS)
 }
 
 export async function purgeExpiredChatContent(db: Db, now = new Date()) {
@@ -28,9 +27,11 @@ export async function purgeExpiredAgentContent(db: Db, now = new Date()) {
     await tx.delete(agentActionDrafts).where(and(eq(agentActionDrafts.status, 'pending'), lte(agentActionDrafts.expiresAt, cutoff)))
     if (!conversations.length) return 0
     const ids = conversations.map(conversation => conversation.id)
+    await tx.update(agentInteractions).set({ status: 'expired' }).where(and(inArray(agentInteractions.conversationId, ids), inArray(agentInteractions.status, ['running', 'awaiting_input', 'awaiting_confirmation', 'failed'])))
     const removed = await tx.delete(agentRequestContents).where(inArray(agentRequestContents.conversationId, ids))
       .returning({ id: agentRequestContents.requestId })
     await tx.delete(agentConversations).where(inArray(agentConversations.id, ids))
+    log('info', 'expired agent conversations purged', { conversations: ids.length, requestContents: removed.length })
     return removed.length
   })
 }

@@ -46,6 +46,14 @@ test('Admin directly reads eligible Agent messages and ordered metadata while gu
   assert.equal((await get(requestPath)).status, 401)
   for (const token of [user, verifier]) assert.equal((await get(requestPath, token)).status, 403)
 
+  for (const path of ['/api/agent/history', '/api/agent/interactions/pending']) {
+    assert.equal((await get(path)).status, 401)
+    assert.equal((await get(path, verifier)).status, 403)
+    assert.equal((await get(path, admin)).status, 403)
+    assert.equal((await get(path, user)).status, 200)
+    assert.equal((await get(path + '?cursor=invalid', user)).status, 400)
+  }
+  assert.equal((await get('/api/admin/ai-usage/agent/activity', user)).status, 403)
   const created = await beginAgentRequest(db, { rawMessage: '  Hỏi nguyên văn  ', actor: agentFixtures.user })
   await finishAgentRequest(db, created, 'completed', 'Bạn hỏi rõ hơn nhé.', [
     { tool: 'findProjects', status: 'ok', durationMs: 12, errorCode: null, startedAt: new Date().toISOString() },

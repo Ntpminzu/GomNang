@@ -254,3 +254,7 @@ Theo đề: Requirements & Design 15%; Technical Implementation 15%; AI Features
 | Q-07 | Giờ nộp và lịch bảo vệ riêng ngày 27/10 | Đóng gói tài liệu và diễn tập |
 
 Không xem lựa chọn đề xuất của AI là quyết định đã được nhóm thông qua. Thứ tự công việc và điều kiện hoàn thành xem [backlog](backlog.md).
+
+## Lịch sử Agent và theo dõi yêu cầu · SCRUM-61/62/76/77/78
+
+User đọc một luồng tin trên mọi thiết bị, gồm tin Agent cũ còn hạn và xác định được chủ. Đổi chủ đề vẫn giữ việc đang chờ. Xác nhận nháp yêu cầu đúng phiên bản, còn hạn và đủ quyền. User chỉ có quyền đọc lịch sử. Admin xem một dòng cho mỗi yêu cầu User mới trong bảng chung, có chi tiết từ tin đầu đến các bước gọi tool. Sau 90 ngày từ tin cuối của mỗi phiên Agent, User và Admin mất quyền đọc ngay. Job xóa nội dung và giữ số liệu vận hành. US-9.A5 áp dụng theo từng lượt RAG. [Chi tiết và tiêu chí nghiệm thu](superpowers/plans/2026-12-06-agent-user-history.md).

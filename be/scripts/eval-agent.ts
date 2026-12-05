@@ -4,6 +4,8 @@ import type { UserRow } from '@gomnang/domain/types.ts'
 import { openDb } from '../src/infrastructure/database/client.ts'
 import { seedIfEmpty } from '../src/infrastructure/database/seed.ts'
 import { createOllamaAgent } from '../src/modules/chat/chat.model.ts'
+import { beginAgentRequest, finishAgentRequest } from '../src/modules/chat/agent-telemetry.repository.ts'
+import { resolveInteraction } from '../src/modules/chat/agent-interactions.repository.ts'
 import { runAgent } from '../src/modules/chat/chat.agent.ts'
 import { createActionTools } from '../src/modules/chat/agent-actions.service.ts'
 import { agentGuardScope, createReadTools } from '../src/modules/chat/chat.tools.ts'
@@ -51,8 +53,9 @@ const cases: Case[] = [
   { name: 'compound', actor: user, message: 'Nhận góp 5 phần cơm và báo đã bàn giao khoản khác.', tools: [],
     kind: 'clarification', target: result => result.kind === 'clarification' && result.steps.length === 0 },
 ]
-const selectedCases = requestedCases ? cases.filter(item => requestedCases.includes(item.name)) : cases
-if (!selectedCases.length || (requestedCases && selectedCases.length !== requestedCases.length)) {
+const routingOnly = process.argv.includes('--routing-only')
+const selectedCases = routingOnly ? [] : requestedCases ? cases.filter(item => requestedCases.includes(item.name)) : cases
+if ((!selectedCases.length && !routingOnly) || (requestedCases && selectedCases.length !== requestedCases.length)) {
   throw new Error('Tên ca trong --cases không hợp lệ.')
 }
 const { db, close } = await openDb(null)
@@ -105,9 +108,24 @@ try {
       latencies.push(Math.round(performance.now() - start))
     }
   }
+  let routingPassed=0
+  if (!requestedCases) {
+    const started = await beginAgentRequest(db, { actor: user, rawMessage: 'Tôi muốn góp phần cơm', group: true })
+    const prompt = 'Bạn muốn góp phần cơm cho dự án nào?'
+    await finishAgentRequest(db, started, 'completed', prompt, [], new Date(), {
+      runId: started.requestId, kind: 'clarification', message: prompt, steps: [], sources: [], interactionStatus: 'awaiting_input',
+    })
+    for (const [message, expected] of [['Hoa Mai', started.interactionId], ['Cho tôi xem các khoản góp của chính tôi.', undefined]] as const) {
+      const picked = await resolveInteraction(db, user, { message, history: [] }, { tools, model: client, guard,guardScope:(input,actor)=>agentGuardScope(db,input,actor) }, AbortSignal.timeout(deadlineMs))
+      const ok = picked.id === expected && !picked.choices && !picked.guardReply
+      console.log(JSON.stringify({ case: 'interaction-routing', message, ok, guard: picked.guardReply?.kind, selected: picked.id ? 'continue' : picked.choices ? 'ask' : 'new' }))
+      if (!ok) process.exitCode = 1
+      else routingPassed++
+    }
+  }
   latencies.sort((a, b) => a - b)
   const percentile = (p: number) => latencies[Math.ceil(p * latencies.length) - 1]
-  console.log(JSON.stringify({ model, guard: realGuard ? 'classifier+judge' : 'fixture', deadlineMs, passed, count: selectedCases.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95) }))
+  console.log(JSON.stringify({ model,routing:requestedCases?undefined:{passed:routingPassed,count:2}, guard: realGuard ? 'classifier+judge' : 'fixture', deadlineMs, passed, count: selectedCases.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95) }))
   if (passed !== selectedCases.length) process.exitCode = 1
 } finally {
   await close()

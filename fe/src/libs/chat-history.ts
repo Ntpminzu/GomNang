@@ -1,5 +1,5 @@
 import type { ChatTurn, ChatReply, ChatSource } from '@gomnang/domain/types.ts'
-export type ChatUiTurn = ChatTurn & { status?: ChatReply['status']; reasonCode?: string; sources?: ChatSource[]; modelName?: string }
+export type ChatUiTurn = ChatTurn & { eventId?: string; status?: ChatReply['status']; reasonCode?: string; sources?: ChatSource[]; modelName?: string }
 export function buildChatHistory(messages: ChatUiTurn[]): ChatTurn[] {
   const history: ChatTurn[] = []
   for (let i = 1; i < messages.length; i++) {

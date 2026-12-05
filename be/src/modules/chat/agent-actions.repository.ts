@@ -18,9 +18,9 @@ export function activeDrafts(tx: Tx, actorId: string, type: AgentActionDraft['ty
   )).orderBy(agentActionDrafts.id).for('update')
 }
 
-export async function insertDraft(tx: Tx, actorId: string, payload: AgentActionDraft, createdAt: Date) {
+export async function insertDraft(tx: Tx, actorId: string, payload: AgentActionDraft, createdAt: Date, interactionId?: string) {
   await tx.insert(agentActionDrafts).values({
-    id: payload.id, actorId, type: payload.type, payload, version: payload.version, createdAt,
+    id: payload.id, actorId, interactionId, type: payload.type, payload, version: payload.version, createdAt,
     expiresAt: new Date(payload.expiresAt),
   })
 }

@@ -14,6 +14,9 @@ export const fixtureAgentModel: OllamaAgent = {
       return { role: 'assistant', content: current.tool_name === 'searchKnowledge' ? 'Bạn cần đăng nhập để tạo dự án [1].' : '' }
     }
     const input = JSON.parse(current.content) as AgentChatRequest
+    if ('pending' in input) return { role: 'assistant', content: input.message === 'Hoa Mai' ? '1' : 'NEW' }
+    if (input.message === 'Tôi muốn góp, cần thêm thông tin') return { role: 'assistant', content: '' }
+    if (input.message === 'Hoa Mai') return call('prepareContribution', { projectId, needItemId: DEMO_IDS.needs.com, quantity: 5 })
     if (input.message === '__e2e_cancel_agent__') {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(resolve, 2_000)

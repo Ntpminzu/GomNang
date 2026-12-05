@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import {
-  AGENT_TOOLS, type AdminAgentRequestDetail, type AgentActionDraft, type AgentActionReceipt,
+  INTERACTION_STATUSES, AGENT_TOOLS, type AdminAgentRequestDetail, type AgentActionDraft, type AgentActionReceipt,
   type AgentChatRequest, type AgentChatResult, type AgentDraftUpdate,
 } from '@gomnang/domain/agent.ts'
 import { chatMessage } from './chat.schema.ts'
@@ -31,7 +31,7 @@ export const agentChatRequest = z.strictObject({
     z.strictObject({ kind: z.literal('verification'), projectId: id, expectedSubmissionNo, decision: decision.optional() }),
   ]).optional(),
   selectedDraft: z.strictObject({ id, version }).optional(),
-  conversationId: id.optional(),
+  conversationId: id.optional(), clientMessageId: id.optional(), interactionId: id.optional(), resolvesRequestId: id.optional(), expectedInteractionVersion: version.optional(),
 }) satisfies z.ZodType<AgentChatRequest>
 export type AgentChatInput = z.output<typeof agentChatRequest>
 
@@ -69,6 +69,8 @@ export const agentDraftUpdate = z.union([
 ]) satisfies z.ZodType<AgentDraftUpdate>
 
 const chatResult = {
+  interactionChoices: z.array(z.strictObject({ id, label })).optional(),
+  interactionId: id.optional(), interactionStatus: z.enum(INTERACTION_STATUSES).optional(),
   runId: id, conversationId: id.optional(), message: label,
   steps: z.array(z.strictObject({ tool, status, durationMs, resultCount: z.int().nonnegative().optional() })),
   sources: z.array(z.strictObject({ citation: label, id: label, title: label, url: label, excerpt: z.string() })),

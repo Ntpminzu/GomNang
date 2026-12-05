@@ -14,6 +14,8 @@ import { HttpError } from '../../common/errors/http-error.ts'
 import { z } from 'zod'
 import { getAgentRequestDetail, listAgentRequests } from './admin.agent-requests.repository.ts'
 
+import { listActivity, interactionDetail } from './admin.agent-activity.repository.ts'
+
 const agentRequestsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().min(1).max(256).optional(),
@@ -47,6 +49,13 @@ export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
   const chatRequestPath = '/api/admin/ai-usage/chat/requests/:requestId'
   router.get(chatRequestPath, validateChatRequestId, async (_req, res) => {
     res.json(await getChatRequestDetail(deps.db, res.locals.chatRequestId))
+  })
+  const activityQuery = agentRequestsQuery.extend({ from: z.iso.datetime({ offset: true }).optional(), to: z.iso.datetime({ offset: true }).optional() })
+  router.get('/api/admin/ai-usage/agent/activity', validateQuery(activityQuery), async (_req, res) => {
+    res.json(await listActivity(deps.db, inputOf<z.output<typeof activityQuery>>(res)))
+  })
+  router.get('/api/admin/ai-usage/agent/interactions/:id', validateId('AGENT_INTERACTION_NOT_FOUND', 'Không tìm thấy yêu cầu.'), async (_req, res) => {
+    res.json(await interactionDetail(deps.db, idOf(res)))
   })
   const agentRequestsPath = '/api/admin/ai-usage/agent/requests'
   router.get(agentRequestsPath, validateQuery(agentRequestsQuery), async (_req, res) => {

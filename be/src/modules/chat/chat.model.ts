@@ -30,19 +30,19 @@ const toolMessage = z.object({
 type AgentAssistantMessage = z.output<typeof toolMessage>
 export type AgentMessage = ChatMessage | AgentAssistantMessage | { role: 'tool'; tool_name: string; content: string }
 export type OllamaAgent = {
-  next(messages: AgentMessage[], tools: AgentToolDefinition[], signal?: AbortSignal): Promise<AgentAssistantMessage>
+  next(messages: AgentMessage[], tools: AgentToolDefinition[], signal?: AbortSignal, allowedReplies?:string[]): Promise<AgentAssistantMessage>
 }
 
 export function createOllamaAgent(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch): OllamaAgent {
   return {
-    async next(messages, tools, deadline) {
+    async next(messages, tools, deadline, allowedReplies) {
       const signal = providerSignal(deadline)
       const timeout = new HttpError(504, 'AGENT_TIMEOUT', 'Trợ lý phản hồi quá lâu. Vui lòng thử lại.')
       const unavailable = new HttpError(503, 'CHAT_MODEL_UNAVAILABLE', 'Không kết nối được model Agent.')
       try {
         const response = await withAbort(signal, () => fetchImpl(`${baseUrl}/api/chat`, {
           method: 'POST', headers: { 'content-type': 'application/json' }, signal,
-          body: JSON.stringify({ model, messages, tools, stream: false, think: false, options: { temperature: 0 } }),
+          body: JSON.stringify({ model, messages, ...(tools.length?{tools}:{}), ...(allowedReplies?{format:{type:'string',enum:allowedReplies}}:{}), stream: false, think: false, options: { temperature: 0 } }),
         }))
         if (!response.ok) throw unavailable
         const payload = await readProviderJson(response, signal) as { message?: unknown } | null
