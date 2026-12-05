@@ -964,12 +964,66 @@ Các action PATCH tiền Jira đã nêu có thể dùng để thống nhất enu
 | [SCRUM-69](https://phaman0301.atlassian.net/browse/SCRUM-69) [SCRUM-70](https://phaman0301.atlassian.net/browse/SCRUM-70) | `GET /api/admin/projects`, `GET /api/admin/projects/{id}`, POST `/hide` và `/restore` theo id | Đã chốt query/body/DTO/lỗi ở mục Contract71/69 phía trên; BE có code. | Ẩn độc lập vòng đời, quyền detail/file/SSE/RAG hiện có đã kiểm local. | FE70 và các luồng tiền/Agent mới còn cần tích hợp; xem evidence. |
 | [SCRUM-71](https://phaman0301.atlassian.net/browse/SCRUM-71) [SCRUM-72](https://phaman0301.atlassian.net/browse/SCRUM-72) | `GET /api/admin/actions` | Query và DTO ở mục Contract71/69; BE có code. | Log chỉ ghi thêm, thao tác quản trị hiện có ghi cùng transaction. | FE72; action khóa/mở khóa bổ sung cùng67, không tạo dữ liệu giả cho lịch sử cũ. |
 | [SCRUM-73](https://phaman0301.atlassian.net/browse/SCRUM-73) [SCRUM-81](https://phaman0301.atlassian.net/browse/SCRUM-81) | `POST /api/projects/{id}/reports`, `GET /api/admin/reports`, `PATCH /api/admin/reports/{id}`. | Người đăng nhập báo cáo dự án công khai, khác chủ dự án. Loại `lua_dao`, `thong_tin_sai`, `khong_phu_hop`, hoặc `khac`. Mô tả 10–1000 ký tự. Admin lọc và xử lý. | Báo cáo mới Chờ xử lý, admin kết luận Bỏ qua hoặc Đã xử lý kèm ghi chú. Đã có báo cáo mở → `409`, quá 5/ngày → `429`, tự báo cáo → `403`. Người báo cáo xem trạng thái của mình. | Tên trường request, enum trạng thái response, đường dẫn “Báo cáo của tôi” và mã lỗi. |
-| [SCRUM-56](https://phaman0301.atlassian.net/browse/SCRUM-56) [SCRUM-57](https://phaman0301.atlassian.net/browse/SCRUM-57) [SCRUM-58](https://phaman0301.atlassian.net/browse/SCRUM-58) [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59) [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60) [SCRUM-63](https://phaman0301.atlassian.net/browse/SCRUM-63) [SCRUM-64](https://phaman0301.atlassian.net/browse/SCRUM-64) | Tích hợp với chat hiện tại, đường dẫn/mode Agent cần chốt. | User/verifier gọi tool đọc theo quyền, tối đa 3 bước. Khách dùng RAG. Verifier còn bị ràng buộc bởi vai Verifier, phạm vi đọc hồ sơ đang chờ và điều kiện xung đột lợi ích ở SCRUM-38. | Trả kết quả, nguồn và bước tra cứu cho FE. Tool user tìm dự án, đọc tiến độ và khoản góp chính mình. Tool verifier tóm tắt hồ sơ và soạn nháp, quyết định duyệt vẫn do verifier. Lỗi/timeout trả phần chưa tra được và hướng thao tác thủ công. | Request chat theo ngữ cảnh, response các bước, kênh cập nhật tiến độ, hành vi nút dừng và mã lỗi. |
+| [SCRUM-56](https://phaman0301.atlassian.net/browse/SCRUM-56) [SCRUM-57](https://phaman0301.atlassian.net/browse/SCRUM-57) [SCRUM-58](https://phaman0301.atlassian.net/browse/SCRUM-58) [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59) [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60) [SCRUM-63](https://phaman0301.atlassian.net/browse/SCRUM-63) [SCRUM-64](https://phaman0301.atlassian.net/browse/SCRUM-64) | Một ô chat, route Agent và xác nhận theo [contract bên dưới](#contract-agent-user-và-verifier). | Khách dùng RAG. User và Verifier tra cứu theo quyền, tối đa 3 bước tool đọc. Agent chỉ gửi thao tác sau khi đúng người dùng xác nhận bản nháp. Backend kiểm quyền và trạng thái lúc gửi. | User tìm dự án, xem tiến độ, tra khoản của mình, đăng ký góp vật phẩm/công sức và báo bàn giao. Verifier rà hồ sơ, tự chọn Duyệt hoặc Trả hồ sơ và xác nhận gửi. FE hiện kết quả nghiệp vụ, hướng thao tác thủ công khi lỗi và hướng kiểm tra trạng thái nếu kết quả gửi chưa rõ. | An duyệt contract trước khi triển khai. DTO và route đang ở trạng thái mục tiêu. |
+
 | [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61) [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) [SCRUM-78](https://phaman0301.atlassian.net/browse/SCRUM-78) | Danh sách, chi tiết, xóa hội thoại của tôi. | User/verifier đăng nhập, chỉ hội thoại của mình. | Danh sách mới nhất trước, hội thoại ngoài quyền → `404`. Lưu tin nhắn người đăng nhập, phần chat khách chỉ lưu số liệu. Khi tự xóa hoặc đến hạn 90 ngày từ tin nhắn cuối, xóa nội dung và giữ số liệu không chứa nội dung. | Method/path, DTO hội thoại, phân trang và response sau xóa. |
 | [SCRUM-74](https://phaman0301.atlassian.net/browse/SCRUM-74) [SCRUM-75](https://phaman0301.atlassian.net/browse/SCRUM-75) | `GET /api/admin/ai-usage` và API danh sách/chi tiết lượt chạy. | Admin. Lọc thời gian, role, tool và kết quả. Danh sách lượt chạy thêm model và phân trang. | Giữ thống kê chat/đánh giá hồ sơ, thêm Agent và tỷ lệ tool thành công. Token thiếu → `null`. Chi tiết theo mã truy vết có các bước và thời gian. Với Chat, bổ sung timing và chỉ ẩn ba cột model/prompt ở bảng UI. Xem mục US-9. | Path và DTO cho Agent, bộ lọc và phân trang toàn bộ AI. |
 | [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76) [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) | API lượt Chat theo US-9. API quản trị hội thoại Agent và nhật ký tool theo kế hoạch. | Admin. Chat hiển thị nội dung trực tiếp. Hội thoại Agent theo C7. User/verifier → `403`. | Câu hỏi Chat trên bảng và lời đáp trong chi tiết. Lượt tool có mã lượt, tên, role, thời điểm, độ trễ, `ok/denied/error`, mã lỗi và mã hội thoại. Hội thoại đã xóa chỉ còn số liệu. | Method/path, DTO lịch sử và bộ lọc trên Agent. |
 
 Trong Postman, chạy **Open verification dossier** bằng phiên Verifier trước khi duyệt, trả hoặc gọi AI. Mẫu GET gán biến collection `submission_no` từ `submissionHistory.activeSubmissionNo`. Các mẫu POST gửi giá trị JSON number hoặc null. Mở lại hồ sơ nếu đổi dự án hoặc lần nộp.
+
+### Contract Agent User và Verifier
+
+**Trạng thái** · Bản contract giai đoạn 2 để An duyệt. Các route Agent chưa triển khai. Một ô chat cho mọi câu hỏi. Backend cấp tool theo phiên, LLM chọn RAG hoặc nghiệp vụ. Route RAG hiện có tiếp tục phục vụ caller hiện hữu. Danh sách tám tool và ma trận vai nằm trong [kế hoạch Agent](superpowers/plans/2026-12-05-agent-user-verifier.md).
+
+| Method và path | Request | Thành công |
+|---|---|---|
+| `POST /api/agent/chat` | `AgentChatRequest`, phiên tùy chọn | `200 AgentChatResult` |
+| `PATCH /api/agent/drafts/{id}` | `{version, changes}` hoặc `{version, cancel:true}`, đúng người tạo | `200 AgentActionDraft` khi chỉnh, `204` khi hủy |
+| `POST /api/agent/drafts/{id}/confirm` | `{version}`, đúng người tạo và đủ quyền hiện tại | `200 AgentActionReceipt`, cùng shape khi gửi lại thành công |
+
+**AgentChatRequest.** `message` bắt buộc, trim 1–1000 ký tự theo schema chat. `history` tùy chọn, mặc định rỗng, tối đa 8 mục `{role:"user"|"assistant",content:string}`, content 1–3000 ký tự. `context` tùy chọn, union `{kind:"project",projectId}`, `{kind:"handover",contributionId}` hoặc `{kind:"verification",projectId,expectedSubmissionNo,decision?}`. ID là UUID. `expectedSubmissionNo` bắt buộc trong context xác minh, số nguyên dương hoặc `null` cho legacy. `decision` là `approve|reject` nếu Verifier đã chọn nút. Context và history là dữ liệu client, backend kiểm quyền. Lựa chọn bằng lời lấy từ tin nhắn User hiện tại. Reject khóa nội dung lý do khi xác nhận và yêu cầu lý do khác rỗng.
+
+**AgentChatResult.** Mọi response 200 có `kind`, `runId` UUID, `message` string, `steps` và `sources` dạng mảng. `kind` gồm `reply|clarification|refused|partial|action_draft`. Chỉ `action_draft` có `draft`. `clarification` có thể kèm `choices: [{id,label}]` đã lọc theo quyền. FE gửi lựa chọn dưới dạng tin nhắn mới hoặc context hợp lệ. `refused` và `partial` có `reasonCode` và có thể có `manualTarget`. `steps` gồm `{tool,status,durationMs,resultCount?}` với status `ok|denied|error`. `sources` dùng DTO nguồn từ RAG hiện tại. Link nội bộ và số liệu phải lấy từ dữ liệu backend đã kiểm. `manualTarget` là union `{kind:"catalog"|"dashboard"}`, `{kind:"project",projectId}` hoặc `{kind:"verification_queue"}`; FE tự ánh xạ route.
+
+**Tool và giới hạn.** Tối đa 3 lần thực thi tool đọc trong lượt, tính cả `searchKnowledge`. Gọi lần thứ tư trả phần đã kiểm qua `partial` với `AGENT_READ_LIMIT`. Có tối đa một bản nháp trong lượt. Model không được gọi xác nhận. Khách và Admin chỉ có RAG công khai. User được tra khoản của chính mình. Verifier chỉ đọc hồ sơ Chờ xác minh đúng lần nộp và đủ quyền. Nếu dữ liệu không xem được, không tiết lộ sự tồn tại. FE hiển thị Đang tra cứu rồi nhận JSON cuối. Nút Dừng hủy request đọc qua AbortSignal và bỏ kết quả đến muộn. Bản nháp đã được tạo nhưng chưa hiển thị sẽ hết hạn theo TTL.
+
+**AgentActionDraft.** Field chung gồm `id` UUID, `version` số nguyên dương bắt đầu từ 1, `type`, `target`, `input`, `expiresAt` ISO 8601. Server cấp ID, đọc tên và trạng thái từ DB, gắn người tạo nội bộ. Đề xuất TTL **15 phút kể từ tạo**, chỉnh sửa không gia hạn. `changes` chỉ chứa trường được phép chỉnh của nháp tương ứng, tăng version một lần sau khi lưu. Thay đối tượng hoặc quyết định thì tạo nháp mới. Nháp xác nhận hoặc hủy không sửa được.
+
+| Type | Target và input | Trường cho sửa | Nghiệp vụ lúc xác nhận |
+|---|---|---|---|
+| `create_contribution` | target `{projectId,projectName,needItemId,needLabel,unit,needKind}`. input `{quantity}` số nguyên dương đến 10.000.000 và trong phần còn thiếu. Chỉ vật phẩm/công sức | quantity | `commitContribution`, trạng thái `committed` |
+| `report_handover` | target `{projectId,contributionId,label,quantity,unit}`. input `{note?}` tối đa 500 ký tự, chuỗi rỗng bỏ ghi chú | note | `transitionContribution` với `to:"delivered"`. Chờ người điều phối xác nhận |
+| `review_project` | target `{projectId,projectName,expectedSubmissionNo}`. input `{decision,reason?}`, lý do trim tối đa 1000 ký tự và bắt buộc khi trả | reason | `reviewProject`, project `published` hoặc `draft`. Trả hồ sơ trả `accessLost:true` |
+
+**AgentActionReceipt.** `{draftId,version,type,confirmedAt,result}`. Confirm khóa bản nháp, kiểm người tạo, version, thời hạn và quyền; kiểm điều kiện nghiệp vụ trong cùng transaction với mutation, audit và biên nhận. Với request lặp đúng ID/version đã thành công, trả biên nhận tối thiểu cũ và không ghi lại. Role và phiên luôn được kiểm. Biên nhận chỉ chứa ID và trạng thái đã ghi, không chứa chi tiết tài nguyên đã mất quyền đọc. Đề xuất lưu biên nhận **24 giờ** để đối chiếu mất phản hồi. Nháp hết hạn hoặc bị hủy có thể xóa payload; log không ghi chú/lý do hoặc nội dung hồ sơ. SSE phát sau commit.
+
+```json
+{"message":"Báo đã dọn bãi biển sáng nay","context":{"kind":"handover","contributionId":"8cf6f326-bcc8-40a3-96cf-67851e2d25b1"}}
+```
+
+FE hiển thị ghi chú tùy chọn và nút **Đã bàn giao** ở thẻ Cần bạn xử lý hoặc hộp thoại báo bàn giao. Sau khi lưu chỉnh sửa, FE xác nhận version mới.
+
+```json
+{"version":2}
+```
+
+```json
+{"draftId":"f9b34390-4d94-42ab-b8e5-82dcf8320db9","version":2,"type":"report_handover","confirmedAt":"2026-12-05T09:02:00Z","result":{"contributionId":"8cf6f326-bcc8-40a3-96cf-67851e2d25b1","status":"delivered"}}
+```
+
+Với `create_contribution`, result dùng `{contributionId,status:"committed"}`. Với `review_project`, result dùng `{projectId,status:"published"|"draft",accessLost:boolean}`. Sau thành công, FE làm mới dữ liệu nghiệp vụ, quay về hàng chờ nếu mất quyền đọc hồ sơ.
+
+| HTTP / code | Hành vi FE |
+|---|---|
+| 400 `BAD_REQUEST`, 401 mất phiên, 403 sai vai hoặc xung đột lợi ích | Hiển thị lỗi trường, yêu cầu đăng nhập lại hoặc báo thiếu quyền tùy mã |
+| 404 `AGENT_DRAFT_NOT_FOUND` hoặc lỗi đối tượng kế thừa | Bỏ nháp ngoài quyền hoặc không còn tồn tại |
+| 409 `AGENT_DRAFT_VERSION_CHANGED`, `AGENT_DRAFT_EXPIRED`, `AGENT_DRAFT_CANCELLED` | Thông báo nháp đã đổi/hết hạn/hủy, chuẩn bị lại nếu phù hợp |
+| 409 `PROJECT_NOT_PENDING`, `SUBMISSION_CHANGED`, `INVALID_TRANSITION`, `PROJECT_NOT_ACCEPTING` | Tải lại khoản hoặc hồ sơ, chưa gửi lại quyết định cũ |
+| 422 `EXCEEDS_REMAINING`, `REASON_REQUIRED` | Hiện lỗi theo nghiệp vụ, cho sửa hoặc chuẩn bị lại |
+| 502 `CHAT_OUTPUT_INVALID` hoặc lỗi kiểm đầu ra, 503 `CHAT_MODEL_UNAVAILABLE`, 504 `AGENT_TIMEOUT` | Giữ câu hỏi để thử lại và mở màn nghiệp vụ. Nếu có kết quả đã kiểm và có thể dùng, trả `200 partial` cùng reasonCode |
+
+Khi FE mất phản hồi confirm, gửi lại **đúng draftId và version** để lấy biên nhận, không tạo bản nháp thay thế khi kết quả vẫn chưa rõ. Mọi lỗi HTTP đi theo envelope `{error:{code,message,details?}}`. DTO dự kiến chia sẻ tại `packages/domain/src/agent.ts`, schema Zod nằm ở module chat phía BE. Vòng đời và quyền ghi sẽ được kiểm bằng test đồng thời trước khi đánh dấu sẵn sàng cho FE tích hợp.
 
 ### Chủ dự án tự đóng góp (SCRUM-39/40)
 
