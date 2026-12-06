@@ -46,6 +46,8 @@ PostgreSQL startup không tự apply DDL. SQL/snapshots/journal phải được 
 
 Nguồn: [client.ts](../be/src/infrastructure/database/client.ts), [postgres.ts](../be/src/infrastructure/database/postgres.ts), [pglite.ts](../be/src/infrastructure/database/pglite.ts).
 
+Migration [0033 theo dõi Chat](../be/drizzle/0033_chat_admin_tracking.sql) yêu cầu journal đã có `0032_chat_input_guard`. Khi áp dụng riêng migration này, giữ journal Drizzle đồng bộ trong cùng transaction và xác nhận RLS, quyền bảng nội dung và metadata cũ. Triển khai backend dùng journal 0033 trước frontend. Backend cũ có thể tiếp tục phục vụ nếu đang chạy, nhưng sẽ từ chối journal mới khi khởi động lại. Lệnh `db:deploy:chat-guard` dành cho 0032. [API contract US-9](api-contract.md#us-9-mức-sử-dụng-ai-admin).
+
 - PostgreSQL/Supabase: lấy URI phù hợp từ dashboard, mật khẩu URL-encode, không dán URI vào tài liệu/log. Driver hiện bật TLS kiểm CA/hostname với host Supabase; CA công khai nằm ở `be/certs`. `public.users` của ứng dụng không phải Supabase Auth.
 - PGlite: relative DATA_DIR được giải theo working directory backend. File lock chặn tiến trình thứ hai. Chỉ một backend/SQL CLI mở thư mục persistent cùng lúc; Ctrl+C và đợi đóng trước khi mở bằng tiến trình khác.
 - Khởi động backend chạy migrations; với DB hiện có phải kiểm backup/schema và scope trước. Không suy từ migrations trong repo rằng DB live đã áp dụng đủ, đặc biệt RLS và pgvector.

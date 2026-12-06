@@ -12,7 +12,7 @@ import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { openPglite } from '../../src/infrastructure/database/pglite.ts'
 import { assessments, projects, users, verificationSubmissions } from '../../src/infrastructure/database/schema.ts'
-import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 const payout = { bankCode: 'VCB', accountName: 'CHU DU AN', accountNumber: '00123456789' }
 const draft = {
@@ -57,7 +57,7 @@ test('SCRUM-34/36 verification history over HTTP', async (t) => {
   let onModelCall = async () => {}
   const app = createApp({
     db, secret: new TextEncoder().encode('verification-history-test-secret-at-least-32-characters'),
-    devLoginEnabled: true, today: () => '2026-12-01', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-12-01', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: { async complete() {
       await onModelCall()
       return { ...fixtureCompletion('ok'), content: JSON.stringify({ verdict: 'PASS', signals: [] }) }

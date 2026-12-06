@@ -15,6 +15,12 @@ frontend
 
 # Không cần để chạy.
 .git
+.tmp
+.superpowers
+graphify-out
+**/.venv
+**/.cache
+**/__pycache__
 .claude
 .continue
 docs

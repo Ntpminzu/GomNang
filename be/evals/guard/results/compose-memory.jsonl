@@ -1,0 +1,4 @@
+{"BlockIO":"14.6MB / 8.19kB","CPUPerc":"0.21%","Container":"gomnang-guard-verify-prompt-guard-1","ID":"a5d1e964d92a","MemPerc":"5.38%","MemUsage":"406.6MiB / 7.377GiB","Name":"gomnang-guard-verify-prompt-guard-1","NetIO":"1.76kB / 967B","PIDs":"40"}
+{"BlockIO":"106kB / 0B","CPUPerc":"0.02%","Container":"gomnang-guard-verify-backend-1","ID":"67925f2acfd8","MemPerc":"0.66%","MemUsage":"49.83MiB / 7.377GiB","Name":"gomnang-guard-verify-backend-1","NetIO":"197kB / 322kB","PIDs":"11"}
+{"BlockIO":"4.1kB / 0B","CPUPerc":"0.00%","Container":"gomnang-guard-verify-frontend-1","ID":"3ac8343330ab","MemPerc":"0.52%","MemUsage":"39.05MiB / 7.377GiB","Name":"gomnang-guard-verify-frontend-1","NetIO":"27.2kB / 26.2kB","PIDs":"11"}
+{"BlockIO":"2.56MB / 30MB","CPUPerc":"0.00%","Container":"gomnang-guard-verify-db-1","ID":"cdd5693f7091","MemPerc":"0.55%","MemUsage":"41.77MiB / 7.377GiB","Name":"gomnang-guard-verify-db-1","NetIO":"306kB / 176kB","PIDs":"7"}

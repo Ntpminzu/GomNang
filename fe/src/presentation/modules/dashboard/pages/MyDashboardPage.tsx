@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useEffect } from 'react'
 import {
   ArrowRight,
   CheckCircle2,
@@ -28,6 +29,7 @@ import { ContributionStatusBadge } from '@/presentation/modules/contributions/in
 import { MyMoneyList } from '@/presentation/modules/contributions/components/MyMoneyList.tsx'
 import { ProjectCard } from '@/presentation/modules/projects/components/ProjectCard.tsx'
 import { useSession } from '@/presentation/providers/SessionProvider.tsx'
+import { AGENT_CONFIRMED, openAgent, useAgentAvailable } from '@/presentation/modules/chat/agent-context.ts'
 
 /** Mỗi loại việc: biểu tượng, nút bấm, và tab của trang dự án cần mở. */
 const TASK: Record<TaskKind, { Icon: LucideIcon; action: string; tab?: string }> = {
@@ -59,6 +61,11 @@ export default function MyDashboardPage() {
 
 function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
   const { mode, state, reload } = useLoad(getMyDashboard)
+  const agentAvailable = useAgentAvailable(canCreate && mode === 'normal')
+  useEffect(() => {
+    window.addEventListener(AGENT_CONFIRMED, reload)
+    return () => window.removeEventListener(AGENT_CONFIRMED, reload)
+  }, [reload])
   const tasks = state.status === 'ok'
     ? state.data.tasks.filter((task) => task.kind !== 'reconcile_money' || moneyFeatureAvailability.reconciliation)
     : []
@@ -108,6 +115,12 @@ function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
                           <span className="sr-only">: {t.projectName}</span>
                         </Link>
                       </Button>
+                      {agentAvailable && t.kind === 'deliver_pledge' && state.data.contributions.filter(item =>
+                        item.projectId === t.projectId && item.status === 'committed' && !item.availability,
+                      ).map(item => <Button key={item.id} type="button" variant="ghost"
+                        onClick={() => openAgent({ kind: 'handover', contributionId: item.id }, `Chuẩn bị báo đã bàn giao ${item.needLabel}.`)}>
+                        Soạn báo bàn giao · {item.needLabel}
+                      </Button>)}
                     </li>
                   )
                 })}

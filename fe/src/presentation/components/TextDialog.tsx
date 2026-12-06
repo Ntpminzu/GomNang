@@ -35,6 +35,7 @@ export function TextDialog({
   success,
   onSubmit,
   onDone,
+  onPrepareInChat,
   children,
 }: {
   id: string
@@ -50,6 +51,7 @@ export function TextDialog({
   success?: string
   onSubmit: (text: string) => Promise<unknown>
   onDone: () => unknown
+  onPrepareInChat?: (text: string) => void
   /** Nút mở hộp thoại. */
   children: React.ReactNode
 }) {
@@ -109,6 +111,10 @@ export function TextDialog({
             />
           </Field>
           <DialogFooter>
+            {onPrepareInChat && <Button type="button" variant="outline" disabled={busy} onClick={() => {
+              setOpen(false)
+              onPrepareInChat(text.trim())
+            }}>Soạn với trợ lý</Button>}
             <DialogClose asChild>
               <Button type="button" variant="ghost">
                 Quay lại

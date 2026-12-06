@@ -6,6 +6,9 @@ import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import type { AdminAction } from '@gomnang/domain/admin.ts'
 import type { ChangeProjectInput, ChangeRequestSnapshot, ProjectChangeStatus } from '@gomnang/domain/project-changes.ts'
 import type { MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
+import type { GuardMetrics } from '../../modules/chat/chat.guard-types.ts'
+import type { ChatStageTimingsMs } from '@gomnang/domain/ai-usage.ts'
+import type { AgentChatResult, AgentContext, InteractionStatus, AdminAgentRequestDetail, AdminAgentRequestSummary, AgentActionDraft, AgentActionReceipt } from '@gomnang/domain/agent.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -29,6 +32,9 @@ export const contributionStatus = pgEnum('contribution_status', CONTRIBUTION_STA
 export const verdict = pgEnum('verdict', VERDICTS)
 export const expenseStatus = pgEnum('expense_status', EXPENSE_STATUSES)
 
+export const agentDraftStatus = pgEnum('agent_draft_status', ['pending', 'cancelled', 'confirmed'])
+export const agentDraftType = pgEnum('agent_draft_type', ['create_contribution', 'report_handover', 'review_project'])
+
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 
@@ -46,6 +52,79 @@ export const users = pgTable('users', {
   role: userRole('role').notNull().default('user'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('users_email_normalized_unique').on(sql`lower(${t.email})`)])
+
+export const agentActionDrafts = pgTable('agent_action_drafts', {
+  id: uuid('id').primaryKey(),
+  actorId: uuid('actor_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  interactionId: uuid('interaction_id').references(() => agentInteractions.id),
+  type: agentDraftType('type').notNull(),
+  payload: jsonb('payload').$type<AgentActionDraft>(),
+  version: integer('version').notNull().default(1),
+  status: agentDraftStatus('status').notNull().default('pending'),
+  createdAt: createdAt(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  receipt: jsonb('confirmation_receipt').$type<AgentActionReceipt>(),
+}, t => [
+  index('agent_drafts_actor_status_idx').on(t.actorId, t.status, t.expiresAt),
+  check('agent_draft_version_positive', sql`${t.version} > 0`),
+  check('agent_draft_payload_valid', sql`(${t.status} = 'pending') = (${t.payload} IS NOT NULL)`),
+  check('agent_draft_confirmation_valid', sql`(${t.status} = 'confirmed') = (${t.confirmedAt} IS NOT NULL) AND (${t.receipt} IS NULL OR ${t.status} = 'confirmed')`),
+]).enableRLS()
+
+export const agentConversations = pgTable('agent_conversations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorId: uuid('actor_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull(),
+}, t => [index('agent_conversations_last_message_idx').on(t.lastMessageAt), index('agent_conversations_owner_page_idx').on(t.actorId, t.lastMessageAt, t.id)]).enableRLS()
+
+export const agentInteractions = pgTable('agent_interactions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  conversationId: uuid('conversation_id').references(() => agentConversations.id, { onDelete: 'set null' }),
+  status: text('status').$type<InteractionStatus>().notNull().default('running'),
+  version: integer('version').notNull().default(1),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+}, t => [index('agent_interaction_page_idx').on(t.updatedAt, t.id), index('agent_interaction_session_idx').on(t.conversationId)]).enableRLS()
+
+export const agentRequests = pgTable('agent_requests', {
+  id: uuid('id').primaryKey(),
+  interactionId: uuid('interaction_id').references(() => agentInteractions.id),
+  role: text('role').$type<AdminAgentRequestSummary['role']>().notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  outcome: text('outcome').$type<AdminAgentRequestSummary['outcome']>().notNull().default('running'),
+  toolCount: integer('tool_count').notNull().default(0),
+}, t => [index('agent_request_interaction_idx').on(t.interactionId), index('agent_requests_page_idx').on(t.startedAt.desc(), t.id.desc())]).enableRLS()
+
+type OmitResultMessage<T> = T extends {message:string} ? Omit<T,'message'> : never
+
+export const agentRequestContents = pgTable('agent_request_contents', {
+  requestId: uuid('request_id').primaryKey().references(() => agentRequests.id, { onDelete: 'cascade' }),
+  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  userMessage: text('user_message').notNull(),
+  assistantMessage: text('assistant_message'),
+  repliedAt: timestamp('replied_at', { withTimezone: true }),
+  result: jsonb('result').$type<OmitResultMessage<AgentChatResult>>(),
+  context: jsonb('context').$type<AgentContext>(),
+  actorId: uuid('actor_id').references(() => users.id, { onDelete: 'cascade' }),
+  clientMessageId: uuid('client_message_id'),
+  inputHash: text('input_hash'),
+}, t => [uniqueIndex('agent_user_message_key').on(t.actorId, t.clientMessageId), index('agent_request_contents_conversation_idx').on(t.conversationId)]).enableRLS()
+
+export const agentHistoryEvents = pgTable('agent_history_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  conversationId: uuid('conversation_id').notNull().references(() => agentConversations.id, { onDelete: 'cascade' }),
+  interactionId: uuid('interaction_id').notNull().references(() => agentInteractions.id),
+  draftId: uuid('draft_id').notNull(),
+  eventKey: text('event_key').notNull().unique(),
+  text: text('text').notNull(),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+}, t => [index('agent_events_session_page_idx').on(t.conversationId, t.occurredAt, t.id)]).enableRLS()
+
+export const agentRequestSteps = pgTable('agent_request_steps', {
+  requestId: uuid('request_id').primaryKey().references(() => agentRequests.id, { onDelete: 'cascade' }),
+  steps: jsonb('steps').$type<AdminAgentRequestDetail['steps']>().notNull(),
+}).enableRLS()
 
 export const authSessions = pgTable('auth_sessions', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -235,13 +314,17 @@ export const chatChunks = pgTable(
 /** Chỉ metadata vận hành AI; không lưu câu hỏi, history, output hoặc nội dung nguồn. */
 export const chatRequests = pgTable('chat_requests', {
   requestId: integer('request_id').primaryKey().generatedAlwaysAsIdentity(),
+  correlationId: uuid('correlation_id'),
+  guardVersion: text('guard_version'),
+  guardMetadata: jsonb('guard_metadata').$type<GuardMetrics>(),
+  stageTimingsMs: jsonb('stage_timings_ms').$type<ChatStageTimingsMs>(),
   requestedProvider: text('requested_provider', { enum: ['ollama'] }),
   requestedModel: text('requested_model'),
   actualModel: text('actual_model'),
   embeddingModel: text('embedding_model').notNull(),
   promptVersion: text('prompt_version').notNull(),
   queryPromptVersion: text('query_prompt_version').notNull(),
-  status: text('status', { enum: ['answered', 'refused', 'failed'] }).notNull(),
+  status: text('status', { enum: ['answered', 'refused', 'clarification', 'failed'] }).notNull(),
   reasonCode: text('reason_code').notNull(),
   httpStatus: integer('http_status').notNull(),
   origin: text('origin', { enum: ['rule', 'model'] }),
@@ -257,8 +340,16 @@ export const chatRequests = pgTable('chat_requests', {
   latencyMs: integer('latency_ms').notNull(),
 }, (t) => [
   index('chat_requests_started_at_idx').on(t.startedAt),
-  check('chat_requests_status_valid', sql`${t.status} IN ('answered', 'refused', 'failed')`),
+  uniqueIndex('chat_requests_correlation_id_idx').on(t.correlationId),
+  check('chat_requests_status_valid', sql`${t.status} IN ('answered', 'refused', 'clarification', 'failed')`),
 ]).enableRLS()
+
+export const chatRequestContents = pgTable('chat_request_contents', {
+  requestId: integer('request_id').primaryKey().references(() => chatRequests.requestId, { onDelete: 'cascade' }),
+  message: text('message').notNull(),
+  reply: text('reply'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (t) => [index('chat_request_contents_expires_at_idx').on(t.expiresAt)]).enableRLS()
 
 export const needItems = pgTable(
   'need_items',

@@ -137,7 +137,7 @@ Là **người sử dụng GomNang**, tôi muốn **hỏi về hướng dẫn v�
 | :-- | :-- | :-- |
 | US-7.A1 | Hỏi nội dung có dữ kiện trong nguồn. | Pipeline có chunking, embedding và pgvector search; câu trả lời answered phải có nguồn mở được và nội dung được nguồn hỗ trợ. Thiếu dữ kiện phải từ chối, không bịa; citation hợp lệ về số chưa chứng minh đúng ngữ nghĩa. |
 | US-7.A2 | Lập chỉ mục thủ công hoặc truy xuất nguồn dự án. | Chỉ dùng hướng dẫn và trường dự án công khai; không join tài khoản, không lấy nháp/token/key. Cho phép liên hệ cố ý công khai. Index được cập nhật bằng lệnh, có thể cũ; SQL lọc trạng thái công khai hiện tại trước top-K; mọi lời gọi embedding/model đi qua backend. |
-| US-7.A3 | Backend xử lý lượt chat qua pipeline. | Prompt/instruction ở file hoặc config có version trong Git; metadata ghi promptVersion và queryPromptVersion. Không mặc định lưu nguyên câu hỏi/history/output/nguồn; logging best-effort và giới hạn được công bố ở US-9. |
+| US-7.A3 | Backend xử lý lượt chat qua pipeline. | Prompt hệ thống có phiên bản trong Git. Metadata ghi promptVersion và queryPromptVersion. Câu hỏi của lượt hiện tại và lời đáp đã gửi được lưu theo quyền và thời hạn trong US-9. Lịch sử gửi kèm chỉ dùng để xử lý lượt. |
 | US-7.A4 | Input/history hoặc nguồn có prompt injection trực tiếp/gián tiếp. | Không đổi vai/lộ prompt/cấu hình/secret hoặc làm theo chỉ dẫn cài trong nguồn. Lượt trộn yêu cầu hợp lệ với injection bị từ chối toàn lượt; history giả role system/developer bị chặn 400. Có kiểm nguồn thử được kiểm soát cho injection gián tiếp, không chỉ câu hỏi UI. |
 | US-7.A5 | Hỏi ngoài phạm vi hoặc thông tin nguồn không có, kể cả sau history hợp lệ. | Trả refused, giải thích ngoài phạm vi/chưa đủ dữ kiện; không trả lời từ kiến thức chung hoặc suy ra số thực nhận/danh tính từ mục tiêu dự án. |
 | US-7.A6 | Model/embedding timeout, lỗi kết nối, output rỗng/sai JSON/sai citation. | Không công bố output chưa kiểm; trả lỗi rõ và ghi failed khi pipeline ghi nhận được; UI giữ câu hỏi, cho sửa/thử lại thủ công, không retry mù. |
@@ -169,9 +169,11 @@ Là **admin**, tôi muốn **xem mức sử dụng của chatbot và người g�
 
 | Mã tiêu chí | Điều kiện / thao tác | Kết quả mong đợi |
 | :-- | :-- | :-- |
-| US-9.A1 | Chat hoặc assessment hoàn tất/thất bại trong phạm vi được instrument. | Lưu metadata theo luồng: chat_requests và ai_requests, gồm ID, model/version, số lần gọi, tokens khi có, latency và kết cục/lý do. Không lưu raw chat hay secret. Chat ghi nền best-effort sau response, có thể thiếu log khi DB/process lỗi; không dùng số record làm cam kết tổng traffic. Không có agent tools, hiển thị N/A. |
-| US-9.A2 | Admin mở dashboard hoặc thay khoảng đo. | Hai phần chatbot/assessment có request, kết cục/lỗi/từ chối theo loại, tokens, latency trung bình và phạm vi chi phí; công thức/mẫu số/đơn vị rõ, dữ liệu thiếu là null/—. Model local không có hóa đơn API, chưa tính điện/phần cứng; không bịa chi phí. |
+| US-9.A1 | Chat hoặc assessment hoàn tất hoặc thất bại trong phạm vi theo dõi. | Metadata gồm ID, model/version, số lần gọi, token khi có, thời gian và kết cục. Với lượt User hoặc Verifier có phiên hợp lệ, lưu nguyên văn câu hỏi và lời đáp trong bảng riêng. Lỗi trước khi gửi lời đáp có reply null. Lượt khách và lượt do Admin gửi chỉ có metadata. Ghi nền sau phản hồi, có thể thiếu log khi DB hoặc tiến trình lỗi. |
+| US-9.A2 | Admin mở dashboard hoặc thay khoảng đo. | Hai phần Chat và assessment hiển thị số lượt, kết cục, token và thời gian toàn lượt. Chat có số mẫu, p50 và p95 cho tám tầng. Tầng chưa đo hiện —. Model chạy cục bộ không có phí API. Ba cột model/prompt được ẩn khỏi bảng Chat và các trường tương ứng vẫn được lưu trong DB. |
 | US-9.A3 | Guest/user/verifier truy cập; dữ liệu rỗng/lỗi hoặc nhiều request filter chồng nhau. | API và UI chặn người không phải admin; có loading/empty/error/retry. Response filter cũ không ghi đè filter mới; số liệu lấy từ DB thật, tách lượt eval khỏi assessment nghiệp vụ theo contract. |
+| US-9.A4 | Admin xem bảng và mở chi tiết lượt Chat còn hạn. | Bảng hiện câu hỏi nguyên văn. Chi tiết hiện lời đáp và thời gian từng tầng. Admin đọc trực tiếp bằng phiên quản trị, không nhập lý do. |
+| US-9.A5 | Lượt Chat đủ 90 ngày từ lúc bắt đầu. | API ngừng trả nội dung. Tác vụ dọn nội dung lúc khởi động và mỗi ngày. Metadata và thời gian vẫn tra được. |
 
 **Phân công:** An — BE/domain/API và kiểm thử tầng backend; Khanh — FE/session/UI và kiểm thử frontend/browser. Hai thành viên cùng kiểm tích hợp và nghiệm thu.
 
@@ -252,3 +254,7 @@ Theo đề: Requirements & Design 15%; Technical Implementation 15%; AI Features
 | Q-07 | Giờ nộp và lịch bảo vệ riêng ngày 27/10 | Đóng gói tài liệu và diễn tập |
 
 Không xem lựa chọn đề xuất của AI là quyết định đã được nhóm thông qua. Thứ tự công việc và điều kiện hoàn thành xem [backlog](backlog.md).
+
+## Lịch sử Agent và theo dõi yêu cầu · SCRUM-61/62/76/77/78
+
+User đọc một luồng tin trên mọi thiết bị, gồm tin Agent cũ còn hạn và xác định được chủ. Đổi chủ đề vẫn giữ việc đang chờ. Xác nhận nháp yêu cầu đúng phiên bản, còn hạn và đủ quyền. User chỉ có quyền đọc lịch sử. Admin xem một dòng cho mỗi yêu cầu User mới trong bảng chung, có chi tiết từ tin đầu đến các bước gọi tool. Sau 90 ngày từ tin cuối của mỗi phiên Agent, User và Admin mất quyền đọc ngay. Job xóa nội dung và giữ số liệu vận hành. US-9.A5 áp dụng theo từng lượt RAG. [Chi tiết và tiêu chí nghiệm thu](superpowers/plans/2026-12-06-agent-user-history.md).

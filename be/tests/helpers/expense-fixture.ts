@@ -7,7 +7,7 @@ import type { FileMeta, ProjectDetail } from '@gomnang/domain/types.ts'
 import { createApp } from '../../src/app.ts'
 import { openDb, type Db } from '../../src/infrastructure/database/client.ts'
 import { contributions, files, needItems, projects, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureEmbedder } from './chat-fixture.ts'
+import { fixtureGuard, fixtureEmbedder } from './chat-fixture.ts'
 
 type Actor = { id: string; token: string }
 const png = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3)
@@ -21,7 +21,7 @@ export async function expectError(response: Response, status: number, code: stri
 export async function expenseFixture(t: TestContext, open: () => Promise<{ db: Db; close: () => Promise<void> }> = () => openDb(null)) {
   const { db, close } = await open()
   const app = createApp({ db, secret: new TextEncoder().encode('expense-fixture-secret-at-least-32-bytes'),
-    devLoginEnabled: true, today: () => '2026-12-02', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-12-02', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: null } })
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')

@@ -10,7 +10,7 @@ import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { openPglite } from '../../src/infrastructure/database/pglite.ts'
 import { contributions, needItems, projectPayoutVersions, projects, users, verificationDecisions, verificationSubmissions } from '../../src/infrastructure/database/schema.ts'
-import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 import type { ApiErrorBody, ProjectDetail, UserRef } from '@gomnang/domain/types.ts'
 import type { ChangeRequestDetail } from '@gomnang/domain/project-changes.ts'
 
@@ -18,7 +18,7 @@ test('public project changes preserve contributions and recheck confirmed quanti
   const { db, close } = await openDb(null)
   const app = createApp({
     db, secret: new TextEncoder().encode('project-changes-test-secret-at-least-32-characters'),
-    devLoginEnabled: true, today: () => '2026-12-01', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-12-01', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: null },
   })
   const server = app.listen(0, '127.0.0.1')

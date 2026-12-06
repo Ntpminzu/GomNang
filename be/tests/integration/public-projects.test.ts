@@ -7,13 +7,13 @@ import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { contributions, needItems, projects, users } from '../../src/infrastructure/database/schema.ts'
 import * as dashboardRepository from '../../src/modules/dashboard/dashboard.repository.ts'
-import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 process.env.LOG_SILENT = '1'
 
 test('SCRUM-18/15 public catalog/profile conditions, global stats and page clamping', async (t) => {
   const { db, close } = await openDb(null)
   const server = createApp({ db, secret: new TextEncoder().encode('scrum1815-test-secret-more-than-32-characters'), devLoginEnabled: true,
-    today: () => '2026-11-30', chatEmbedder: fixtureEmbedder, chatModel: { name: 'fixture', client: { async complete() { return fixtureCompletion('ok') } } },
+    today: () => '2026-11-30', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder, chatModel: { name: 'fixture', client: { async complete() { return fixtureCompletion('ok') } } },
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => { server.close(); server.closeAllConnections(); await close() })

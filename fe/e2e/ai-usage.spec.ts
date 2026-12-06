@@ -5,13 +5,25 @@ import type { AiUsage } from '@gomnang/domain/ai-usage.ts'
 
 test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers() })
 test.afterAll(stopLocalServers)
-async function login(page: Page) {
+async function login(page: Page, email = 'admin@e2e.test', home = '/admin/verifiers') {
   await page.goto('/login')
-  await page.getByLabel(/^Email/).fill('admin@e2e.test')
+  await page.getByLabel(/^Email/).fill(email)
   await page.getByLabel(/^Mật khẩu/).fill(E2E_PASSWORD)
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
-  await expect(page).toHaveURL(/\/admin\/verifiers$/)
+  await expect(page).toHaveURL('http://127.0.0.1:3100' + home)
 }
+
+test('admin guard usage shows clarification and legacy dash', async ({ page }) => {
+  const reply = await page.request.post('/api/chat', { data: { message: 'Cho tôi email của An.', history: [] } })
+  expect((await reply.json()).status).toBe('clarification')
+  await login(page); await page.goto('/admin/ai-usage')
+  await expect(page.getByRole('heading', { name: 'Kiểm tra đầu vào' })).toBeVisible()
+  await expect(page.getByText('AMBIGUOUS_REQUEST · HTTP 200', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Guard / quyết định' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'E2E_LEGACY · HTTP 200', exact: true })).toBeVisible()
+  const legacy = page.getByRole('row').filter({ hasText: 'E2E_LEGACY' })
+  await expect(legacy.getByRole('cell', { name: '—', exact: true }).first()).toBeVisible()
+})
 test('admin sees recorded requests, date filters, errors/retry and mobile metadata', async ({ page }, info) => {
   await login(page)
   const chat = await page.request.post('/api/chat', { data: { message: 'Cách tạo dự án?', history: [] } })
@@ -21,8 +33,10 @@ test('admin sees recorded requests, date filters, errors/retry and mobile metada
   await expect(page.getByText('RAG_ANSWERED · HTTP 200', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('Chi phí TB/request: không áp dụng (local).', { exact: false })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'Tokens generation / embedding' })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: 'Embedding model' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: /^#\d+$/ }).first()).toBeVisible()
+  for (const name of ['Model yêu cầu / thực tế', 'Embedding model', 'Prompt / query prompt']) {
+    await expect(page.getByRole('columnheader', { name, exact: true })).toHaveCount(0)
+  }
+  await expect(page.getByRole('button', { name: /^Chi tiết lượt #\d+$/ }).first()).toBeVisible()
   await page.screenshot({ path: info.outputPath('ai-usage-chat-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 375, height: 812 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -42,6 +56,40 @@ test('admin sees recorded requests, date filters, errors/retry and mobile metada
   await expect(page.getByRole('status').filter({ hasText: 'Khoảng đã áp dụng' })).toBeVisible()
   await expect(page.getByRole('alert').filter({ hasText: 'Không tải được số liệu thử nghiệm.' })).toHaveCount(0)
 })
+test('admin reads the original question in the table and the answer in request details', async ({ browser, page }) => {
+  const user = await browser.newPage({ baseURL: 'http://127.0.0.1:3100' })
+  const message = '  Xin chào!  '
+  await login(user, 'khanh@gomnang.test', '/')
+  await user.getByRole('button', { name: 'Mở trợ lý GOM NẮNG' }).click()
+  await expect(user.getByText(/được lưu 90 ngày/)).toBeVisible()
+  await user.getByRole('textbox', { name: 'Câu hỏi cho trợ lý' }).fill(message)
+  const [chat] = await Promise.all([
+    user.waitForResponse(response => new URL(response.url()).pathname === '/api/chat'),
+    user.getByRole('button', { name: 'Gửi câu hỏi' }).click(),
+  ])
+  const correlationId = chat.headers()['x-chat-run-id']
+  expect((await chat.json()).reasonCode).toBe('GREETING')
+  await user.close()
+  await login(page)
+  await page.goto('/admin/ai-usage')
+  await expect(page.getByRole('heading', { name: 'Thời gian từng tầng' })).toBeVisible()
+  const row = page.getByRole('row').filter({ hasText: correlationId })
+  await expect(page.getByRole('columnheader', { name: 'Câu hỏi người dùng' })).toBeVisible()
+  const question = row.getByRole('cell', { name: 'Xin chào!', exact: true })
+  await expect(question).toBeVisible()
+  expect(await question.textContent()).toBe(message)
+  await row.getByRole('button', { name: /Chi tiết/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Classifier', { exact: true })).toBeVisible()
+  await expect(dialog.getByLabel('Lý do mở nội dung')).toHaveCount(0)
+  await expect(dialog.getByText('Xin chào!', { exact: true })).toBeVisible()
+  expect(await dialog.getByText('Xin chào!', { exact: true }).textContent()).toBe(message)
+  await expect(dialog.getByText(/Mình có thể giúp bạn tìm dự án/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(question).toBeVisible()
+})
+
 test('an old filter response cannot overwrite a newer filter and loading is announced', async ({ page }) => {
   await login(page)
   const token = await page.evaluate(() => JSON.parse(sessionStorage.getItem('gomnang.httpSession.v1')!).token as string)

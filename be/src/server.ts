@@ -4,9 +4,11 @@ import { loadConfig, type Config } from './config/env.ts'
 import { openDb, openChatDb } from './infrastructure/database/client.ts'
 import { seedIfEmpty } from './infrastructure/database/seed.ts'
 import { log } from './infrastructure/logging/logger.ts'
-import { createOllamaChat } from './modules/chat/chat.model.ts'
+import { createOllamaAgent, createOllamaChat } from './modules/chat/chat.model.ts'
 import { createOllamaEmbedder } from './modules/chat/chat.embedding.ts'
 import { createGoogleClient } from './modules/auth/auth.oauth.ts'
+import { configuredChatGuard } from './modules/chat/chat.guard-policy.ts'
+import { scheduleChatContentPurge } from './modules/chat/chat.retention.ts'
 
 function readConfig(): Config {
   try {
@@ -33,6 +35,12 @@ if (config.seedOnEmpty && (await seedIfEmpty(db))) {
 }
 
 const app = createApp({
+  agent: config.agent.enabled ? {
+    name: config.agent.model,
+    model: createOllamaAgent(config.ollamaBaseUrl, config.agent.model),
+    timeoutMs: config.agent.timeoutMs,
+  } : undefined,
+  chatGuard: configuredChatGuard(config),
   google: config.google ? { origin: config.google.origin, client: createGoogleClient(config.google) } : undefined,
   db,
   chatDb: chatDatabase?.db,
@@ -43,6 +51,7 @@ const app = createApp({
   chatEmbedder: createOllamaEmbedder(config.ollamaBaseUrl, config.ollamaEmbeddingModel),
 })
 
+const stopChatContentPurge = scheduleChatContentPurge(chatDatabase?.db ?? db)
 const server = app.listen(config.port, () => {
   log('info', 'api started', {
     port: config.port,
@@ -58,6 +67,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     log('info', 'shutting down', { signal })
     server.close(async () => {
+      await stopChatContentPurge()
       await chatDatabase?.close()
       await close()
       log('info', 'database closed')

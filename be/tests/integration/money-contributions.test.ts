@@ -10,7 +10,7 @@ import type { ProjectDetail } from '@gomnang/domain/types.ts'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { contributionProofs, contributions, files, moneyContributions, needItems, projects, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
 
@@ -18,7 +18,7 @@ test('only amount and bill are needed to create a private pending contribution',
   const { db, close } = await openDb(null)
   const app = createApp({
     db, secret: new TextEncoder().encode('money-contribution-secret-at-least-32-bytes'),
-    devLoginEnabled: true, today: () => '2026-12-01', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-12-01', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: null },
   })
   const server = app.listen(0, '127.0.0.1')

@@ -6,7 +6,7 @@ import { eq, sql } from 'drizzle-orm'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { projects, needItems, verificationSubmissions, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 const payout = { bankCode: 'VCB', accountName: 'NGUYEN VAN A', accountNumber: '00123456789' }
 const draft = {
@@ -23,7 +23,7 @@ test('SCRUM-22/24 HTTP contract and transactional snapshots', async (t) => {
   const app = createApp({
     db, secret: new TextEncoder().encode('test-project-contract-secret-at-least-32-characters'),
     devLoginEnabled: true, today: () => today,
-    chatEmbedder: fixtureEmbedder,
+    chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: { async complete() { return fixtureCompletion('ok') } } },
   })
   const server = app.listen(0, '127.0.0.1')

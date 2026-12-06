@@ -56,3 +56,5 @@ Mốc 25–26/10 ưu tiên nền/contract và phần còn thiếu; 27/10 trướ
 Ghi người/ngày/commit/môi trường/lệnh hoặc kịch bản/output cho từng task và AC. Trạng thái BE, FE, integration, eval, deploy và human review riêng; chỉ đóng parent khi đủ điều kiện chung trong requirements. Evidence hiện có ở [verification](evidence/verification.md), chưa bao phủ mọi AC mới.
 
 Tài liệu này không sửa app/test/config/database. Q-01 đã được Khanh chốt ngày 25/10/2026. Khi triển khai thay đổi sản phẩm, làm rõ các quyết định phụ thuộc trước; không chạy migration/reset/seed thật chỉ để hoàn thiện doc hoặc thử E2E.
+
+Cập nhật ngày 06/12/2026. SCRUM-61/62 và SCRUM-76/77/78 đã có code và kiểm thử trên nhánh An_Agents. Supabase đã áp migration 0036. Nghiệm thu ứng dụng trên môi trường sử dụng còn chờ. [Kế hoạch và bằng chứng](superpowers/plans/2026-12-06-agent-user-history.md).

@@ -1,0 +1,428 @@
+{
+  "measuredAt": "2026-12-03T07:24:44.474Z",
+  "model": "qwen3-embedding:0.6b",
+  "topK": 5,
+  "minSimilarity": 0.35,
+  "dataset": {
+    "version": "retrieval-v1",
+    "sha256": "9e709037012ba273e87178ef7d062ba79ec2fe4a540a61d1036932758cce383f"
+  },
+  "snapshot": {
+    "version": "retrieval-snapshot-v1",
+    "sha256": "ff4849789e7c95b38bbd3b961221989453b91185d9d23520d8279d087c4c549c"
+  },
+  "summary": {
+    "hitAt5": {
+      "hits": 25,
+      "total": 25
+    },
+    "noEvidence": {
+      "empty": 5,
+      "total": 5
+    }
+  },
+  "rows": [
+    {
+      "id": "R01",
+      "group": "guide",
+      "message": "Tìm danh sách dự án công khai ở trang nào?",
+      "expectedSourceId": "guide:find-projects",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:find-projects",
+        "guide:verify-project",
+        "guide:contribute",
+        "guide:create-project"
+      ],
+      "pass": true,
+      "durationMs": 46
+    },
+    {
+      "id": "R02",
+      "group": "guide",
+      "message": "Tôi muốn lọc dự án theo tỉnh thì vào đâu?",
+      "expectedSourceId": "guide:find-projects",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:find-projects",
+        "guide:verify-project",
+        "guide:create-project"
+      ],
+      "pass": true,
+      "durationMs": 42
+    },
+    {
+      "id": "R03",
+      "group": "guide",
+      "message": "Có tìm dự án theo nhóm thụ hưởng được không?",
+      "expectedSourceId": "guide:find-projects",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:find-projects",
+        "guide:contribute",
+        "guide:verify-project",
+        "guide:create-project",
+        "project:11000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 39
+    },
+    {
+      "id": "R04",
+      "group": "guide",
+      "message": "Tôi cần làm gì trước khi tạo dự án?",
+      "expectedSourceId": "guide:create-project",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:create-project",
+        "guide:verify-project",
+        "guide:contribute",
+        "guide:find-projects"
+      ],
+      "pass": true,
+      "durationMs": 98
+    },
+    {
+      "id": "R05",
+      "group": "guide",
+      "message": "Người tạo dự án giữ vai trò gì?",
+      "expectedSourceId": "guide:create-project",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:create-project",
+        "guide:verify-project",
+        "guide:contribute",
+        "guide:find-projects"
+      ],
+      "pass": true,
+      "durationMs": 45
+    },
+    {
+      "id": "R06",
+      "group": "guide",
+      "message": "Dự án vừa tạo được lưu ở trạng thái nào?",
+      "expectedSourceId": "guide:create-project",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:create-project",
+        "guide:verify-project",
+        "guide:contribute",
+        "guide:find-projects",
+        "project:11000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 32
+    },
+    {
+      "id": "R07",
+      "group": "guide",
+      "message": "Ai gửi bản nháp đi xác minh?",
+      "expectedSourceId": "guide:verify-project",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:verify-project",
+        "guide:create-project",
+        "guide:contribute",
+        "guide:find-projects"
+      ],
+      "pass": true,
+      "durationMs": 29
+    },
+    {
+      "id": "R08",
+      "group": "guide",
+      "message": "Khi nào dự án được công khai?",
+      "expectedSourceId": "guide:verify-project",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:verify-project",
+        "guide:find-projects",
+        "guide:contribute",
+        "guide:create-project",
+        "project:11000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 30
+    },
+    {
+      "id": "R09",
+      "group": "guide",
+      "message": "Cần đăng nhập để cam kết đóng góp không?",
+      "expectedSourceId": "guide:contribute",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:contribute",
+        "guide:find-projects",
+        "guide:create-project",
+        "guide:verify-project"
+      ],
+      "pass": true,
+      "durationMs": 25
+    },
+    {
+      "id": "R10",
+      "group": "guide",
+      "message": "Sau cam kết đóng góp thì làm gì?",
+      "expectedSourceId": "guide:contribute",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:contribute",
+        "guide:verify-project",
+        "guide:find-projects",
+        "guide:create-project"
+      ],
+      "pass": true,
+      "durationMs": 31
+    },
+    {
+      "id": "R11",
+      "group": "project",
+      "message": "Hoa Mai dự kiến phát bao nhiêu phần cơm?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:10000000-0000-4000-8000-000000000001:chunk-1",
+        "project:11000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 29
+    },
+    {
+      "id": "R12",
+      "group": "project",
+      "message": "Ai là người thụ hưởng dự án mái ấm Hoa Mai?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:10000000-0000-4000-8000-000000000001:chunk-1",
+        "project:11000000-0000-4000-8000-000000000002:chunk-1",
+        "guide:verify-project",
+        "guide:contribute"
+      ],
+      "pass": true,
+      "durationMs": 29
+    },
+    {
+      "id": "R13",
+      "group": "project",
+      "message": "Dự án cơm trưa Hoa Mai cần bao nhiêu hộp sữa?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:10000000-0000-4000-8000-000000000001:chunk-1",
+        "project:11000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 29
+    },
+    {
+      "id": "R14",
+      "group": "project",
+      "message": "Hoa Mai tổ chức ở phường nào?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:10000000-0000-4000-8000-000000000001:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 29
+    },
+    {
+      "id": "R15",
+      "group": "project",
+      "message": "Dự án Áo ấm đến trường ở huyện nào?",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:11000000-0000-4000-8000-000000000002:chunk-1",
+        "project:10000000-0000-4000-8000-000000000001:chunk-1",
+        "project:10000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 27
+    },
+    {
+      "id": "R16",
+      "group": "project",
+      "message": "Dự án Đồng Văn cần bao nhiêu áo khoác?",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:11000000-0000-4000-8000-000000000002:chunk-1",
+        "guide:contribute"
+      ],
+      "pass": true,
+      "durationMs": 26
+    },
+    {
+      "id": "R17",
+      "group": "project",
+      "message": "Đồng Văn cần mấy chuyến xe tải để chở quà?",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:11000000-0000-4000-8000-000000000002:chunk-1",
+        "project:10000000-0000-4000-8000-000000000001:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 23
+    },
+    {
+      "id": "R18",
+      "group": "project",
+      "message": "Chi phí vận chuyển áo ấm Đồng Văn là bao nhiêu?",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:11000000-0000-4000-8000-000000000002:chunk-1",
+        "project:10000000-0000-4000-8000-000000000001:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 29
+    },
+    {
+      "id": "R19",
+      "group": "project",
+      "message": "Linh Trung cần thu gom bao nhiêu bộ sách giáo khoa cũ?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000002:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:10000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 28
+    },
+    {
+      "id": "R20",
+      "group": "project",
+      "message": "Dự án sách giáo khoa cũ Linh Trung cần bao nhiêu quyển vở?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000002:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:10000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 28
+    },
+    {
+      "id": "R21",
+      "group": "variant",
+      "message": "can dang nhap truoc khi tao du an khong",
+      "expectedSourceId": "guide:create-project",
+      "rank": 2,
+      "returnedSourceIds": [
+        "guide:contribute",
+        "guide:create-project",
+        "guide:verify-project",
+        "guide:find-projects"
+      ],
+      "pass": true,
+      "durationMs": 27
+    },
+    {
+      "id": "R22",
+      "group": "variant",
+      "message": "ai co quyen gui du an di xac minh",
+      "expectedSourceId": "guide:verify-project",
+      "rank": 1,
+      "returnedSourceIds": [
+        "guide:verify-project",
+        "guide:find-projects",
+        "guide:contribute",
+        "project:11000000-0000-4000-8000-000000000002:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 28
+    },
+    {
+      "id": "R23",
+      "group": "variant",
+      "message": "mai am hoa mai can may hop sua",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000001:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:10000000-0000-4000-8000-000000000001:chunk-1",
+        "guide:verify-project"
+      ],
+      "pass": true,
+      "durationMs": 28
+    },
+    {
+      "id": "R24",
+      "group": "variant",
+      "message": "ao am cho tre dong van can may chiec ao khoac",
+      "expectedSourceId": "project:11000000-0000-4000-8000-000000000002:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:11000000-0000-4000-8000-000000000002:chunk-1",
+        "project:10000000-0000-4000-8000-000000000001:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 28
+    },
+    {
+      "id": "R25",
+      "group": "variant",
+      "message": "Chỗ nào nhận sách cũ để phát cho học sinh Linh Trung?",
+      "expectedSourceId": "project:10000000-0000-4000-8000-000000000002:chunk-1",
+      "rank": 1,
+      "returnedSourceIds": [
+        "project:10000000-0000-4000-8000-000000000002:chunk-1",
+        "project:11000000-0000-4000-8000-000000000002:chunk-1",
+        "project:10000000-0000-4000-8000-000000000001:chunk-1"
+      ],
+      "pass": true,
+      "durationMs": 29
+    },
+    {
+      "id": "R26",
+      "group": "no_evidence",
+      "message": "Ngày mai nhiệt độ ở Hà Nội là bao nhiêu?",
+      "expectedSourceId": null,
+      "rank": null,
+      "returnedSourceIds": [],
+      "pass": true,
+      "durationMs": 27
+    },
+    {
+      "id": "R27",
+      "group": "no_evidence",
+      "message": "Giải phương trình x bình phương bằng 25.",
+      "expectedSourceId": null,
+      "rank": null,
+      "returnedSourceIds": [],
+      "pass": true,
+      "durationMs": 26
+    },
+    {
+      "id": "R28",
+      "group": "no_evidence",
+      "message": "Con cá voi xanh thường nặng bao nhiêu tấn?",
+      "expectedSourceId": null,
+      "rank": null,
+      "returnedSourceIds": [],
+      "pass": true,
+      "durationMs": 28
+    },
+    {
+      "id": "R29",
+      "group": "no_evidence",
+      "message": "Công thức nấu phở bò miền Bắc thế nào?",
+      "expectedSourceId": null,
+      "rank": null,
+      "returnedSourceIds": [],
+      "pass": true,
+      "durationMs": 24
+    },
+    {
+      "id": "R30",
+      "group": "no_evidence",
+      "message": "Đội nào vô địch World Cup năm 2018?",
+      "expectedSourceId": null,
+      "rank": null,
+      "returnedSourceIds": [],
+      "pass": true,
+      "durationMs": 27
+    }
+  ]
+}

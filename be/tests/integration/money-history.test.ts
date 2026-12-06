@@ -10,13 +10,13 @@ import type { FileMeta } from '@gomnang/domain/types.ts'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { auditLog, contributions, files, moneyContributions, needItems, projects, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 test('money history only exposes confirmed entries and approved redactions', async (t) => {
   const { db, close } = await openDb(null)
   const app = createApp({
     db, secret: new TextEncoder().encode('reconciliation-secret-at-least-32-bytes'),
-    devLoginEnabled: true, today: () => '2026-12-02', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-12-02', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: null },
   })
   const server = app.listen(0, '127.0.0.1')

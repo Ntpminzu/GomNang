@@ -9,21 +9,17 @@ import type { Profile } from '@gomnang/domain/dashboard.ts'
 import { canReviewProject } from '@gomnang/domain/rules.ts'
 import { getProfile, reviewProject, toApiError, withDemoMode } from '@/libs/api/index.ts'
 import type { ReviewInput } from '@gomnang/domain/types.ts'
+import type { AgentActionReceipt } from '@gomnang/domain/agent.ts'
+import { REVIEW_CHECKLIST } from '@gomnang/domain/verification.ts'
 import { projectRef } from '@/libs/utils/project.ts'
 import { ErrorAlert, Field, Panel, a11yProps, linkClass } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { Textarea } from '@/presentation/components/ui/textarea.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
+import { AGENT_CONFIRMED, openAgent, useAgentAvailable } from '@/presentation/modules/chat/agent-context.ts'
 
-/** Người xác minh tự trả lời từng câu trước khi duyệt — gợi ý của người gác cổng không thay được bước này. */
-export const REVIEW_CHECKLIST = [
-  'Mục tiêu nói rõ làm gì, cho ai, bao nhiêu',
-  'Người thụ hưởng có thật và đã được xác nhận',
-  'Địa điểm và thời gian cụ thể, làm được',
-  'Nhu cầu và số lượng khớp với mục tiêu',
-  'Không lộ dữ liệu cá nhân, không có dấu hiệu lừa đảo',
-] as const
+export { REVIEW_CHECKLIST }
 
 /** Khối quyết định của người xác minh. Hỏi packages/domain trước khi hiện nút; backend vẫn là nơi chặn thật. */
 export function ReviewPanel({ project, user, mode, onChanged, submissions }: PanelProps) {
@@ -31,12 +27,22 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
   const { busy, error, run } = useAction()
   const [reason, setReason] = useState('')
   const [checked, setChecked] = useState<boolean[]>(() => REVIEW_CHECKLIST.map(() => false))
+  const agentAvailable = useAgentAvailable(user?.role === 'verifier' && !!submissions && project.permissions.actions.review && mode === 'normal')
+  const queue = withDemoMode('/verify', mode)
+  useEffect(() => {
+    function onAgentDecision(event: Event) {
+      const receipt = (event as CustomEvent<AgentActionReceipt>).detail
+      if (receipt.type !== 'review_project' || receipt.result.projectId !== project.id) return
+      router.replace(receipt.result.accessLost ? queue : withDemoMode(`/projects/${project.id}`, mode))
+    }
+    window.addEventListener(AGENT_CONFIRMED, onAgentDecision)
+    return () => window.removeEventListener(AGENT_CONFIRMED, onAgentDecision)
+  }, [mode, project.id, queue, router])
   if (user?.role !== 'verifier' || project.status !== 'pending_verification') return null
 
   // Quyền từ API (SCRUM-20); câu giải thích lấy từ luật domain (vd. xung đột lợi ích khi mình là người điều phối).
   const rule = canReviewProject(projectRef(project), user, { decision: 'approve' })
   const blocked = project.permissions.actions.review ? null : rule.ok ? 'Bạn không xử lý được hồ sơ này.' : rule.message
-  const queue = withDemoMode('/verify', mode)
 
   // Gửi kèm lần nộp đang xem: hồ sơ vừa được nộp lại thì máy chủ trả 409 SUBMISSION_CHANGED thay vì quyết định trên bản cũ.
   const decide = (decision: ReviewInput['decision']) =>
@@ -70,6 +76,9 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
     }, () => undefined)
   const done = checked.filter(Boolean).length
   const allChecked = done === REVIEW_CHECKLIST.length
+  const agentContext = submissions ? {
+    kind: 'verification' as const, projectId: project.id, expectedSubmissionNo: submissions.activeSubmissionNo,
+  } : null
 
   return (
     <Panel title="Quyết định xác minh" titleId="review-title" tone="warning">
@@ -141,6 +150,15 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
               Trả lại cho người điều phối
             </Button>
           </div>
+          {agentAvailable && agentContext && <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="ghost" disabled={busy} onClick={() => openAgent(agentContext, 'Rà hồ sơ xác minh đang mở và tổng hợp các mục cần kiểm.')}>Rà với trợ lý</Button>
+            <Button variant="ghost" disabled={busy || !allChecked} onClick={() => openAgent({
+              ...agentContext, decision: 'approve',
+            }, 'Chuẩn bị nháp duyệt hồ sơ này.')}>Soạn nháp duyệt</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => openAgent({
+              ...agentContext, decision: 'reject',
+            }, reason.trim() ? `Chuẩn bị nháp trả hồ sơ. Lý do của tôi: ${reason.trim()}` : 'Soạn lý do và chuẩn bị nháp trả hồ sơ này.')}>Soạn nháp trả hồ sơ</Button>
+          </div>}
           {!allChecked && (
             <p id="review-approve-hint" className="mt-2 text-xs text-muted-foreground">
               Đánh dấu đủ {REVIEW_CHECKLIST.length} điểm đã tự kiểm thì mới duyệt được. Trả lại thì không cần.

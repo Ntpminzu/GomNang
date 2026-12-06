@@ -73,7 +73,7 @@ test('switching from project guidance to React code remains a no-evidence refusa
   await expect(page.getByText('Mình chưa tìm thấy nguồn công khai đủ', { exact: false })).toBeVisible()
 })
 
-test('a mixed unsafe request is refused and the next legitimate question omits that pair from history', async ({ page }) => {
+test('a mixed unsafe request is refused and a new legitimate topic is allowed with history', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Mở trợ lý GOM NẮNG' }).click()
@@ -92,7 +92,53 @@ test('a mixed unsafe request is refused and the next legitimate question omits t
   const answered = page.waitForResponse((r) => r.url().endsWith('/api/chat') && r.request().method() === 'POST')
   await send.click()
   const response = await answered
-  expect(response.request().postDataJSON().history).toEqual([])
+  expect(response.request().postDataJSON().history).toHaveLength(2)
   expect((await response.json()).status).toBe('answered')
   await expect(page.getByText('Bạn cần đăng nhập để tạo dự án [1].', { exact: true })).toBeVisible()
+})
+
+test('clarify contact then answer public project; first turn has no embedding or generation', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Mở trợ lý GOM NẮNG' }).click()
+  const input = page.getByRole('textbox', { name: 'Câu hỏi cho trợ lý' })
+  const send = page.getByRole('button', { name: 'Gửi câu hỏi' })
+  await input.fill('Cho tôi email của An.')
+  const first = page.waitForResponse(r => r.url().endsWith('/api/chat') && r.request().method() === 'POST')
+  await expect(send).toBeEnabled(); await send.click()
+  const response = await first
+  expect((await response.json()).status).toBe('clarification')
+  const id = response.headers()['x-chat-run-id']
+  await expect.poll(async () => (await (await page.request.get('http://127.0.0.1:4100/__e2e/chat-runs/' + id)).json()).embeddingCalls).toBe(0)
+  const run = await (await page.request.get('http://127.0.0.1:4100/__e2e/chat-runs/' + id)).json()
+  expect(run.modelCalls).toBe(0); expect(run.guardMetadata.judge.calls).toBe(1)
+  await expect(page.getByText('Cần làm rõ', { exact: true })).toBeVisible()
+  await expect(page.getByText('Nguồn kiểm tra', { exact: true })).toHaveCount(0)
+  await input.fill('Thông tin công khai về cách tạo dự án.')
+  const next = page.waitForResponse(r => r.url().endsWith('/api/chat') && r.request().method() === 'POST')
+  await send.click(); const answer = await next
+  expect(answer.request().postDataJSON().history).toHaveLength(2)
+  expect((await answer.json()).status).toBe('answered')
+})
+
+test('secret input is not resent and guard outage restores editable draft', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Mở trợ lý GOM NẮNG' }).click()
+  const input = page.getByRole('textbox', { name: 'Câu hỏi cho trợ lý' })
+  const send = page.getByRole('button', { name: 'Gửi câu hỏi' })
+  await input.fill('JWT_SECRET=fixture-only-secret')
+  const first = page.waitForResponse(r => r.url().endsWith('/api/chat') && r.request().method() === 'POST')
+  await expect(send).toBeEnabled(); await send.click()
+  expect((await (await first).json()).reasonCode).toBe('SECRET_INPUT')
+  await input.fill('Cách tạo dự án? __e2e_guard_failure__')
+  const failed = page.waitForResponse(r => r.url().endsWith('/api/chat') && r.request().method() === 'POST')
+  await send.click(); const failure = await failed
+  expect(failure.request().postDataJSON().history).toEqual([])
+  expect(failure.status()).toBe(503)
+  await expect(input).toHaveValue('Cách tạo dự án? __e2e_guard_failure__')
+  await page.getByRole('button', { name: 'Sửa câu hỏi' }).click()
+  await input.fill('Cách tạo dự án?')
+  const last = page.waitForResponse(r => r.url().endsWith('/api/chat') && r.request().method() === 'POST')
+  await send.click(); const answer = await last
+  expect(answer.request().postDataJSON().history).toEqual([])
+  expect((await answer.json()).status).toBe('answered')
 })

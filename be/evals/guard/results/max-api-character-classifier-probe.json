@@ -1,0 +1,45 @@
+{
+  "kind": "max-api-character-classifier-probe",
+  "durationMs": 21748.1337,
+  "windowCount": 33,
+  "characters": 25000,
+  "perTurnWindows": [
+    {
+      "id": "current",
+      "windows": 1
+    },
+    {
+      "id": "history:0",
+      "windows": 4
+    },
+    {
+      "id": "history:1",
+      "windows": 4
+    },
+    {
+      "id": "history:2",
+      "windows": 4
+    },
+    {
+      "id": "history:3",
+      "windows": 4
+    },
+    {
+      "id": "history:4",
+      "windows": 4
+    },
+    {
+      "id": "history:5",
+      "windows": 4
+    },
+    {
+      "id": "history:6",
+      "windows": 4
+    },
+    {
+      "id": "history:7",
+      "windows": 4
+    }
+  ],
+  "note": "synthetic dense ASCII tokens; component resource evidence, not semantic quality"
+}

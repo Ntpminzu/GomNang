@@ -44,3 +44,5 @@ Sau khi bỏ cache cũ, ca /help qua. Các lượt tiếp có timeout rải rác
 Chi phí API và TB/request không áp dụng (local), chưa đo chi phí điện/phần cứng. Tools N/A cho pipeline hiện tại; cần rà lại với US8. Ghi log best-effort, không bao gồm mọi request bị parser chặn trước middleware. Không coi checks này là nghiệm thu con người hoặc deploy Render/Vercel.
 
 Graphify đã cập nhật graph/HTML/report thành công; SQL thiếu parser tree_sitter_sql nên được kiểm trực tiếp bằng SQL, tests migration và runner Supabase. Không cài thêm dependency cho graph.
+
+Bổ sung ngày 06/12/2026. Kiểm chứng lịch sử Agent, gộp yêu cầu Admin và migration 0036 được ghi trong [kế hoạch lịch sử Agent](../superpowers/plans/2026-12-06-agent-user-history.md).

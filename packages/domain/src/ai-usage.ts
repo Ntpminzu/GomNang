@@ -1,7 +1,33 @@
+export const CHAT_STAGES = ['queue', 'precheck', 'classifier', 'judge', 'embedding', 'sourceLookup', 'generation', 'outputValidation'] as const
+export type ChatStage = typeof CHAT_STAGES[number]
+export type ChatStageTimingsMs = Record<ChatStage, number | null>
+export type ChatStageLatency = Record<ChatStage, { sampleCount: number; p50Ms: number | null; p95Ms: number | null }>
+
+export type AdminChatRequestDetail = {
+  requestId: number
+  startedAt: string
+  status: string
+  reasonCode: string
+  httpStatus: number
+  latencyMs: number
+  stageTimingsMs: ChatStageTimingsMs
+  content: { message: string; reply: string | null; expiresAt: string } | null
+}
+
+type Phase = { status: 'not_run' | 'ok' | 'failed'; durationMs: number | null; errorCode: string | null }
+export type GuardMetadata = {
+  queueMs: number | null; historyOmitted: number; durationMs: number | null; disagreement: boolean
+  precheck: Phase & { outcome: 'pass' | 'block' | null }
+  classifier: Phase & { calls: number; model: string | null; revision: string | null; threshold: number | null; label: 'SAFE' | 'INJECTION' | null; injectionScore: number | null; windowCount: number | null }
+  judge: Phase & { calls: number; requestedModel: string | null; actualModel: string | null; promptVersion: string | null; decision: 'ALLOW' | 'BLOCK' | 'CLARIFY' | null; reasonCode: 'SAFE_REQUEST' | 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' | 'AMBIGUOUS_REQUEST' | null; contextMode: 'standalone' | 'follow_up' | null; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null; loadDurationMs: number | null }
+}
+
 export type AiUsagePeriod = { from: string; to: string; timezone: 'Asia/Ho_Chi_Minh' }
 export type AiUsage = {
+  guard: GuardUsage
+  chatStageLatency: ChatStageLatency
   period: AiUsagePeriod
-  totals: { requests: number; answered: number; refused: number; failed: number;
+  totals: { requests: number; answered: number; refused: number; clarification: number; failed: number;
     modelOrigin: number; ruleOrigin: number; unknownOrigin: number; llmCalls: number; embeddingCalls: number }
   latency: { avgMs: number | null; denominator: number }
   tokens: { total: number | null; totalDenominator: number; avgTotalPerMeasuredRequest: number | null;
@@ -9,7 +35,7 @@ export type AiUsage = {
   cost: { kind: 'local-no-api-bill' }
   tools: { tracked: false }
   byReason: { status: string; reasonCode: string; httpStatus: number; count: number }[]
-  recent: { requestId: number; startedAt: string; status: string; reasonCode: string; httpStatus: number;
+  recent: { correlationId: string | null; guardVersion: string | null; guardMetadata: GuardMetadata | null; requestId: number; startedAt: string; status: string; reasonCode: string; httpStatus: number; message?: string | null;
     origin: string | null; requestedModel: string | null; actualModel: string | null; embeddingModel: string;
     promptVersion: string; queryPromptVersion: string; modelCalls: number; embeddingCalls: number;
     inputTokens: number | null; outputTokens: number | null; thinkingTokens: number | null;
@@ -27,4 +53,13 @@ export type AssessmentUsage = {
   byOutcome: { outcome: AssessmentOutcome; errorCode: string | null; count: number }[]
   recent: { id: string; createdAt: string; outcome: AssessmentOutcome; errorCode: string | null; model: string; promptVersion: string;
     attempts: number; inputTokens: number; outputTokens: number; latencyMs: number; projectId: string | null; projectName: string | null }[]
+}
+
+export type GuardLatency = { meanMs: number | null; p50Ms: number | null; p95Ms: number | null; denominator: number }
+export type GuardUsage = {
+  trackedRequests: number; legacyRequests: number; classifierCalls: number; judgeCalls: number; disagreements: number
+  decisions: { allow: number; block: number; clarify: number }
+  stageFailures: { precheck: number; classifier: number; judge: number }
+  latency: Record<'queue' | 'precheck' | 'classifier' | 'judge' | 'total', GuardLatency>
+  judgeTokens: { input: number | null; output: number | null; total: number | null; denominator: number }
 }

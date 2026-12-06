@@ -1,0 +1,54 @@
+{
+  "version": "retrieval-snapshot-v1",
+  "chunks": [
+    {
+      "id": "guide:find-projects",
+      "projectId": null,
+      "title": "Hướng dẫn tìm dự án công khai",
+      "url": "/help#find-projects",
+      "content": "Trang Dự án tại / hiển thị các dự án công khai. Có thể tìm theo tên dự án, địa điểm hoặc nhóm thụ hưởng, rồi mở trang chi tiết để kiểm tra thông tin."
+    },
+    {
+      "id": "guide:create-project",
+      "projectId": null,
+      "title": "Cách tạo dự án",
+      "url": "/help#create-project",
+      "content": "Bạn cần đăng nhập trước khi tạo dự án tại /projects/new. Người tạo dự án là người điều phối. Dự án mới được lưu ở trạng thái bản nháp."
+    },
+    {
+      "id": "guide:verify-project",
+      "projectId": null,
+      "title": "Xác minh và công khai dự án",
+      "url": "/help#verify-project",
+      "content": "Người điều phối gửi dự án bản nháp để xác minh. Người xác minh duyệt thì dự án mới được công khai; bản nháp và dự án chờ xác minh không xuất hiện trong danh sách công khai."
+    },
+    {
+      "id": "guide:contribute",
+      "projectId": null,
+      "title": "Cam kết đóng góp",
+      "url": "/help#contribute",
+      "content": "Người dùng đã đăng nhập có thể cam kết đóng góp cho dự án đang nhận đóng góp. Bàn giao và xác nhận là các bước tiếp theo. Hãy kiểm tra trang chi tiết dự án trước khi đóng góp."
+    },
+    {
+      "id": "project:10000000-0000-4000-8000-000000000001:chunk-1",
+      "projectId": "10000000-0000-4000-8000-000000000001",
+      "title": "100 phần cơm cho mái ấm Hoa Mai",
+      "url": "/projects/10000000-0000-4000-8000-000000000001",
+      "content": "Dự án 100 phần cơm cho mái ấm Hoa Mai. Địa điểm: Phường Linh Trung, TP. Thủ Đức. Nấu và phát 100 phần cơm trưa cùng 100 hộp sữa cho trẻ em tại mái ấm Hoa Mai."
+    },
+    {
+      "id": "project:11000000-0000-4000-8000-000000000002:chunk-1",
+      "projectId": "11000000-0000-4000-8000-000000000002",
+      "title": "Áo ấm đến trường cho trẻ em Đồng Văn",
+      "url": "/projects/11000000-0000-4000-8000-000000000002",
+      "content": "Dự án Áo ấm đến trường cho trẻ em Đồng Văn. Địa điểm: Huyện Đồng Văn, tỉnh Hà Giang. Trao 120 áo khoác cho học sinh tiểu học vùng cao. Cần 2 chuyến xe tải và 8000 nghìn đồng chi phí vận chuyển."
+    },
+    {
+      "id": "project:10000000-0000-4000-8000-000000000002:chunk-1",
+      "projectId": "10000000-0000-4000-8000-000000000002",
+      "title": "Sách giáo khoa cũ cho học sinh phường Linh Trung",
+      "url": "/projects/10000000-0000-4000-8000-000000000002",
+      "content": "Dự án Sách giáo khoa cũ cho học sinh phường Linh Trung. Địa điểm: Phường Linh Trung, TP. Thủ Đức. Thu gom 40 bộ sách giáo khoa cũ và 200 quyển vở cho học sinh tiểu học có hoàn cảnh khó khăn."
+    }
+  ]
+}

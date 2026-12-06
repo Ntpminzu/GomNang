@@ -9,7 +9,11 @@ import { usersRoutes } from './modules/users/users.route.ts'
 import { projectsRoutes } from './modules/projects/projects.route.ts'
 import { verificationRoutes } from './modules/verification/verification.route.ts'
 import { contributionsRoutes } from './modules/contributions/contributions.route.ts'
-import { chatRoutes } from './modules/chat/chat.route.ts'
+import { agentRoutes, chatRoutes } from './modules/chat/chat.route.ts'
+import { agentGuardScope, createReadTools } from './modules/chat/chat.tools.ts'
+import { createActionTools } from './modules/chat/agent-actions.service.ts'
+import { createVerifierTools } from './modules/chat/agent-verifier.ts'
+import { reviewProjectInTransaction } from './modules/verification/verification.service.ts'
 import { transparencyRoutes } from './modules/transparency/transparency.route.ts'
 import { dashboardRoutes } from './modules/dashboard/dashboard.route.ts'
 import * as users from './modules/users/users.repository.ts'
@@ -53,7 +57,18 @@ export function createApp(deps: AppDeps) {
   app.use(moneyContributionRoutes({ ...deps, projects, contributions, audit, events }, auth))
   app.use(transparencyRoutes({ ...deps, projects, transparency, audit }, auth, guest))
   app.use(dashboardRoutes({ ...deps, users, dashboard }, auth))
-  app.use(chatRoutes({ db: chatDb, model: deps.chatModel, embedder: deps.chatEmbedder }))
+  app.use(chatRoutes({ db: chatDb, model: deps.chatModel, embedder: deps.chatEmbedder, guard: deps.chatGuard }, guest))
+  const verificationDeps = { ...deps, projects, users, verification, audit }
+  const agentActions = { db: deps.db, projects, contributions, audit, events, review: reviewProjectInTransaction.bind(null, verificationDeps) }
+  app.use(agentRoutes(deps.agent, {
+    guard: deps.chatGuard, chatDb,
+    guardScope: (input, actor) => agentGuardScope(deps.db, input, actor),
+    tools: deps.agent ? {
+      ...createReadTools({ db: deps.db, chatDb, embedder: deps.chatEmbedder, today: deps.today }),
+      ...createActionTools(agentActions),
+      ...createVerifierTools(verificationDeps),
+    } : {},
+  }, guest, auth, agentActions))
   app.use(notFound)
   app.use(errorHandler)
   return app

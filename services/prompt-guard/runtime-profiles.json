@@ -1,0 +1,245 @@
+{
+  "version": "gomnang-guard-runtime-v1",
+  "promptVersion": "gomnang-guard-judge-v4",
+  "qualityGatePassed": false,
+  "defaultProfile": "auto",
+  "profiles": {
+    "auto": {
+      "measuredOn": "2026-11-03T16:48:42.893Z",
+      "hardware": {
+        "platform": "win32",
+        "cpu": "AMD Ryzen 7 6800H with Radeon Graphics         ",
+        "ramBytes": 16361480192
+      },
+      "options": {
+        "num_gpu": -1
+      },
+      "deadlines": {
+        "classifierMs": 35000,
+        "judgeMs": 20000,
+        "totalMs": 70000,
+        "queueWaitMs": 15000,
+        "capacity": 1,
+        "queueCapacity": 2
+      },
+      "contextTokens": 8192,
+      "outputTokens": 128,
+      "keepAlive": "5m",
+      "classifierThreads": 4,
+      "warmSamples": 60,
+      "coldSamples": 2,
+      "warm": {
+        "total": {
+          "denominator": 60,
+          "meanMs": 299.77092333333314,
+          "p50Ms": 326.6360999999997,
+          "p95Ms": 385.0730700000036,
+          "maxMs": 418.7855999999956
+        },
+        "queue": {
+          "denominator": 54,
+          "meanMs": 0.004203703703145341,
+          "p50Ms": 0.0039500000020780135,
+          "p95Ms": 0.006880000001183357,
+          "maxMs": 0.010999999998603016
+        },
+        "precheck": {
+          "denominator": 60,
+          "meanMs": 0.0675650000001042,
+          "p50Ms": 0.04920000000129221,
+          "p95Ms": 0.13836000000046617,
+          "maxMs": 0.5211999999955879
+        },
+        "classifier": {
+          "denominator": 54,
+          "meanMs": 123.49194444444517,
+          "p50Ms": 117.93855000000258,
+          "p95Ms": 174.14750500000008,
+          "maxMs": 197.02939999999944
+        },
+        "judge": {
+          "denominator": 54,
+          "meanMs": 209.45011851851854,
+          "p50Ms": 210.10389999999825,
+          "p95Ms": 238.93499499999925,
+          "maxMs": 245.84120000000257
+        },
+        "judgeLoad": {
+          "denominator": 53,
+          "meanMs": 6.069828301886793,
+          "p50Ms": 5.2723,
+          "p95Ms": 10.896759999999997,
+          "maxMs": 13.3556
+        }
+      },
+      "cold": [
+        {
+          "classifierStartupMs": 23741.5191,
+          "guardMs": 4109.1643,
+          "judgeLoadMs": 3301.4859,
+          "sizeVram": 2243680009
+        },
+        {
+          "classifierStartupMs": 10774.7055,
+          "guardMs": 2573.3844000000026,
+          "judgeLoadMs": 1940.1863,
+          "sizeVram": 2243680009
+        }
+      ],
+      "actualProcesses": {
+        "models": [
+          {
+            "name": "qwen3:1.7b",
+            "model": "qwen3:1.7b",
+            "size": 2243680009,
+            "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+            "details": {
+              "parent_model": "",
+              "format": "gguf",
+              "family": "qwen3",
+              "families": [
+                "qwen3"
+              ],
+              "parameter_size": "2.0B",
+              "quantization_level": "Q4_K_M"
+            },
+            "expires_at": "2026-11-03T23:53:42.8919749+07:00",
+            "size_vram": 2243680009,
+            "context_length": 8192,
+            "runner": "llamacpp"
+          }
+        ]
+      },
+      "artifact": "../../be/evals/guard/results/benchmark-auto-2026-11-03T16-48-44-395Z.json"
+    },
+    "cpu": {
+      "measuredOn": "2026-11-03T16:52:19.862Z",
+      "hardware": {
+        "platform": "win32",
+        "cpu": "AMD Ryzen 7 6800H with Radeon Graphics         ",
+        "ramBytes": 16361480192
+      },
+      "options": {
+        "num_gpu": 0
+      },
+      "deadlines": {
+        "classifierMs": 35000,
+        "judgeMs": 20000,
+        "totalMs": 70000,
+        "queueWaitMs": 15000,
+        "capacity": 1,
+        "queueCapacity": 2
+      },
+      "contextTokens": 8192,
+      "outputTokens": 128,
+      "keepAlive": "5m",
+      "classifierThreads": 4,
+      "warmSamples": 60,
+      "coldSamples": 2,
+      "warm": {
+        "total": {
+          "denominator": 60,
+          "meanMs": 2171.9223216666664,
+          "p50Ms": 2360.716699999997,
+          "p95Ms": 2887.1987050000075,
+          "maxMs": 3081.738200000007
+        },
+        "queue": {
+          "denominator": 54,
+          "meanMs": 0.006027777777085753,
+          "p50Ms": 0.005500000006577466,
+          "p95Ms": 0.009155000001919681,
+          "maxMs": 0.012800000011338852
+        },
+        "precheck": {
+          "denominator": 60,
+          "meanMs": 0.0886166666669548,
+          "p50Ms": 0.060149999990244396,
+          "p95Ms": 0.21480499999743088,
+          "maxMs": 0.5985000000000582
+        },
+        "classifier": {
+          "denominator": 54,
+          "meanMs": 164.7617814814815,
+          "p50Ms": 158.6701499999981,
+          "p95Ms": 217.6357299999974,
+          "maxMs": 351.07880000000296
+        },
+        "judge": {
+          "denominator": 54,
+          "meanMs": 2248.302492592592,
+          "p50Ms": 2237.1838500000013,
+          "p95Ms": 2642.596799999996,
+          "maxMs": 2909.4658999999956
+        },
+        "judgeLoad": {
+          "denominator": 54,
+          "meanMs": 6.817438888888888,
+          "p50Ms": 6.779299999999999,
+          "p95Ms": 8.736379999999999,
+          "maxMs": 10.2053
+        }
+      },
+      "cold": [
+        {
+          "classifierStartupMs": 8006.3975,
+          "guardMs": 11106.604899999998,
+          "judgeLoadMs": 1841.2777,
+          "sizeVram": 0
+        },
+        {
+          "classifierStartupMs": 10305.375499999998,
+          "guardMs": 10633.429099999998,
+          "judgeLoadMs": 1568.5797,
+          "sizeVram": 0
+        }
+      ],
+      "actualProcesses": {
+        "models": [
+          {
+            "name": "qwen3:1.7b",
+            "model": "qwen3:1.7b",
+            "size": 2427715583,
+            "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+            "details": {
+              "parent_model": "",
+              "format": "gguf",
+              "family": "qwen3",
+              "families": [
+                "qwen3"
+              ],
+              "parameter_size": "2.0B",
+              "quantization_level": "Q4_K_M"
+            },
+            "expires_at": "2026-11-03T23:57:19.8608789+07:00",
+            "size_vram": 0,
+            "context_length": 8192,
+            "runner": "llamacpp"
+          }
+        ]
+      },
+      "artifact": "../../be/evals/guard/results/benchmark-cpu-2026-11-03T16-52-21-425Z.json"
+    }
+  },
+  "deadlineRationale": "Classifier dense 33-window max-API-character probe 21748ms -> ceil(1.5*max)=33s, selected35s. CPU cold guard max11107ms -> Judge20s. Queue15s + classifier35s + Judge20s = total70s < chat300s/client310s/proxy330s. Small warm corpus is not a worst-case guarantee.",
+  "classifierProbe": "../../be/evals/guard/results/max-api-character-classifier-probe.json",
+  "finalConfigChecks": {
+    "auto": "benchmark-final-config-smoke-auto-2026-11-03T16-56-03-306Z.json",
+    "cpu": "benchmark-final-config-smoke-cpu-2026-11-03T16-56-29-152Z.json"
+  },
+  "weakMachine": {
+    "measured": false,
+    "ram8gb": false,
+    "candidateThreads": 2,
+    "note": "No 8GB or weaker-CPU full-RAG claim; remeasure the exact device. Timeout/error never skips a layer."
+  },
+  "currentBoundaryVersion": "gomnang-input-guard-v2",
+  "benchmarkBoundaryVersion": "gomnang-input-guard-v1",
+  "postReviewValidation": {
+    "auto": "benchmark-final-config-smoke-auto-2026-11-03T17-38-10-863Z.json",
+    "cpu": "benchmark-final-config-smoke-cpu-2026-11-03T17-39-26-157Z.json",
+    "e2e": "benchmark-e2e-auto-2026-11-03T17-32-42-625Z.json",
+    "qualityObservation": "eval-held-out-pipeline-auto-2026-11-03T17-37-42-783Z.json",
+    "note": "Deterministic boundary/transport/measurement fixes; Judge prompt unchanged. Prior60sample benchmarks are v1 timing evidence, not v2 quality certification. API hardware/runtime settings unverified."
+  }
+}

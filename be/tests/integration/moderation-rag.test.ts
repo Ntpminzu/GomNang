@@ -6,7 +6,7 @@ import { chatChunks, projects, users } from '../../src/infrastructure/database/s
 import { listPublicChatSources } from '../../src/modules/projects/projects.repository.ts'
 import { buildChatChunks, createIndex, retrieve } from '../../src/modules/chat/chat.retrieval.ts'
 import { answerQuestion } from '../../src/modules/chat/chat.service.ts'
-import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 test('RAG checks hidden/deleted at retrieval and after model, restoring retained chunks only', async () => {
   const { db, close } = await openDb(null)
@@ -27,7 +27,7 @@ test('RAG checks hidden/deleted at retrieval and after model, restoring retained
     assert.ok((await db.select().from(chatChunks).where(eq(chatChunks.projectId, project.id))).length > 0)
     await restore()
     assert.ok((await query()).length > 0)
-    const result = await answerQuestion({ db, embedder: fixtureEmbedder, model: { name: 'fixture', client: {
+    const result = await answerQuestion({ db, guard: fixtureGuard, embedder: fixtureEmbedder, model: { name: 'fixture', client: {
       async complete() { await hide(); return fixtureCompletion('Dự án Mùa sen tím tặng sách đến trường. [1]') },
     } } }, { message: 'Mùa sen tím làm gì?', history: [] })
     assert.equal(result.status, 'refused')

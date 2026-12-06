@@ -224,7 +224,7 @@ Chat kiểm toàn bộ raw history trước khi cắt/chọn; role chỉ user/as
 | Chat generation | Prompt, history được chọn, câu hỏi và nguồn citation/id/title/excerpt | Endpoint từ xa vẫn nhận các dữ liệu này |
 | Assessment | Prompt, trường hồ sơ được chọn và rule signals; retry thêm reply sai/lỗi schema | PII tự nhập trong mục tiêu vẫn có thể được gửi để model phát hiện |
 
-Không mặc định log raw câu hỏi/history/output/context. Chat history nằm trong bộ nhớ trang, metadata DB không phải kho hội thoại. Retention tại máy Ollama phụ thuộc vận hành, không suy từ client code. AI chưa đọc chứng từ; quyền xem/che PII file thuộc luồng nghiệp vụ riêng.
+Nội dung câu hỏi và lời đáp đủ điều kiện được lưu riêng với metadata. User đọc tin Agent của mình trong một luồng xuyên suốt trên mọi thiết bị và có thể tiếp tục việc đang chờ. Admin mở một dòng cho mỗi yêu cầu User mới. Nội dung Agent hết hạn sau 90 ngày tính từ tin cuối từng phiên. Xem [kế hoạch cập nhật ngày 06/12/2026](superpowers/plans/2026-12-06-agent-user-history.md). Retention tại máy Ollama phụ thuộc vận hành, không suy từ client code. AI chưa đọc chứng từ; quyền xem/che PII file thuộc luồng nghiệp vụ riêng.
 
 Fallback: chat báo không khả dụng, cho sửa/thử lại; assessment giữ kết quả cũ/quy tắc, verifier xử lý theo quyền. CRUD, đóng góp và thu chi không cần model. Không tự chuyển cloud hoặc trả lời bằng kiến thức chung để bù dữ liệu thiếu.
 

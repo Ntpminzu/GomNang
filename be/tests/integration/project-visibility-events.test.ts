@@ -7,7 +7,7 @@ import { eq, sql } from 'drizzle-orm'
 import { createApp } from '../../src/app.ts'
 import { openDb, type Db } from '../../src/infrastructure/database/client.ts'
 import { projects, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 import * as projectRepository from '../../src/modules/projects/projects.repository.ts'
 import { moderateProject } from '../../src/modules/admin/admin.moderation.service.ts'
 import type { AdminDeps } from '../../src/modules/admin/admin.types.ts'
@@ -26,7 +26,7 @@ process.env.LOG_SILENT = '1'
 test('SCRUM-41 committed hide, role matrix, restore and fresh streams', { timeout: 30_000 }, async (t) => {
   const { db, close } = await openDb(null)
   const server = createApp({ db, secret: new TextEncoder().encode('scrum41-test-secret-at-least-32-characters'),
-    devLoginEnabled: true, today: () => '2026-12-01', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-12-01', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'none', client: null } }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const controllers: AbortController[] = []

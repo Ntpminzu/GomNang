@@ -10,6 +10,7 @@ import type { VerificationDeps } from './verification.types.ts'
 import { runAiAssessment } from './verification.ai.ts'
 import type { AiAssessmentInput } from './verification.schema.ts'
 import { saveInitialApprovedPayout } from '../projects/project-payout.repository.ts'
+import type { Tx } from '../../infrastructure/database/client.ts'
 
 export const projectNotFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 
@@ -106,36 +107,35 @@ export async function submitProject(deps: VerificationDeps, id: string, user: Us
 }
 
 export async function reviewProject(deps: VerificationDeps, id: string, input: ReviewInput, user: UserRow): Promise<ReviewProjectResult> {
-  const { db } = deps
+  const to = await deps.db.transaction(tx => reviewProjectInTransaction(deps, tx, id, input, user))
+  log('info', 'project reviewed', { projectId: id, userId: user.id, decision: input.decision, status: to })
+  if (to === 'draft') return { id, status: 'draft', accessLost: true }
+  return visibleDetail(deps, id, user)
+}
 
-    const to = await db.transaction(async (tx) => {
-      const project = await deps.projects.findProject(tx, id, { lock: true })
-      assertVerificationTarget(project, user)
-      ensure(canVerifyProject(project, user))
-      const submissionNo = await deps.verification.findLatestSubmissionNo(tx, project.id)
-      ensureSameSubmission(input.expectedSubmissionNo, submissionNo)
-      ensure(validateReviewReason(input))
+export async function reviewProjectInTransaction(deps: VerificationDeps, tx: Tx, id: string, input: ReviewInput, user: UserRow) {
+  const project = await deps.projects.findProject(tx, id, { lock: true })
+  assertVerificationTarget(project, user)
+  ensure(canVerifyProject(project, user))
+  const submissionNo = await deps.verification.findLatestSubmissionNo(tx, project.id)
+  ensureSameSubmission(input.expectedSubmissionNo, submissionNo)
+  ensure(validateReviewReason(input))
 
-      const next = input.decision === 'approve' ? 'published' : 'draft'
-      const reason = input.reason?.trim() || null
-      const decision = await deps.verification.insertDecision(tx, { projectId: project.id, submissionNo, decision: input.decision, reason, reviewedBy: user.id })
-      if (next === 'published') await saveInitialApprovedPayout(tx, id, submissionNo, decision.id, project.payout, decision.reviewedAt)
-      await deps.projects.setProjectStatus(tx, id, next, input.decision === 'reject' ? reason : null)
-      await deps.audit.appendAudit(tx, {
-        projectId: id,
-        entityType: 'project',
-        entityId: id,
-        fromState: 'pending_verification',
-        toState: next,
-        actorId: user.id,
-        reason,
-      })
-      return next
-    })
-
-    log('info', 'project reviewed', { projectId: id, userId: user.id, decision: input.decision, status: to })
-    if (to === 'draft') return { id, status: 'draft', accessLost: true }
-    return visibleDetail(deps, id, user)
+  const next = input.decision === 'approve' ? 'published' : 'draft'
+  const reason = input.reason?.trim() || null
+  const decision = await deps.verification.insertDecision(tx, { projectId: project.id, submissionNo, decision: input.decision, reason, reviewedBy: user.id })
+  if (next === 'published') await saveInitialApprovedPayout(tx, id, submissionNo, decision.id, project.payout, decision.reviewedAt)
+  await deps.projects.setProjectStatus(tx, id, next, input.decision === 'reject' ? reason : null)
+  await deps.audit.appendAudit(tx, {
+    projectId: id,
+    entityType: 'project',
+    entityId: id,
+    fromState: 'pending_verification',
+    toState: next,
+    actorId: user.id,
+    reason,
+  })
+  return next
 }
 
 /**

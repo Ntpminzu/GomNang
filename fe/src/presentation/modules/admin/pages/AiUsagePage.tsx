@@ -31,7 +31,7 @@ function UsageDashboard() {
   useEffect(() => {
     let active = true
     setLoading(true); setError(null); setData(null)
-    void request<AiUsage>('/api/admin/ai-usage?' + query).then((result) => {
+    void request<AiUsage>('/api/admin/ai-usage?' + query + '&chatMessages=1').then((result) => {
       if (active) setData(result)
     }).catch((err) => {
       if (!active) return
@@ -47,7 +47,7 @@ function UsageDashboard() {
   }
   return <div className="space-y-6">
     <PageHeader eyebrow="Quản trị" title="Mức sử dụng AI"
-      description="GomNang dùng AI ở hai vai: trợ lý hỏi đáp cho mọi người và người gác cổng hỗ trợ người xác minh. Số liệu lấy từ log từng lượt gọi, không lưu nội dung câu hỏi hay hồ sơ." />
+      description="Theo dõi câu hỏi của người dùng, thời gian xử lý Chat và lượt đánh giá hồ sơ." />
     <form onSubmit={submit} className="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4">
       <Field id="usage-period" label="Khoảng đo" className="w-full sm:w-48"><NativeSelect id="usage-period" className="h-10 w-full" value={mode} onChange={(e) => setMode(e.target.value)}>
         <NativeSelectOption value="24h">24 giờ qua</NativeSelectOption><NativeSelectOption value="7d">7 ngày qua</NativeSelectOption>
@@ -68,11 +68,11 @@ function UsageDashboard() {
       <Tabs defaultValue="chat">
         <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <TabsList className="w-max">
-            <TabsTrigger value="chat">Trợ lý hỏi đáp ({number(data.totals.requests)})</TabsTrigger>
+            <TabsTrigger value="chat">Trợ lý hỏi đáp</TabsTrigger>
             <TabsTrigger value="assessment">Người gác cổng ({number(data.assessment.totals.requests)})</TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="chat"><ChatUsageView data={data} /></TabsContent>
+        <TabsContent value="chat"><ChatUsageView data={data} onRefresh={() => setAttempt(value => value + 1)} /></TabsContent>
         <TabsContent value="assessment"><AssessmentUsageView data={data.assessment} /></TabsContent>
       </Tabs>
     </>}
@@ -83,7 +83,7 @@ function UsageDashboard() {
 function RoleCards({ data }: { data: AiUsage }) {
   const chat = data.totals, a = data.assessment
   const roles = [
-    { key: 'chat', icon: MessagesSquare, title: 'Trợ lý hỏi đáp', subtitle: 'RAG trả lời câu hỏi về dự án, có trích nguồn',
+    { key: 'chat', icon: MessagesSquare, title: 'Trợ lý hỏi đáp', subtitle: 'Số liệu từ lượt hỏi đáp RAG có trích nguồn',
       requests: chat.requests, ok: chat.answered, okLabel: 'trả lời được', failed: chat.failed,
       avgMs: data.latency.avgMs, tokens: data.tokens.avgTotalPerMeasuredRequest },
     { key: 'assessment', icon: ShieldCheck, title: 'Người gác cổng', subtitle: 'Structured output gợi ý điểm cần hỏi lại cho người xác minh',

@@ -6,13 +6,13 @@ import { eq } from 'drizzle-orm'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { assessments, auditLog, projects, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 process.env.LOG_SILENT = '1'
 
 test('SCRUM-20 HTTP permissions and private dossier projections', async (t) => {
   const { db, close } = await openDb(null)
   const server = createApp({ db, secret: new TextEncoder().encode('test-scrum20-secret-at-least-32-characters'),
-    devLoginEnabled: true, today: () => '2026-11-30', chatEmbedder: fixtureEmbedder,
+    devLoginEnabled: true, today: () => '2026-11-30', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'fixture', client: { async complete() { return fixtureCompletion('ok') } } },
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')

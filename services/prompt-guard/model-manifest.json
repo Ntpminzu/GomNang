@@ -1,0 +1,13 @@
+{
+  "model": "dangvansam/vietnamese-prompt-injection",
+  "revision": "4aad8b6ddb670ba82175bced36bd983d417f30c4",
+  "id2label": {
+    "0": "SAFE",
+    "1": "INJECTION"
+  },
+  "versions": {
+    "torch": "2.9.1+cpu",
+    "transformers": "5.22.1",
+    "huggingface-hub": "2.4.0"
+  }
+}

@@ -1,13 +1,19 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express'
+import { randomUUID } from 'node:crypto'
 import type { ChatStatus } from '@gomnang/domain/types.ts'
+import type { ChatStageTimingsMs } from '@gomnang/domain/ai-usage.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
 import { PROMPT_VERSION, QUERY_PROMPT_VERSION } from './chat.config.ts'
 import type { ChatDeps } from './chat.service.ts'
 import * as repository from './chat.telemetry.repository.ts'
 import { createChatTimeout, normalizeChatFailure } from './chat.runtime.ts'
+import { GUARD_VERSION, newGuardMetrics } from './chat.guard-types.ts'
+import { serializeGuardMetrics } from './chat.guard-metadata.ts'
+import { chatContentExpiry } from './chat.retention.ts'
 // tạo dữ liệu ban đầu 
 export function newChatRun(deps: ChatDeps) {
   return {
+    correlationId: randomUUID(), guardVersion: GUARD_VERSION, guardMetadata: newGuardMetrics(),
     requestedProvider: 'ollama' as const,
     requestedModel: deps.model.name,
     actualModel: null as string | null,
@@ -18,6 +24,8 @@ export function newChatRun(deps: ChatDeps) {
     inputTokens: null as number | null, outputTokens: null as number | null,
     thinkingTokens: null as number | null, totalTokens: null as number | null,
     embeddingTokens: null as number | null,
+    stageTimingsMs: { embedding: null, sourceLookup: null, generation: null, outputValidation: null } as
+      Pick<ChatStageTimingsMs, 'embedding' | 'sourceLookup' | 'generation' | 'outputValidation'>,
     startedAt: new Date(),
   }
 }
@@ -27,10 +35,11 @@ export type ChatRun = ReturnType<typeof newChatRun>
 /** Chuẩn bị trong RAM; chỉ ghi một bản tổng kết khi response kết thúc. */
 export const beginChatRequest = (deps: ChatDeps): RequestHandler => (_req, res, next) => {
   //tạo timeout bằng cách gọi hàm createChatTimeout, lưu signal vào res.locals.chatSignal để dùng sau này
-  const timeout = createChatTimeout() // ở đây là 120s
+  const timeout = createChatTimeout()
   res.locals.chatSignal = timeout.signal
   //bắt đầu tạo đối tượng để theo dõi thông tin chat, lưu vào res.locals.chatRun để dùng sau này
   const run = newChatRun(deps)
+  res.setHeader('X-Chat-Run-Id', run.correlationId)
   // res.locals là nơi gắn dữ liệu vào res  để dùng
   res.locals.chatRun = run
   //đăng ký xử lý khi response đóng ( khi res hoàn tất hoặc bị đóng sớm)
@@ -38,10 +47,16 @@ export const beginChatRequest = (deps: ChatDeps): RequestHandler => (_req, res, 
     // xác định kết quả cuối cùng
     timeout.dispose()
     const outcome = res.locals.chatOutcome as { status: ChatStatus; reasonCode: string } | undefined
-    void saveChatRequest(deps, run,
+    const content = res.locals.chatContent as ChatContent | undefined
+    const save = () => saveChatRequest(deps, run,
       res.writableFinished && outcome ? outcome.status : 'failed',
       res.writableFinished && outcome ? outcome.reasonCode : 'CHAT_CANCELLED',
-      res.writableFinished ? res.statusCode : 499)
+      res.writableFinished ? res.statusCode : 499,
+      content && { message: content.message, reply: res.writableFinished && outcome?.status !== 'failed' ? content.reply : null })
+    // Abort settles pending stages before taking the allowlisted metadata snapshot.
+    const work = res.locals.chatWork as Promise<unknown> | undefined
+    if (work) void work.catch(() => {}).then(save)
+    else void save()
       // 3 biến qtrong 
       //status: 'failed'
       //reasonCode: 'CHAT_CANCELLED'
@@ -55,16 +70,31 @@ export const beginChatRequest = (deps: ChatDeps): RequestHandler => (_req, res, 
 }
 // hàm tạo bảng kết quả và lưu vào db
 /** Best effort: lỗi log không đổi kết quả chat; không ghi message/stack lỗi DB. */
-export async function saveChatRequest(deps: ChatDeps, run: ChatRun, status: ChatStatus, reasonCode: string, httpStatus: number) {
+type ChatContent = { message: string; reply: string | null }
+
+export async function saveChatRequest(deps: ChatDeps, run: ChatRun, status: ChatStatus, reasonCode: string, httpStatus: number, content?: ChatContent) {
   //Hàm nhận thông tin đang theo dõi và kết quả cuối cùng.
   const finishedAt = new Date()
   // sao chép các thuộc tính của run và thêm các thuộc tính khác 
   const row = {
-    ...run, status, reasonCode, httpStatus, finishedAt,
+    correlationId: run.correlationId, guardVersion: run.guardVersion, guardMetadata: serializeGuardMetrics(run.guardMetadata),
+    stageTimingsMs: {
+      queue: run.guardMetadata.queueMs,
+      precheck: run.guardMetadata.precheck.durationMs,
+      classifier: run.guardMetadata.classifier.durationMs,
+      judge: run.guardMetadata.judge.durationMs,
+      ...run.stageTimingsMs,
+    },
+    requestedProvider: run.requestedProvider, requestedModel: run.requestedModel, actualModel: run.actualModel,
+    embeddingModel: run.embeddingModel, promptVersion: run.promptVersion, queryPromptVersion: run.queryPromptVersion,
+    origin: run.origin, modelCalls: run.modelCalls, embeddingCalls: run.embeddingCalls,
+    inputTokens: run.inputTokens, outputTokens: run.outputTokens, thinkingTokens: run.thinkingTokens, totalTokens: run.totalTokens,
+    embeddingTokens: run.embeddingTokens, startedAt: run.startedAt,
+    status, reasonCode, httpStatus, finishedAt,
     latencyMs: Math.max(0, finishedAt.getTime() - run.startedAt.getTime()),
   }
   try {
-    await repository.saveRequest(deps.db, row)
+    await repository.saveRequest(deps.db, row, content && { ...content, expiresAt: chatContentExpiry(run.startedAt) })
   } catch {
     log('error', 'chat metadata unavailable', { ...row, code: 'CHAT_LOG_UNAVAILABLE' })
   }

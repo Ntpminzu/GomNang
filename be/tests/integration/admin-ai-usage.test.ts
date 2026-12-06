@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -10,6 +11,7 @@ import { resolveAiUsageRange } from '../../src/modules/admin/admin.service.ts'
 import { getAiUsage } from '../../src/modules/admin/admin.repository.ts'
 import type { AiUsage } from '@gomnang/domain/ai-usage.ts'
 import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { newGuardMetrics, GUARD_VERSION } from '../../src/modules/chat/chat.guard-types.ts'
 
 process.env.LOG_SILENT = '1'
 const now = new Date('2026-10-26T05:00:00Z')
@@ -25,7 +27,7 @@ before(async () => {
   })))
   server = createApp({ db: opened.db, secret: new TextEncoder().encode('us9-only-secret-0123456789abcdef'),
     devLoginEnabled: false, today: () => '2026-10-26',
-    chatModel: { name: 'fixture', client: null }, chatEmbedder: fixtureEmbedder,
+    chatModel: { name: 'fixture', client: null }, chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
@@ -45,6 +47,26 @@ function row(values: Partial<typeof chatRequests.$inferInsert> = {}): typeof cha
     ...values }
 }
 const range = () => resolveAiUsageRange({ period: '7d' }, now)
+test('chat stage latency counts measured stages across all rows, including old Guard timing and zero', async () => {
+  const timings = { queue: 0, precheck: null, classifier: null, judge: null, embedding: null,
+    sourceLookup: null, generation: null, outputValidation: null }
+  const guard = newGuardMetrics()
+  guard.precheck = { status: 'ok', durationMs: 4, outcome: 'pass', errorCode: null }
+  await opened.db.insert(chatRequests).values([
+    row({ startedAt: new Date('2026-10-20T01:00:00Z'), stageTimingsMs: { ...timings, generation: 10 } }),
+    row({ stageTimingsMs: { ...timings, generation: 30 }, status: 'failed' }),
+    row({ stageTimingsMs: { ...timings, generation: 50 } }),
+    row({ guardVersion: GUARD_VERSION, guardMetadata: guard }),
+    ...Array.from({ length: 50 }, () => row()),
+    row({ startedAt: new Date('2026-10-18T12:00:00Z'), stageTimingsMs: { ...timings, generation: 900 } }),
+  ])
+  const usage = await getAiUsage(opened.db, range())
+  assert.equal(usage.recent.length, 50)
+  assert.deepEqual(usage.chatStageLatency.generation, { sampleCount: 3, p50Ms: 30, p95Ms: 48 })
+  assert.deepEqual(usage.chatStageLatency.queue, { sampleCount: 3, p50Ms: 0, p95Ms: 0 })
+  assert.deepEqual(usage.chatStageLatency.precheck, { sampleCount: 1, p50Ms: 4, p95Ms: 4 })
+  assert.deepEqual(usage.chatStageLatency.judge, { sampleCount: 0, p50Ms: null, p95Ms: null })
+})
 function api(query = '', role = 'admin') {
   return fetch(base + '/api/admin/ai-usage' + query, { headers: role ? { authorization: 'Bearer ' + tokens[role] } : {} })
 }
@@ -80,7 +102,7 @@ test('known totals, null/zero tokens, status/origin counts and call counts use t
       modelCalls: 2, embeddingCalls: 0, totalTokens: 0, embeddingTokens: 0, latencyMs: 300 }),
   ])
   const data = await getAiUsage(opened.db, range())
-  assert.deepEqual(data.totals, { requests: 3, answered: 1, refused: 1, failed: 1,
+  assert.deepEqual(data.totals, { requests: 3, answered: 1, refused: 1, clarification: 0, failed: 1,
     modelOrigin: 1, ruleOrigin: 1, unknownOrigin: 1, llmCalls: 3, embeddingCalls: 2 })
   assert.deepEqual(data.latency, { avgMs: 200, denominator: 3 })
   assert.deepEqual(data.tokens, { total: 30, totalDenominator: 2, avgTotalPerMeasuredRequest: 15,
@@ -116,7 +138,52 @@ test('half-open boundaries, recent 50 rows and deterministic sorting without pri
   assert.ok(data.recent.every((item, i) => !i || item.requestId < data.recent[i - 1].requestId))
   assert.deepEqual(Object.keys(data.recent[0]).sort(), ['requestId','startedAt','status','reasonCode','httpStatus','origin',
     'requestedModel','actualModel','embeddingModel','promptVersion','queryPromptVersion','modelCalls','embeddingCalls',
-    'inputTokens','outputTokens','thinkingTokens','totalTokens','embeddingTokens','latencyMs'].sort())
+    'inputTokens','outputTokens','thinkingTokens','totalTokens','embeddingTokens','latencyMs','correlationId','guardVersion','guardMetadata'].sort())
+})
+
+test('guard aggregates exclude legacy nulls; failed measured stages included; Judge tokens separate', async () => {
+  const secret = newGuardMetrics()
+  Object.assign(secret.precheck, { status: 'ok', outcome: 'block', durationMs: 1 })
+  secret.durationMs = 1
+  const complete = (decision: 'ALLOW' | 'BLOCK' | 'CLARIFY') => {
+    const m = newGuardMetrics()
+    Object.assign(m.precheck, { status: 'ok', outcome: 'pass', durationMs: 1 })
+    Object.assign(m.classifier, { status: 'ok', calls: 1, durationMs: 10 })
+    Object.assign(m.judge, { status: 'ok', calls: 1, durationMs: 100, decision, inputTokens: 20, outputTokens: 5, totalTokens: 25 })
+    m.durationMs = 111; m.queueMs = 0
+    return m
+  }
+  const answered = complete('ALLOW'); answered.disagreement = true
+  const failure = newGuardMetrics()
+  Object.assign(failure.precheck, { status: 'ok', outcome: 'pass', durationMs: 1 })
+  Object.assign(failure.classifier, { status: 'failed', calls: 1, durationMs: 30, errorCode: 'GUARD_UNAVAILABLE' })
+  failure.durationMs = 31; failure.queueMs = 0
+  const guarded = (m: typeof secret, values = {}) => row({ guardVersion: GUARD_VERSION, guardMetadata: m, modelCalls: 0, embeddingCalls: 0, ...values })
+  await opened.db.insert(chatRequests).values([
+    row({ totalTokens: 50 }),
+    guarded(secret, { status: 'refused', reasonCode: 'SECRET_INPUT' }),
+    guarded(complete('BLOCK'), { status: 'refused', reasonCode: 'PRIVATE_DATA_REQUEST' }),
+    guarded(complete('CLARIFY'), { status: 'clarification', reasonCode: 'AMBIGUOUS_REQUEST' }),
+    guarded(answered, { totalTokens: 30, modelCalls: 1, embeddingCalls: 1 }),
+    guarded(failure, { status: 'failed', reasonCode: 'GUARD_UNAVAILABLE', httpStatus: 503 }),
+  ])
+  const data = await getAiUsage(opened.db, range())
+  assert.equal(data.totals.requests, 6); assert.equal(data.totals.clarification, 1)
+  assert.deepEqual(data.guard.decisions, { allow: 1, block: 1, clarify: 1 })
+  assert.deepEqual(data.guard.stageFailures, { precheck: 0, classifier: 1, judge: 0 })
+  assert.equal(data.guard.trackedRequests, 5); assert.equal(data.guard.legacyRequests, 1)
+  assert.equal(data.guard.classifierCalls, 4); assert.equal(data.guard.judgeCalls, 3)
+  assert.equal(data.guard.disagreements, 1) // disagreement is not a correctness score
+  assert.deepEqual(data.guard.judgeTokens, { input: 60, output: 15, total: 75, denominator: 3 })
+  assert.equal(data.tokens.total, 80); assert.equal(data.totals.llmCalls, 2)
+  assert.equal(data.guard.latency.classifier.denominator, 4)
+  assert.equal(data.guard.latency.classifier.meanMs, 15)
+  assert.equal(data.guard.latency.classifier.p50Ms, 10)
+  assert.ok(data.guard.latency.classifier.p95Ms! > 20)
+  assert.equal(data.guard.latency.judge.denominator, 3)
+  assert.equal(data.guard.latency.precheck.denominator, 5)
+  assert.equal(data.guard.latency.queue.denominator, 4)
+  assert.equal(data.guard.latency.total.denominator, 5)
 })
 test('gatekeeper usage counts only real assessments in range, splits outcomes, versions and eval runs', async () => {
   const at = (iso: string) => new Date(iso)

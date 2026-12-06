@@ -706,3 +706,55 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - **Công cụ và yêu cầu.** Claude Code tích hợp FE với API đã merge sau khi An duyệt kế hoạch; giữ phạm vi Nhóm 1 và dùng lại design system tham chiếu Pinterest.
 - **Đóng góp.** Đồng bộ điều kiện bắt buộc phương án hủy, trạng thái hàng chờ và xử lý xung đột duyệt, quyền và hiệu lực ghi chi; cập nhật hợp đồng API, ca Playwright và hướng dẫn người dùng. Không sửa logic BE hoặc migration.
 - **Kiểm chứng.** Số liệu và giới hạn kiểm thử ghi tại [kế hoạch tích hợp](docs/ke-hoach/2026-12-03-nhom-1.md#verification).
+
+### Tích hợp Chat Input Guard vào main (03/12/2026)
+
+- **Công cụ và yêu cầu** · Codex và Graphify. An yêu cầu giữ bản chatbot hiện tại, merge local và duyệt chuyển migration Guard sang 0032.
+- **Đóng góp** · Kết hợp Guard ba tầng với kiểm tra nguồn công khai trước khi trả lời của main. Cập nhật runner, test fixture và API contract.
+- **Kiểm chứng** · Trên PGlite tạm, migration từ journal 32 lên 33 giữ dữ liệu log và RLS, chấp nhận trạng thái clarification. Kết quả eval model trong be/evals được ghi từ nhánh trước khi tích hợp.
+
+
+### Trả lời lời chào chatbot (05/12/2026)
+
+- Codex triển khai theo lựa chọn của An: khớp toàn bộ tin nhắn với danh sách lời chào cố định, trả lời sau khi kiểm tra secret. Câu có thêm yêu cầu tiếp tục qua Guard và RAG. Cập nhật contract, widget và test HTTP hồi quy.
+
+
+### Cập nhật yêu cầu theo dõi Chatbot RAG (05/12/2026)
+
+- Codex dùng Graphify và đối chiếu ticket Jira với mô tả chức năng và SRS. Người dùng duyệt giữ nguyên văn câu hỏi/lời đáp 90 ngày, thêm timing từng tầng và chỉ ẩn ba cột model/prompt trên UI.
+- Cập nhật tài liệu và tiêu chí nghiệm thu TD-01, TD-02, TD-03, TD-05. Quyền đọc của Admin và audit theo C7. Đây là phạm vi chờ triển khai.
+
+### Triển khai theo dõi lượt Chatbot RAG (05/12/2026)
+
+- An duyệt lưu nguyên văn trong 90 ngày và chốt Admin đọc câu hỏi trực tiếp trong bảng, đọc lời đáp khi mở chi tiết. Codex triển khai xác thực, lưu nội dung riêng, dọn hết hạn và thời gian tám tầng. Ba cột model/prompt được ẩn khỏi bảng Chat, các trường vẫn có trong DB và API metadata.
+- Codex dùng Graphify và rà soát độc lập. Bổ sung kiểm ký tự không lưu được trong PostgreSQL và thu hồi quyền trực tiếp của anon/authenticated trên bảng nội dung. Đối chiếu hành vi, schema và phát hành trong [kế hoạch](docs/superpowers/plans/2026-12-05-admin-chat-tracking.md) và [API contract](docs/api-contract.md#mở-rộng-theo-dõi-lượt-chatbot-rag).
+- Kiểm qua Edge đạt 13 ca quản trị AI và hồi quy Chat. Typecheck đạt. Kiểm tích hợp trên PGlite tạm gồm quyền Admin, giữ nguyên văn, lỗi trước khi có lời đáp, số liệu cũ và mốc 90 ngày. Test mock frontend vẫn có hai lỗi sổ thu chi xuất hiện cả trên main tại `5b77add`.
+### Cập nhật yêu cầu Agent User và Verifier (05/12/2026)
+
+- Codex đối chiếu SRS, Jira và các điểm vào nghiệp vụ qua Graphify. An chốt User xác nhận đăng ký góp vật phẩm/công sức và báo bàn giao từ hai vị trí. Verifier tự chọn Duyệt hoặc Trả hồ sơ rồi xác nhận gửi.
+- Đồng bộ yêu cầu trong SRS, bảng chức năng, API contract giai đoạn 2 và SCRUM-56–60, SCRUM-63/64. Đã kiểm cấu trúc DOCX, nội dung yêu cầu và phản hồi cập nhật Jira. Chưa triển khai hoặc kiểm thử tính năng.
+### Kế hoạch kiến trúc Agent (05/12/2026)
+
+- Codex đối chiếu source qua Graphify và viết kế hoạch cho một ô chat, tám tool và xác nhận riêng. An chốt danh sách tool, Ollama tool calling và bản nháp trong PostgreSQL. Có bản đề xuất API, quyền và kiểm thử, chờ An duyệt trước khi triển khai.
+### Chốt phạm vi và viết kế hoạch chi tiết Agent (05/12/2026)
+
+- Codex dùng Matt Pocock Grilling để làm rõ ngữ cảnh, chỉnh nháp, guard và quyền Admin. An chốt Admin mở trực tiếp nguyên văn lượt Agent và các tool đã gọi, cùng thời hạn nháp 15 phút và biên nhận 24 giờ.
+- Đồng bộ SRS, bảng chức năng, contract, SCRUM-56–60, SCRUM-63/64, SCRUM-76/77 và kế hoạch theo sáu task. Kiểm lại cấu trúc DOCX, nội dung Jira và thay đổi tài liệu. Chưa triển khai logic hoặc chạy kiểm thử ứng dụng.
+
+### Triển khai Agent User và Verifier (05/12/2026)
+
+- An duyệt triển khai theo kế hoạch sáu task. Codex dùng Graphify, test trước và Playwright để tích hợp tám tool vào ChatWidget, hai điểm báo bàn giao, thẻ nháp có xác nhận riêng, ReviewPanel theo lần nộp và tab theo dõi Agent của Admin.
+- Xác nhận dùng transaction cùng nghiệp vụ, audit và biên nhận. Rà soát phát hiện lựa chọn Verifier có thể được gửi lại trong lượt sau và Guard thiếu ngữ cảnh màn hình. Đã thêm ca đổi Duyệt sang Trả, sửa phạm vi Judge và kiểm bằng classifier cùng Ollama thật.
+- Playwright Edge đạt 16/16 ca Agent và hồi quy Chat/Admin. Typecheck và build đạt. Bản đo `qwen3:4b` với guard fixture đạt 9/9. Bộ đo guard thật đạt 7/9 trước hiệu chỉnh và hai ca còn lại đều qua ở lượt chạy lại tập trung. Ca RAG dùng trích đoạn đã kiểm khi câu tổng hợp của model chưa hợp lệ. Hai test mock thu chi/chứng từ đã lỗi từ baseline. Migration 0034/0035 được kiểm trên PGlite thử nghiệm. Kết quả từng bước nằm trong [kế hoạch Agent](docs/superpowers/plans/2026-12-05-agent-user-verifier.md).
+- Theo yêu cầu tiếp theo của An, Codex sao lưu schema `public` và journal `drizzle`, kiểm danh mục backup rồi áp dụng 0034/0035 lên Supabase. Kết nối mới xác nhận journal 36/36, năm bảng bật RLS, bốn index và 13 ràng buộc. Công việc triển khai này giới hạn ở DB.
+- Theo yêu cầu của An, Codex chạy lại toàn bộ bộ eval Agent với classifier và Judge thật cùng `qwen3:4b`. Đạt 9/9, p50 32,64 giây, p95 74,38 giây. Ca hướng dẫn đạt qua trích đoạn đã kiểm. Phép đo dùng PGlite tạm và embedding fixture. Đã ghi kết quả từng ca vào kế hoạch.
+- Ngày 06/12/2026, An chọn gộp lượt Agent và RAG vào cùng bảng Request gần nhất. Codex dùng các API Admin hiện có để gộp và lọc theo thời điểm, giữ hộp chi tiết cho từng loại lượt. Playwright trên Edge qua 10/10 ca Agent và quản trị AI.
+
+### 06/12/2026 · Kế hoạch lịch sử User và gộp yêu cầu Agent
+
+- An chọn giữ việc đang chờ khi đổi chủ đề, tiếp tục được trên thiết bị khác, triển khai lịch sử cho User và cho đọc tin cũ còn hạn. Nội dung tự xóa theo phiên sau 90 ngày.
+- Codex dùng Grilling và Writing Plans, đối chiếu schema 0035, route chat/nháp, caller User/Admin và job retention để viết [kế hoạch sáu bước](docs/superpowers/plans/2026-12-06-agent-user-history.md). Kết quả của lượt này là tài liệu thiết kế chờ duyệt; các ca kiểm thử trong kế hoạch dành cho lượt triển khai.
+
+- Triển khai theo lựa chọn 1A/2A/3B/4A của An. Codex cập nhật contract, migration 0036, mã backend và giao diện cho lịch sử xuyên suốt của User và bảng Admin. Review phát hiện ca retry và ngữ cảnh có thể gộp sai; đã sửa và thêm kiểm tra. Kết quả ở DB thử: 25/25 test backend liên quan, Edge 11/11, typecheck và build qua. Eval Ollama + Guard thật đạt 9/9 ca nghiệp vụ và 2/2 ca phân nhóm sau khi sửa. An quyết định phát hành và áp migration lên môi trường dùng thực tế.
+
+- Theo yêu cầu của An, Codex kiểm bản sao lưu và áp migration 0036 lên Supabase. Kết nối mới xác nhận journal 37/37, hai bảng bật RLS, sáu index và năm ràng buộc. Số dòng lượt, nội dung và nháp cũ được giữ. Codex cập nhật rồi đọc lại 11 ticket Jira, sửa hai tài liệu Word và đồng bộ contract cùng các tài liệu liên quan. Quyết định về quyền và thời hạn lưu dùng lựa chọn 1A/2A/3B/4A của An.

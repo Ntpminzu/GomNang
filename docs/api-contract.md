@@ -127,23 +127,23 @@ Quyền và constraints chi tiết ở [rules.ts](../packages/domain/src/rules.t
 
 ## 6. Chat RAG hiện tại
 
-Body: `{ message, history? }`; message 1–1000 ký tự. Tối đa 8 history turns user/assistant, mỗi nội dung 1–3000. Zod strict không nhận trường ngoài hợp đồng, kể cả `model`, hoặc role system. Chat không yêu cầu JWT; backend luôn dùng Qwen qua Ollama đã cấu hình.
+Body: `{ message, history? }`. Message dài 1–1000 ký tự sau trim và phải là Unicode hợp lệ, không có U+0000. Tối đa 8 lượt lịch sử user/assistant, mỗi nội dung 1–3000 ký tự. Zod strict từ chối trường ngoài hợp đồng, kể cả `model`, và role system. Khách có thể gửi mà không cần JWT. Nếu gửi Bearer sai hoặc hết hạn, API trả HTTP 401. Backend dùng Qwen qua Ollama đã cấu hình khi cần gọi model.
 
-`ChatReply` là `{ reply, sources, generatedByModel, status, reasonCode, promptVersion }`. HTTP 200 có `status=answered|refused`; reasonCode gồm `RAG_ANSWERED`, `NO_EVIDENCE`, `MODEL_REFUSED`, `PROMPT_INJECTION`, `PRIVATE_DATA_REQUEST`, `SECRET_INPUT`, `UNSAFE_SOURCES`. Mỗi source gồm citation/id/title/url/excerpt; không trả projectId nội bộ. URL tới `/help#...` hoặc `/projects/{id}` đúng canonical. `GET /api/chat/model` trả `{ name, available }`; available là có client cấu hình, không phải health probe model.
+`ChatReply` là `{ reply, sources, generatedByModel, status, reasonCode, promptVersion }`. HTTP 200 có `status=answered|refused|clarification`; reasonCode gồm `GREETING`, `AMBIGUOUS_REQUEST`, `RAG_ANSWERED`, `NO_EVIDENCE`, `MODEL_REFUSED`, `PROMPT_INJECTION`, `PRIVATE_DATA_REQUEST`, `SECRET_INPUT`, `UNSAFE_SOURCES`. Mỗi source gồm citation/id/title/url/excerpt; không trả projectId nội bộ. URL tới `/help#...` hoặc `/projects/{id}` đúng canonical. `GET /api/chat/model` trả `{ name, available }`; available là có client cấu hình, không phải health probe model.
 
-Backend chọn history nội bộ: bỏ lượt lẻ, tối đa 3 cặp user/assistant, 1000 ký tự/turn, tổng 4000; bỏ citation cũ. Chỉ câu nối tiếp theo heuristic mới dùng history và ghép tối đa 2 câu user vào query; câu mới độc lập không gửi history cũ cho model. HTTP schema không bắt cặp, không nhận role system. Guard vẫn kiểm toàn raw history nhận được. Chi tiết [cấu trúc RAG](adr/003-rag-pipeline.md).
+Guard kiểm secret, chấm tín hiệu classifier rồi dùng Judge quyết định `ALLOW`, `BLOCK` hoặc `CLARIFY`. `CLARIFY` trả HTTP 200 với `status=clarification`, `reasonCode=AMBIGUOUS_REQUEST`, nguồn rỗng và `generatedByModel=false`. Chỉ `ALLOW` đi tiếp vào RAG. Judge nhận tối đa 3 cặp user/assistant, mỗi lượt tối đa 1000 ký tự và tổng tối đa 4000. Ngân sách context có thể làm lịch sử ngắn thêm. Chỉ `follow_up` dùng lịch sử đã chọn và ghép tối đa 2 câu user vào query. HTTP schema không bắt cặp, không nhận role system. Guard vẫn kiểm toàn raw history nhận được. Chi tiết [cấu trúc RAG](adr/003-rag-pipeline.md).
 
 Semantic retrieval dùng pgvector lưu bền: chunk mục tiêu 800 ký tự, overlap khoảng 120, embeddings 1024 chiều qua Ollama, tối đa 5 nguồn với similarity lớn hơn 0,35. Index chỉ cập nhật khi chạy `npm.cmd run rag:index`, không trong request hoặc startup. Chat dùng nội dung đã index dù cũ, vẫn SQL lọc model/trạng thái công khai trước LIMIT; không đọc lại nội dung/needs để kiểm freshness. Thiếu index cho model hiện tại → 503 `failed/CHAT_INDEX_NOT_READY`; không match trong index đúng model → `refused/NO_EVIDENCE`. Chat chỉ Qwen qua Ollama và cần Ollama query embedding. Xem [index thủ công](adr/003-rag-pipeline.md).
 
-Không còn nhánh lời chào/danh mục riêng. Không nguồn → `refused/NO_EVIDENCE`, không gọi generation. Model trả JSON nội bộ `{status,reply}`; backend validate schema/citation trước publish. Model từ chối → lời từ chối backend, không sources, `generatedByModel=false` dù đã gọi model. Sai JSON/schema hoặc thiếu/sai citation → HTTP 502 `failed`, không hiện output. Lỗi có `{error:{code,message,details?,status,reasonCode,promptVersion}}`; provider/config unavailable 503, timeout 504. History giả system/developer/admin → 400, metadata `refused/HISTORY_ROLE_FORBIDDEN`; input khác sai → 400 `failed/BAD_REQUEST`. Chat không yêu cầu auth và không có quota cloud.
+Lời chào đứng riêng được khớp nguyên câu từ danh sách cố định sau chuẩn hóa. Sau khi kiểm tra secret, backend trả HTTP 200 `answered/GREETING`, `sources: []` và `generatedByModel: false`. Lời chào có kèm yêu cầu vẫn đi qua Guard và RAG. Không nguồn → `refused/NO_EVIDENCE`, không gọi generation. Model trả JSON nội bộ `{status,reply}`; backend validate schema/citation trước publish. Model từ chối → lời từ chối backend, không sources, `generatedByModel=false` dù đã gọi model. Sai JSON/schema hoặc thiếu/sai citation → HTTP 502 `failed`, không hiện output. Lỗi có `{error:{code,message,details?,status,reasonCode,promptVersion}}`; provider/config unavailable 503, timeout 504. Guard quá tải trả 429 `GUARD_BUSY`, đầu vào vượt ngân sách Guard trả 413 `GUARD_INPUT_TOO_LARGE`, verdict lỗi trả 502 `GUARD_OUTPUT_INVALID`. History giả system/developer/admin → 400, metadata `refused/HISTORY_ROLE_FORBIDDEN`; input khác sai → 400 `failed/BAD_REQUEST`. Chat không yêu cầu auth và không có quota cloud.
 
-Metadata được chuẩn bị trong RAM trước validation và ghi một bản tổng kết vào DB khi response đóng. Log ghi nền; lỗi log chỉ ghi console mã `CHAT_LOG_UNAVAILABLE` kèm metadata, không đổi HTTP/status câu trả lời. `chat_requests.request_id` là integer identity do DB cấp, khóa chính duy nhất; đã bỏ UUID id, lifecycle và embedded_documents. Chat response/error payload và UI không có requestId/mã tra cứu; HTTP logger/header x-request-id chung vẫn giữ để phục vụ toàn ứng dụng, không lưu vào bảng chat. JSON hỏng/quá lớn bị chặn trước route chỉ có HTTP log. Widget giữ hội thoại; bảng chỉ metadata, không câu hỏi/history/output/nguồn. Khi process tắt đột ngột hoặc DB lỗi, có thể thiếu row; xem [schema log tinh gọn](evidence/chat-log-sequence-verification.md).
+Metadata được chuẩn bị trong RAM trước validation và ghi một bản tổng kết khi response đóng. Lỗi ghi nền chỉ xuất mã `CHAT_LOG_UNAVAILABLE` kèm metadata. HTTP và lời đáp đã gửi giữ kết quả ban đầu. `chat_requests.request_id` là integer identity do DB cấp. Header `X-Chat-Run-Id` tương ứng `chat_requests.correlation_id`. Bảng lưu phiên bản Guard, timing và metadata. Header `x-request-id` chung phục vụ HTTP logger. JSON hỏng hoặc quá lớn bị chặn trước route, chỉ có HTTP log. Câu hỏi và lời đáp đủ điều kiện lưu riêng theo US-9. Widget giữ lịch sử trong phiên. Process tắt đột ngột hoặc DB lỗi có thể làm mất bản ghi.
 
-Top 5 là chunk, không phải toàn bộ danh mục hoặc 5 dự án khác nhau. Không suy ra tổng số/không có dự án từ retrieval. Citation hợp lệ chưa chứng minh nội dung đúng nguồn. Express trả JSON một lần, chưa streaming. UI chỉ gửi lại cặp hỏi–đáp answered; backend vẫn coi history là dữ liệu không đáng tin.
+Top 5 là chunk, không phải toàn bộ danh mục hoặc 5 dự án khác nhau. Không suy ra tổng số/không có dự án từ retrieval. Citation hợp lệ chưa chứng minh nội dung đúng nguồn. Express trả JSON một lần, chưa streaming. UI gửi lại các cặp hỏi–đáp có trạng thái, tối đa 8 tin. Khi gặp `SECRET_INPUT`, UI bỏ đoạn lịch sử đến lượt đó. Backend coi history là dữ liệu không đáng tin.
 
 Giai đoạn 2: guard toàn bộ input/history trước cắt history và gọi AI; phát hiện injection/private request/credential → 200 refused, sources rỗng, generatedByModel=false, counts AI bằng 0. Lượt trộn hợp lệ với injection bị từ chối toàn bộ. Nguồn trong index cũ cũng phải qua guard title/excerpt/ID/URL; hết nguồn vì guard → `UNSAFE_SOURCES` (đã query embedding nhưng chưa generation). Nếu còn nguồn hợp lệ chỉ dùng nguồn đó, không tìm bù/renumber. Contact dự án công khai không bị chặn chỉ vì có email/phone. Guard theo mẫu, chưa là bảo đảm chống mọi injection; [chi tiết](evidence/us7-verification.md).
 
-`CHAT_TIMEOUT` HTTP 504 cho thời hạn chung 120 giây từ feature middleware qua retrieval/embedding/generation/kiểm output. Dùng một AbortController và timer; bỏ phân chia 115+5, ghi metadata nền không nằm trong thời hạn trả lời. Client ngắt kết nối thì hủy signal và ghi failed/CHAT_CANCELLED/499 nếu còn ghi được log. Dấu hiệu secret/prompt trong đáp án → 502 `CHAT_OUTPUT_UNSAFE`; provider body vượt giới hạn → 502 `CHAT_RESPONSE_TOO_LARGE`. Timeout DB 504 `CHAT_DATABASE_TIMEOUT`, kết nối DB chat không khả dụng 503 `CHAT_DATABASE_UNAVAILABLE`. Pool DB chat vẫn giới hạn thời gian kết nối/truy vấn; SQL đã gửi có thể hoàn tất muộn. UI chỉ retry do click/gửi lại, giữ draft và requestId. Không tự chuyển provider hoặc gọi model sửa JSON. Các kiểm output là structural/pattern, chưa kiểm chứng factual support. [Chi tiết và giới hạn](adr/003-rag-pipeline.md).
+`CHAT_TIMEOUT` HTTP 504 áp dụng sau 300 giây từ khi vào middleware chat, bao gồm thời gian Guard, retrieval, embedding, generation và kiểm đầu ra. Backend ghi telemetry sau phản hồi. Khi client ngắt kết nối, backend hủy signal và cố ghi `failed/CHAT_CANCELLED/499`. Dấu hiệu secret/prompt trong đáp án dẫn đến 502 `CHAT_OUTPUT_UNSAFE`. Provider body vượt giới hạn dẫn đến 502 `CHAT_RESPONSE_TOO_LARGE`. Timeout DB trả 504 `CHAT_DATABASE_TIMEOUT`. Kết nối DB chat không khả dụng trả 503 `CHAT_DATABASE_UNAVAILABLE`. Pool DB có giới hạn kết nối và truy vấn riêng. SQL đã gửi có thể hoàn tất muộn. Người dùng chủ động thử lại, với draft và requestId được giữ. Kiểm đầu ra dựa trên cấu trúc và mẫu. [Chi tiết và giới hạn](adr/003-rag-pipeline.md).
 
 Provider error và scope/privacy/eval xem [ai-design](ai-design.md); source [chat.route.ts](../be/src/modules/chat/chat.route.ts), [chat.service.ts](../be/src/modules/chat/chat.service.ts), [chat.retrieval.ts](../be/src/modules/chat/chat.retrieval.ts).
 
@@ -180,9 +180,51 @@ Xem [AI design — Structured output](ai-design.md#structured-output) và [bằn
 
 `GET /api/admin/ai-usage?period=7d` hoặc `?from=2026-10-01&to=2026-10-26`. Mặc định 7d, preset 24h/7d/30d; ngày tự chọn theo Việt Nam, tối đa 92 ngày gồm hai đầu trước clipping tại now. Schema strict; query lặp/rỗng/lạ, ngày sai hoặc kết hợp preset/ngày trả 400 BAD_REQUEST có details. Chưa đăng nhập 401, không phải admin 403, DB lỗi 500; success no-store.
 
-Response gồm `period`, `totals`, `latency`, `tokens`, `cost`, `tools`, `byReason`, `recent`. [Contract TypeScript](../packages/domain/src/ai-usage.ts) và [công thức/NULL/0, ví dụ và triển khai](evidence/us9-verification.md). Recent tối đa 50 metadata rows, không chứa nội dung chat/PII. Chi phí API và chi phí TB/request không áp dụng (local), không gán số tiền 0.
+Response gồm `period`, `totals`, `latency`, `tokens`, `cost`, `tools`, `byReason`, `recent`. Recent tối đa 50 lượt và mặc định chỉ chứa metadata. Tùy chọn `chatMessages=1` bổ sung câu hỏi của mỗi lượt theo quy tắc lưu ở dưới. Chi phí API và chi phí TB/request không áp dụng với model chạy cục bộ. [Contract TypeScript](../packages/domain/src/ai-usage.ts) và [công thức, ví dụ và triển khai](evidence/us9-verification.md).
 
 Từ 26/10/2026 response có thêm `assessment` cho vai thứ hai (người gác cổng US-8), đọc bảng `ai_requests` với `feature = assessment`: `totals { requests, ok, invalidOutput, failed, modelCalls, evalRuns }`, `latency { avgMs, p95Ms }`, `tokens { input, output, avgPerRequest }`, `byVersion`, `byOutcome`, `recent` (tối đa 50, kèm tên dự án). Lần chạy eval ghi `feature = assessment_eval`, chỉ đếm ở `evalRuns`. Trang `/admin/ai-usage` hiện hai thẻ vai AI và hai tab "Trợ lý hỏi đáp", "Người gác cổng".
+
+### Mở rộng theo dõi lượt Chatbot RAG
+
+Yêu cầu US-9, TD-01–TD-03 và TD-05 được duyệt ngày 05/12/2026 và đã triển khai trên nhánh `codex/admin-chat-tracking`. Migration `0033_chat_admin_tracking` cùng phiên bản backend và frontend của nhánh này cần phát hành phối hợp. Đối chiếu [SCRUM-74](https://phaman0301.atlassian.net/browse/SCRUM-74), [SCRUM-75](https://phaman0301.atlassian.net/browse/SCRUM-75), [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76), [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) và [SCRUM-78](https://phaman0301.atlassian.net/browse/SCRUM-78).
+
+#### Ghi và giữ nội dung
+
+- `POST /api/chat` giữ cấu trúc request và response hiện có. FE gửi Bearer của phiên nếu đã đăng nhập. BE xác minh phiên và lưu nội dung khi vai là User hoặc Verifier theo C7. Lượt khách và lượt chat do Admin gửi chỉ lưu metadata.
+- Mỗi lượt có nội dung lưu nguyên văn `message` của lượt hiện tại và `reply` mà API thực sự gửi cho người dùng. `reply` gồm lời trả lời, hỏi lại hoặc từ chối. Nếu lỗi trước khi có lời đáp chat, lưu `reply: null`. Lượt bị Guard chặn vẫn có thể được lưu nguyên văn theo quyết định này. Phạm vi nội dung là cặp hỏi–đáp của lượt, kể cả khi client gửi lịch sử để xử lý.
+- Lưu nội dung riêng trong `chat_request_contents`, liên kết một-một bằng `requestId` với `chat_requests.request_id`. Thời hạn đọc là 90 ngày kể từ `startedAt`. API khóa đọc khi tới hạn. Backend dọn nội dung hết hạn lúc khởi động và mỗi ngày, giữ metadata. Dữ liệu trước khi triển khai chỉ có metadata. Quy tắc này áp dụng cho RAG. Lịch sử Agent của User và hạn lưu theo phiên được mô tả ở SCRUM-61/62/76/77/78 bên dưới.
+
+#### API quản trị và cách hiển thị
+
+| Method và path | Quyền và request | Phản hồi |
+| --- | --- | --- |
+| `GET /api/admin/ai-usage` | Admin, giữ query US-9, thêm tùy chọn `chatMessages=1` | Bổ sung `chatStageLatency`. Khi có tùy chọn, mỗi dòng `recent` thêm `message` nguyên văn hoặc `null`. |
+| `GET /api/admin/ai-usage/chat/requests/{requestId}` | Admin, `requestId` là số nguyên dương | HTTP 200 gồm `requestId`, `startedAt`, `status`, `reasonCode`, `httpStatus`, `latencyMs`, `stageTimingsMs` và `content` là `{ message, reply, expiresAt }` hoặc `null`. |
+
+Các API quản trị trên dùng `Cache-Control: no-store`. Chưa đăng nhập → 401. Vai khác Admin → 403. ID sai định dạng hoặc `chatMessages` sai giá trị → 400 `BAD_REQUEST`. Lượt không tồn tại → 404 `CHAT_REQUEST_NOT_FOUND`. Lượt khách, lượt cũ chưa lưu, lượt hết hạn hoặc đã xóa trả `message: null` trong bảng và `content: null` trong chi tiết. `startedAt` và `expiresAt` là timestamp ISO 8601.
+
+**Phạm vi UI.** Bảng Chat hiển thị cột **Câu hỏi người dùng** dưới dạng văn bản thuần ngay khi tải. Chi tiết lượt hiển thị lời đáp và timing từng tầng ngay khi mở. Admin xem trực tiếp bằng phiên quản trị hiện tại. Lượt có `reply: null` hiện “Chưa có lời đáp”. Ba cột **Model yêu cầu / thực tế**, **Embedding model** và **Prompt / query prompt** được ẩn khỏi bảng, các trường tương ứng vẫn có trong DB và API metadata.
+
+#### Cấu trúc số đo
+
+`stageTimingsMs` có 8 khóa bên dưới. Mỗi giá trị là số mili giây không âm hoặc `null` nếu tầng chưa chạy hoặc thiếu phép đo. Tầng lỗi vẫn có số đo nếu đã ghi được thời gian. FE hiển thị `null` bằng “—”.
+
+| Khóa | Phạm vi |
+| --- | --- |
+| `queue` | Chờ slot Guard. |
+| `precheck` | Kiểm tra đầu vào theo quy tắc. |
+| `classifier` | Lượt gọi classifier. |
+| `judge` | Lượt gọi Judge, kể cả thời gian nạp model nếu nằm trong lượt gọi. |
+| `embedding` | Lượt gọi tạo vector câu hỏi. |
+| `sourceLookup` | Thời gian kiểm tra index và truy vấn tìm nguồn, tính riêng phần SQL. |
+| `generation` | Lượt gọi model trả lời. |
+| `outputValidation` | Phân tích và kiểm tra đầu ra trước khi gửi. |
+
+`chatStageLatency` dùng cùng 8 khóa. Mỗi khóa có `{ sampleCount, p50Ms, p95Ms }`. Tính trên toàn bộ lượt trong khoảng lọc có số đo của tầng đó, gồm lượt lỗi đo được thời gian. `sampleCount = 0` thì p50 và p95 là `null`. `latencyMs` là thời gian toàn lượt đo riêng.
+
+Backend có cấu hình PostgreSQL kiểm tra phiên bản journal khi khởi động. Phát hành migration `0033` cùng backend có journal tương ứng và sau đó phát hành frontend. Lệnh `db:deploy:chat-guard` chỉ áp dụng migration `0032` của Guard.
+
+[Mô tả chức năng cập nhật](GomNang_Bang_Mo_Ta_Chuc_Nang_v0.3_theo-doi-chat-2026-12-05.docx) · [SRS cập nhật](GomNang_SRS_v2.0_theo-doi-chat-2026-12-05.docx)
 
 ## US-10 — SSE bảng đóng góp
 
@@ -841,8 +883,8 @@ Các dòng dưới đây làm rõ hành vi mục tiêu trên ticket. Các chi ti
 | [SCRUM-45](https://phaman0301.atlassian.net/browse/SCRUM-45), [SCRUM-46](https://phaman0301.atlassian.net/browse/SCRUM-46), [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | Form gửi lựa chọn hiển thị ẩn danh. Hàng chờ của chủ dự án hiện cảnh báo trùng nếu API trả cờ. Người góp không thấy cảnh báo hay dữ liệu của khoản khác. |
 | [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49), [SCRUM-50](https://phaman0301.atlassian.net/browse/SCRUM-50) | FE cho rút khoản còn Chờ xác nhận hoặc Cần bổ sung, hiển thị Đã rút khi thành công. Khi vượt giới hạn nộp lại, hiển thị lý do và trạng thái Bị từ chối theo API. Nếu thao tác nhận `409` do khoản đã đóng, tải lại trạng thái. |
 | [SCRUM-38](https://phaman0301.atlassian.net/browse/SCRUM-38), [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59), [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60), [SCRUM-80](https://phaman0301.atlassian.net/browse/SCRUM-80) | Agent kiểm quyền Verifier và hồ sơ Chờ xác minh khi đọc. FE cập nhật quyền khi hồ sơ đổi trạng thái/lần nộp. |
-| [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61), [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) | FE xác nhận thao tác xóa hội thoại của chính mình. Sau thành công, bỏ dòng khỏi danh sách và đóng chi tiết tương ứng. Khi API báo lỗi, giữ dòng và hiển thị phản hồi. |
-| [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76), [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) | FE yêu cầu lý do 5–200 ký tự và gửi kèm yêu cầu mở. Chỉ hiện nội dung sau khi API chấp nhận. BE ghi từng lượt mở hợp lệ; tên trường và kiểu phản hồi lỗi còn chờ chốt ở nhóm quản trị AI. |
+| [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61), [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) | User đọc lịch sử xuyên suốt. Hệ thống xóa nội dung sau 90 ngày từ tin cuối của phiên. Xem contract lịch sử User bên dưới. |
+| [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76), [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) | Bảng Chat hiện câu hỏi còn thời hạn ngay khi tải. Chi tiết lượt Chat hiện lời đáp. Chi tiết lượt Agent mở trực tiếp bằng phiên Admin và hiện nguyên văn câu hỏi, lời đáp cùng các bước tool. |
 
 ### Dự án, hồ sơ và bảng công việc
 
@@ -922,12 +964,88 @@ Các action PATCH tiền Jira đã nêu có thể dùng để thống nhất enu
 | [SCRUM-69](https://phaman0301.atlassian.net/browse/SCRUM-69) [SCRUM-70](https://phaman0301.atlassian.net/browse/SCRUM-70) | `GET /api/admin/projects`, `GET /api/admin/projects/{id}`, POST `/hide` và `/restore` theo id | Đã chốt query/body/DTO/lỗi ở mục Contract71/69 phía trên; BE có code. | Ẩn độc lập vòng đời, quyền detail/file/SSE/RAG hiện có đã kiểm local. | FE70 và các luồng tiền/Agent mới còn cần tích hợp; xem evidence. |
 | [SCRUM-71](https://phaman0301.atlassian.net/browse/SCRUM-71) [SCRUM-72](https://phaman0301.atlassian.net/browse/SCRUM-72) | `GET /api/admin/actions` | Query và DTO ở mục Contract71/69; BE có code. | Log chỉ ghi thêm, thao tác quản trị hiện có ghi cùng transaction. | FE72; action khóa/mở khóa bổ sung cùng67, không tạo dữ liệu giả cho lịch sử cũ. |
 | [SCRUM-73](https://phaman0301.atlassian.net/browse/SCRUM-73) [SCRUM-81](https://phaman0301.atlassian.net/browse/SCRUM-81) | `POST /api/projects/{id}/reports`, `GET /api/admin/reports`, `PATCH /api/admin/reports/{id}`. | Người đăng nhập báo cáo dự án công khai, khác chủ dự án. Loại `lua_dao`, `thong_tin_sai`, `khong_phu_hop`, hoặc `khac`. Mô tả 10–1000 ký tự. Admin lọc và xử lý. | Báo cáo mới Chờ xử lý, admin kết luận Bỏ qua hoặc Đã xử lý kèm ghi chú. Đã có báo cáo mở → `409`, quá 5/ngày → `429`, tự báo cáo → `403`. Người báo cáo xem trạng thái của mình. | Tên trường request, enum trạng thái response, đường dẫn “Báo cáo của tôi” và mã lỗi. |
-| [SCRUM-56](https://phaman0301.atlassian.net/browse/SCRUM-56) [SCRUM-57](https://phaman0301.atlassian.net/browse/SCRUM-57) [SCRUM-58](https://phaman0301.atlassian.net/browse/SCRUM-58) [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59) [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60) [SCRUM-63](https://phaman0301.atlassian.net/browse/SCRUM-63) [SCRUM-64](https://phaman0301.atlassian.net/browse/SCRUM-64) | Tích hợp với chat hiện tại, đường dẫn/mode Agent cần chốt. | User/verifier gọi tool đọc theo quyền, tối đa 3 bước. Khách dùng RAG. Verifier còn bị ràng buộc bởi vai Verifier, phạm vi đọc hồ sơ đang chờ và điều kiện xung đột lợi ích ở SCRUM-38. | Trả kết quả, nguồn và bước tra cứu cho FE. Tool user tìm dự án, đọc tiến độ và khoản góp chính mình. Tool verifier tóm tắt hồ sơ và soạn nháp, quyết định duyệt vẫn do verifier. Lỗi/timeout trả phần chưa tra được và hướng thao tác thủ công. | Request chat theo ngữ cảnh, response các bước, kênh cập nhật tiến độ, hành vi nút dừng và mã lỗi. |
-| [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61) [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) [SCRUM-78](https://phaman0301.atlassian.net/browse/SCRUM-78) | Danh sách, chi tiết, xóa hội thoại của tôi. | User/verifier đăng nhập, chỉ hội thoại của mình. | Danh sách mới nhất trước, hội thoại ngoài quyền → `404`. Lưu tin nhắn người đăng nhập, phần chat khách chỉ lưu số liệu. Khi tự xóa hoặc đến hạn 90 ngày từ tin nhắn cuối, xóa nội dung và giữ số liệu không chứa nội dung. | Method/path, DTO hội thoại, phân trang và response sau xóa. |
-| [SCRUM-74](https://phaman0301.atlassian.net/browse/SCRUM-74) [SCRUM-75](https://phaman0301.atlassian.net/browse/SCRUM-75) | `GET /api/admin/ai-usage` và API danh sách/chi tiết lượt chạy. | Admin. Lọc thời gian, role, tool và kết quả. Danh sách lượt chạy thêm model và phân trang. | Giữ thống kê chat/đánh giá hồ sơ, thêm Agent và tỷ lệ tool thành công. Token thiếu → `null`. Chi tiết theo mã truy vết có các bước và thời gian. | Path danh sách/chi tiết, tên query, schema khối Agent và cấu trúc trace. |
-| [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76) [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) | API danh sách/mở hội thoại quản trị và nhật ký tool. | Admin. Mở chi tiết gửi lý do 5–200 ký tự và ghi lượt mở. User/verifier → `403`. | Danh sách chỉ trả metadata. Lượt tool có mã lượt, tên, role, thời điểm, độ trễ, `ok/denied/error`, mã lỗi và mã hội thoại. Hội thoại đã xóa chỉ còn số liệu. | Method/path, body lý do mở, DTO lịch sử và bộ lọc. |
+| [SCRUM-56](https://phaman0301.atlassian.net/browse/SCRUM-56) [SCRUM-57](https://phaman0301.atlassian.net/browse/SCRUM-57) [SCRUM-58](https://phaman0301.atlassian.net/browse/SCRUM-58) [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59) [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60) [SCRUM-63](https://phaman0301.atlassian.net/browse/SCRUM-63) [SCRUM-64](https://phaman0301.atlassian.net/browse/SCRUM-64) | Một ô chat, route Agent và xác nhận theo [contract bên dưới](#contract-agent-user-và-verifier). | Khách dùng RAG. User và Verifier tra cứu theo quyền, tối đa 3 bước tool đọc. Agent chỉ gửi thao tác sau khi đúng người dùng xác nhận bản nháp. Backend kiểm quyền và trạng thái lúc gửi. | User tìm dự án, xem tiến độ, tra khoản của mình, đăng ký góp vật phẩm/công sức và báo bàn giao. Verifier rà hồ sơ, tự chọn Duyệt hoặc Trả hồ sơ và xác nhận gửi. FE hiện kết quả nghiệp vụ, hướng thao tác thủ công khi lỗi và hướng kiểm tra trạng thái nếu kết quả gửi chưa rõ. | Hành vi đã duyệt 05/12/2026. DTO và route đang ở trạng thái mục tiêu. |
+
+| [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61) [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) [SCRUM-78](https://phaman0301.atlassian.net/browse/SCRUM-78) | GET /api/agent/history và GET /api/agent/interactions/pending | User đăng nhập | Lịch sử theo thời gian và việc chờ của tài khoản. Hết hạn sau 90 ngày từ tin cuối trong phiên. | Xem contract lịch sử User bên dưới. |
+| [SCRUM-74](https://phaman0301.atlassian.net/browse/SCRUM-74) [SCRUM-75](https://phaman0301.atlassian.net/browse/SCRUM-75) | `GET /api/admin/ai-usage` và API danh sách/chi tiết lượt chạy. | Admin. Lọc thời gian, role, tool và kết quả. Danh sách lượt chạy thêm model và phân trang. | Giữ thống kê chat/đánh giá hồ sơ, thêm Agent và tỷ lệ tool thành công. Token thiếu → `null`. Chi tiết theo mã truy vết có các bước và thời gian. Với Chat, bổ sung timing và chỉ ẩn ba cột model/prompt ở bảng UI. Xem mục US-9. | Path và DTO cho Agent, bộ lọc và phân trang toàn bộ AI. |
+| [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76) [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77) | API lượt Chat theo US-9. API quản trị hội thoại Agent và nhật ký tool theo kế hoạch. | Admin. Chat hiển thị nội dung trực tiếp. Admin mở chi tiết lượt Agent trực tiếp. User/verifier → `403`. | Câu hỏi Chat trên bảng và lời đáp trong chi tiết. Lượt tool có mã lượt, tên, role, thời điểm, độ trễ, `ok/denied/error`, mã lỗi và mã hội thoại. Hội thoại đã xóa chỉ còn số liệu. | Chi tiết lượt Agent theo contract bên dưới. DTO/bộ lọc danh sách theo SCRUM-74/75. |
 
 Trong Postman, chạy **Open verification dossier** bằng phiên Verifier trước khi duyệt, trả hoặc gọi AI. Mẫu GET gán biến collection `submission_no` từ `submissionHistory.activeSubmissionNo`. Các mẫu POST gửi giá trị JSON number hoặc null. Mở lại hồ sơ nếu đổi dự án hoặc lần nộp.
+
+### Contract Agent User và Verifier
+
+**Trạng thái** · Đã nối API và màn hình trên nhánh `An_Agents`. Migration 0034 và 0035 đã áp dụng trên Supabase cấu hình của dự án, với journal 36/36. Backend dùng DB này khi khởi động cần bản có journal tương ứng. Agent mặc định tắt. Một ô chat gọi Guard trước lượt LLM chọn tool. Backend cấp tool theo phiên. Route RAG hiện có phục vụ caller và làm đường hỏi đáp khi Agent tắt. Danh sách tám tool, ma trận vai và kết quả nghiệm thu nằm trong [kế hoạch Agent](superpowers/plans/2026-12-05-agent-user-verifier.md).
+
+Phạm vi tích hợp gắn với [SCRUM-56](https://phaman0301.atlassian.net/browse/SCRUM-56), [SCRUM-57](https://phaman0301.atlassian.net/browse/SCRUM-57), [SCRUM-58](https://phaman0301.atlassian.net/browse/SCRUM-58), [SCRUM-59](https://phaman0301.atlassian.net/browse/SCRUM-59), [SCRUM-60](https://phaman0301.atlassian.net/browse/SCRUM-60), [SCRUM-63](https://phaman0301.atlassian.net/browse/SCRUM-63) và [SCRUM-64](https://phaman0301.atlassian.net/browse/SCRUM-64).
+
+| Method và path | Request | Thành công |
+|---|---|---|
+| `GET /api/agent/model` | Công khai, không nhận body | `200 ChatModelInfo\|null`. Widget dùng RAG hiện có khi nhận `null` hoặc backend cũ trả 404 |
+| `POST /api/agent/chat` | `AgentChatRequest`, phiên tùy chọn | `200 AgentChatResult` |
+| `PATCH /api/agent/drafts/{id}` | `{version, changes}` hoặc `{version, cancel:true}`, đúng người tạo | `200 AgentActionDraft` khi chỉnh, `204` khi hủy |
+| `POST /api/agent/drafts/{id}/confirm` | `{version}`, đúng người tạo và đủ quyền hiện tại | `200 AgentActionReceipt`, cùng shape khi gửi lại thành công |
+| `GET /api/admin/ai-usage/agent/requests` | Phiên Admin, query `limit?` và `cursor?` | `200 {items,nextCursor}`, danh sách metadata lượt Agent |
+| `GET /api/admin/ai-usage/agent/requests/{requestId}` | UUID lượt Agent, phiên Admin | `200 AdminAgentRequestDetail` |
+
+Backend dùng `AGENT_ENABLED=true` để bật Agent. `AGENT_MODEL` mặc định dùng `OLLAMA_MODEL`. `AGENT_TIMEOUT_MS` mặc định 120.000 ms và có thể đặt từ 1 đến 300.000 ms. Các DTO dùng chung nằm tại `packages/domain/src/agent.ts`.
+
+**AgentChatRequest.** `message` bắt buộc, trim 1–1000 ký tự theo schema chat. `history` tùy chọn, mặc định rỗng, tối đa 8 mục `{role:"user"|"assistant",content:string}`, content 1–3000 ký tự. `context` tùy chọn, union `{kind:"project",projectId}`, `{kind:"handover",contributionId}` hoặc `{kind:"verification",projectId,expectedSubmissionNo,decision?}`. ID là UUID. `expectedSubmissionNo` bắt buộc trong context xác minh, số nguyên dương hoặc `null` cho legacy. `decision` là `approve|reject` nếu Verifier đã chọn nút. Context và history là dữ liệu client, backend kiểm quyền. Lựa chọn bằng lời lấy từ tin nhắn User hiện tại. Reject khóa nội dung lý do khi xác nhận và yêu cầu lý do khác rỗng.
+
+**AgentChatResult.** Mọi response 200 có `kind`, `runId` UUID, `message` string, `steps` và `sources` dạng mảng. `kind` gồm `reply|clarification|refused|partial|action_draft`. Chỉ `action_draft` có `draft`. `clarification` có thể kèm `choices: [{id,label}]` đã lọc theo quyền. FE gửi lựa chọn dưới dạng tin nhắn mới hoặc context hợp lệ. `refused` và `partial` có `reasonCode` và có thể có `manualTarget`. `steps` gồm `{tool,status,durationMs,resultCount?}` với status `ok|denied|error`. `sources` dùng DTO nguồn từ RAG hiện tại. Link nội bộ và số liệu phải lấy từ dữ liệu backend đã kiểm. `manualTarget` là union `{kind:"catalog"|"dashboard"}`, `{kind:"project",projectId}` hoặc `{kind:"verification_queue"}`; FE tự ánh xạ route.
+
+**Ngữ cảnh và nháp qua chat.** Request chấp nhận thêm `selectedDraft?: {id,version}` và `conversationId?: UUID`. Backend cấp `conversationId` cho lượt có phiên User/Verifier, trả lại trong response và kiểm chủ sở hữu khi tiếp tục hội thoại. FE gửi `selectedDraft` khi có thẻ đang được chọn. Backend xác nhận quyền sở hữu, hạn và version. Nếu chưa rõ mục đang mở hay mục được nhắc trong câu, hoặc nhiều nháp cùng khớp, trả `clarification` trước khi chuẩn bị hoặc sửa. Hai thao tác trong một tin nhắn → hỏi muốn làm thao tác nào trước. Chỉnh qua chat dùng cùng quy tắc PATCH và trả bản nháp phiên bản mới. Đổi đối tượng hoặc quyết định thì tạo bản nháp thay thế và hủy nháp cũ đã xác định trong cùng giao dịch. FE giữ nháp trong khung chat đang mở. Câu nói cho thấy Verifier đã chọn rõ Duyệt/Trả có thể chuẩn bị nháp. Câu hỏi hoặc câu do dự chỉ rà hồ sơ và mời chọn.
+
+**Tool và giới hạn.** Tối đa 3 lần thực thi tool đọc trong lượt, tính cả `searchKnowledge`. Gọi lần thứ tư trả phần đã kiểm qua `partial` với `AGENT_READ_LIMIT`. Có tối đa một bản nháp trong lượt. Model không được gọi xác nhận. Khách và Admin chỉ có RAG công khai. User được tra khoản của chính mình. Verifier chỉ đọc hồ sơ Chờ xác minh đúng lần nộp và đủ quyền. Nếu dữ liệu không xem được, không tiết lộ sự tồn tại. FE hiển thị Đang tra cứu rồi nhận JSON cuối. Nút Dừng hủy request đọc qua AbortSignal và bỏ kết quả đến muộn. Bản nháp đã được tạo nhưng chưa hiển thị sẽ hết hạn theo TTL.
+
+**AgentActionDraft.** Field chung gồm `id` UUID, `version` số nguyên dương bắt đầu từ 1, `type`, `target`, `input`, `expiresAt` ISO 8601. Server cấp ID, đọc tên và trạng thái từ DB, gắn người tạo nội bộ. Đề xuất TTL **15 phút kể từ tạo**, chỉnh sửa không gia hạn. `changes` chỉ chứa trường được phép chỉnh của nháp tương ứng, tăng version một lần sau khi lưu. Thay đối tượng hoặc quyết định thì tạo nháp mới. Nháp xác nhận hoặc hủy không sửa được.
+
+| Type | Target và input | Trường cho sửa | Nghiệp vụ lúc xác nhận |
+|---|---|---|---|
+| `create_contribution` | target `{projectId,projectName,needItemId,needLabel,unit,needKind}`. input `{quantity}` số nguyên dương đến 10.000.000 và trong phần còn thiếu. Chỉ vật phẩm/công sức | quantity | `commitContribution`, trạng thái `committed` |
+| `report_handover` | target `{projectId,contributionId,label,quantity,unit}`. input `{note?}` tối đa 500 ký tự, chuỗi rỗng bỏ ghi chú | note | `transitionContribution` với `to:"delivered"`. Chờ người điều phối xác nhận |
+| `review_project` | target `{projectId,projectName,expectedSubmissionNo}`. input `{decision,reason?}`, lý do trim tối đa 1000 ký tự và bắt buộc khi trả | reason | `reviewProject`, project `published` hoặc `draft`. Trả hồ sơ trả `accessLost:true` |
+
+**AgentActionReceipt.** `{draftId,version,type,confirmedAt,result}`. Confirm khóa bản nháp, kiểm người tạo, version, thời hạn và quyền; kiểm điều kiện nghiệp vụ trong cùng transaction với mutation, audit và biên nhận. Với request lặp đúng ID/version đã thành công, trả biên nhận tối thiểu cũ và không ghi lại. Role và phiên luôn được kiểm. Biên nhận chỉ chứa ID và trạng thái đã ghi, không chứa chi tiết tài nguyên đã mất quyền đọc. Đề xuất lưu biên nhận **24 giờ** để đối chiếu mất phản hồi. Nháp hết hạn hoặc bị hủy có thể xóa payload; log không ghi chú/lý do hoặc nội dung hồ sơ. SSE phát sau commit.
+
+```json
+{"message":"Báo đã dọn bãi biển sáng nay","context":{"kind":"handover","contributionId":"8cf6f326-bcc8-40a3-96cf-67851e2d25b1"}}
+```
+
+FE hiển thị ghi chú tùy chọn và nút **Đã bàn giao** ở thẻ Cần bạn xử lý hoặc hộp thoại báo bàn giao. Sau khi lưu chỉnh sửa, FE xác nhận version mới.
+
+```json
+{"version":2}
+```
+
+```json
+{"draftId":"f9b34390-4d94-42ab-b8e5-82dcf8320db9","version":2,"type":"report_handover","confirmedAt":"2026-12-05T09:02:00Z","result":{"contributionId":"8cf6f326-bcc8-40a3-96cf-67851e2d25b1","status":"delivered"}}
+```
+
+Với `create_contribution`, result dùng `{contributionId,status:"committed"}`. Với `review_project`, result dùng `{projectId,status:"published"|"draft",accessLost:boolean}`. Sau thành công, FE làm mới dữ liệu nghiệp vụ, quay về hàng chờ nếu mất quyền đọc hồ sơ.
+
+| HTTP / code | Hành vi FE |
+|---|---|
+| 400 `BAD_REQUEST`, 401 mất phiên, 403 sai vai hoặc xung đột lợi ích | Hiển thị lỗi trường, yêu cầu đăng nhập lại hoặc báo thiếu quyền tùy mã |
+| 404 `AGENT_DRAFT_NOT_FOUND` hoặc lỗi đối tượng kế thừa | Bỏ nháp ngoài quyền hoặc không còn tồn tại |
+| 404 `AGENT_CONVERSATION_NOT_FOUND` | Phiên hiện tại không dùng được ID hội thoại này. FE bỏ ID cùng lịch sử đang gửi và cho thử lại câu hỏi |
+| 409 `AGENT_DRAFT_VERSION_CHANGED`, `AGENT_DRAFT_EXPIRED`, `AGENT_DRAFT_CANCELLED` | Thông báo nháp đã đổi/hết hạn/hủy, chuẩn bị lại nếu phù hợp |
+| 409 `PROJECT_NOT_PENDING`, `SUBMISSION_CHANGED`, `INVALID_TRANSITION`, `PROJECT_NOT_ACCEPTING` | Tải lại khoản hoặc hồ sơ, chưa gửi lại quyết định cũ |
+| 422 `EXCEEDS_REMAINING`, `REASON_REQUIRED` | Hiện lỗi theo nghiệp vụ, cho sửa hoặc chuẩn bị lại |
+| 502 `CHAT_OUTPUT_INVALID` hoặc lỗi kiểm đầu ra, 503 `CHAT_MODEL_UNAVAILABLE`, 504 `AGENT_TIMEOUT` | Giữ câu hỏi để thử lại và mở màn nghiệp vụ. Nếu có kết quả đã kiểm và có thể dùng, trả `200 partial` cùng reasonCode |
+
+Khi FE mất phản hồi confirm, nút Kiểm tra lại kết quả gửi **đúng draftId và version** để lấy biên nhận. Ô chat tạm khóa gửi câu mới khi kết quả xác nhận chưa rõ. Mọi lỗi HTTP đi theo envelope `{error:{code,message,details?}}`. DTO chia sẻ tại `packages/domain/src/agent.ts`, với schema Zod tại `be/src/modules/chat/agent.schema.ts`. PGlite đã kiểm hai lần xác nhận đồng thời, rollback và tranh chấp sức chứa.
+
+**Guard lỗi.** Nếu guard lỗi hoặc hết thời gian trước khi chọn tool, trả lỗi tạm thời `503 AGENT_GUARD_UNAVAILABLE`. FE giữ câu hỏi để thử lại và dẫn sang thao tác thủ công nếu xác định được đích. Nháp hợp lệ đã hiện vẫn xác nhận được qua API confirm.
+
+Guard của Agent nhận vai từ phiên và loại màn hình nếu backend tra được đối tượng hợp lệ. Tool kiểm lại quyền khi đọc và khi xác nhận. Nguồn RAG phải còn công khai trước khi gửi. Khi model không tổng hợp hợp lệ, Agent có thể trả `partial` với trích đoạn nguồn đã kiểm và mã nguyên nhân.
+
+**Admin theo dõi lượt Agent** · [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76) và [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77). Danh sách lượt Agent chỉ trả metadata để chọn lượt. Chi tiết dùng phiên Admin và `Cache-Control: no-store`. API mở trực tiếp, không nhận lý do và không tạo nhật ký truy cập khi mở. Chưa có phiên → 401, sai vai → 403, UUID hoặc lượt không tồn tại → lỗi theo quy ước route Admin hiện có.
+
+Danh sách trả `items: [{requestId,role,startedAt,outcome,toolCount}]`, mới nhất trước theo `startedAt` và `requestId`. `limit` là số nguyên 1–100, mặc định 25. `cursor` do server cấp, FE chuyển nguyên giá trị `nextCursor` để tải trang kế. `nextCursor:null` khi hết kết quả. Cursor hoặc limit sai → 400. Cả danh sách và chi tiết dùng `Cache-Control: no-store`.
+
+`AdminAgentRequestDetail` gồm `{requestId,role,startedAt,outcome,contentState,userMessage,assistantMessage,steps}`. `role` là `guest|user|verifier|admin`, `outcome` là `running|completed|failed|cancelled`. `contentState` là `available|unavailable`. Khi available, `userMessage` là nguyên văn tin nhắn User/Verifier gửi và `assistantMessage` là đúng nội dung văn bản đã phát hành, gồm hỏi lại hoặc từ chối. Lượt lỗi trước khi có lời đáp trả `assistantMessage:null`. Với guest, Admin gửi chat hoặc nội dung đã xóa/hết hạn, cả hai field là null. Giữ chính sách hết hạn Agent 90 ngày từ tin nhắn cuối của hội thoại. Mỗi bước có `{tool,startedAt,durationMs,status,errorCode}`, theo thứ tự thực thi. Không trả đối số, dữ liệu thô từ tool hoặc prompt nội bộ. FE render dưới dạng văn bản thuần. Lượt Chat RAG tiếp tục theo contract US-9.
+
+**Tích hợp giai đoạn 2.** `ChatWidget` gọi route model/chat và gửi bản nháp qua PATCH/confirm. Dashboard và hộp thoại bàn giao truyền ID khoản góp. ReviewPanel truyền ID dự án và lần nộp đang xem. Bảng Request gần nhất trong tab Trợ lý hỏi đáp gộp lượt từ API RAG và Agent, áp dụng cùng khoảng thời gian và xếp mới nhất trước. Mỗi loại lượt mở API chi tiết tương ứng. Nội dung Agent được tải khi mở chi tiết. Số liệu tổng hợp trên tab hiện dùng dữ liệu RAG. Lịch sử User theo SCRUM-61/62 dùng màn chat xuyên suốt và chính sách xóa tự động bên dưới. Thống kê Agent còn theo SCRUM-74/75. Job retention xử lý thời hạn nội dung trong phạm vi SCRUM-78.
 
 ### Chủ dự án tự đóng góp (SCRUM-39/40)
 
@@ -941,3 +1059,43 @@ Trong Postman, chạy **Open verification dossier** bằng phiên Verifier trư�
 Chứng từ tự góp lưu riêng cùng giao dịch ghi khoản và nhật ký. API công khai trả số lượng, trạng thái và nhãn nguồn, còn ảnh gốc được giữ riêng. Khoản tiền tự góp đi thẳng vào thực nhận và sổ thu theo hạng mục.
 
 Ví dụ `?needItemId=66f04d54-10a0-4ec0-a426-6813dc1743d3&quantity=500000` cùng header `Idempotency-Key: 0af939be-88e7-4873-bbeb-0f505ceb0081` và ảnh chuyển khoản. Lần đầu trả 201 với DTO Contribution, thêm `"source":"owner_declared"` và `"status":"confirmed"`. Retry cùng khóa, nội dung và ảnh trả 200 với cùng ID. Dùng lại khóa với dữ liệu khác trả 409 `IDEMPOTENCY_CONFLICT`. Các lỗi khác gồm 400 sai định dạng, 401 thiếu phiên, 403 sai vai hoặc sai chủ, 404 dự án riêng ngoài phạm vi đọc hoặc hạng mục không thuộc dự án, 409 dự án ngừng nhận, 413 file quá lớn và 422 vượt phần còn thiếu. Dữ liệu cũ giữ nguyên nguồn nếu chưa có căn cứ phân loại.
+
+## Lịch sử User và theo dõi theo yêu cầu · SCRUM-61/62/76/77/78
+
+Thay thế phạm vi trước đây về tự xóa và danh sách hội thoại. User có một luồng chỉ đọc theo tài khoản. Verifier và khách không có API lịch sử cá nhân. Hết hạn 90 ngày từ tin cuối của phiên. Admin xem từng request cũ và gộp các request User mới theo interactionId.
+
+Thời điểm dùng chuỗi ISO UTC, ID mới dùng UUID. Tất cả API riêng tư trả `Cache-Control: no-store`. Cursor là chuỗi opaque, sai định dạng trả 400. Client lấy chủ tài khoản từ phiên xác thực. Các trường tùy chọn bên dưới được ghi bằng dấu `?`.
+
+| Method/path | Request | Thành công |
+|---|---|---|
+| GET `/api/agent/history` | `before?: cursor, limit?: int` mặc định 30, tối đa 100 | 200 `{items:HistoryEvent[],nextCursor:string\|null}`. Tải trang mới nhất, items trong trang từ cũ đến mới. Trang cũ dùng nextCursor. |
+| GET `/api/agent/interactions/pending` | Phiên User, `cursor?,limit?` mặc định 30, tối đa 100 | 200 `{items:PendingInteraction[],nextCursor:string\|null}`, sắp theo thời điểm cập nhật mới nhất và ID. Gồm câu hỏi cuối/choices hoặc nháp được kiểm lại, kể cả khi việc nằm ngoài trang tin mới nhất. |
+| POST `/api/agent/chat` | DTO hiện có cộng `clientMessageId?:UUID, interactionId?:UUID` | 200 `AgentChatResult` cộng `interactionId?:UUID`, `interactionStatus?` và lựa chọn việc nếu cần. Caller cũ vẫn hợp lệ. FE mới luôn gửi khóa chống trùng. |
+| PATCH `/api/agent/drafts/:id` và POST `/api/agent/drafts/:id/confirm` | Giữ request hiện có dùng version | Giữ DTO và HTTP hiện hành. Server tra liên kết từ draft, ghi sự kiện vào đúng việc. |
+| GET `/api/admin/ai-usage/agent/activity` | `from?,to?` ISO, `cursor?,limit?`, mặc định 25, tối đa 100 | 200 `{items:ActivityRow[],nextCursor}`. Một dòng mỗi việc; các request chưa gắn việc trả kiểu `request`. |
+| GET `/api/admin/ai-usage/agent/interactions/:id` | Phiên Admin | 200 `{interactionId,status,contentState,events,requests}`. Request chứa metadata, tool và độ trễ. Sau hạn chỉ có metadata. Chi tiết request legacy vẫn dùng route cũ. |
+
+`HistoryEvent` gồm `id:string, occurredAt:string, role:user|assistant|system, kind:message|draft|action, text:string, interactionId:UUID|null`; `draftId?` chỉ là tham chiếu, chỉ thẻ đã kiểm lại mới cho thao tác. `PendingInteraction` gồm `interactionId, status, version, prompt, choices?, draft?`. `ActivityRow` gồm `kind:interaction|request, id, role, startedAt, updatedAt, status, requestCount, toolCount`. Với một việc, requestCount đếm request thực, toolCount tổng hợp theo quy ước hiện hành. Bảng lọc/xếp theo updatedAt, dùng ID phá hòa. Với request cũ dùng startedAt khi thiếu mốc khác.
+
+Ví dụ User gửi phần bổ sung sau khi mở lại, đã chọn đúng câu đang chờ:
+
+```json
+{"message":"Khoản góp cho Hoa Mai","interactionId":"90000000-0000-4000-8000-000000000001","clientMessageId":"90000000-0000-4000-8000-000000000002"}
+```
+
+Ví dụ phản hồi trang lịch sử có một tin cũ còn hạn:
+
+```json
+{"items":[{"id":"legacy:90000000-0000-4000-8000-000000000003:user","occurredAt":"2026-12-06T01:00:00Z","role":"user","kind":"message","text":"Cho tôi xem các khoản góp của mình.","interactionId":null}],"nextCursor":null}
+```
+
+Lỗi trong contract: 401 hết phiên; 403 sai vai; 404 cùng một phản hồi cho ID của tài khoản khác, đã hết hạn hoặc không tồn tại; 409 cho version cũ, nháp/đối tượng đổi trạng thái hoặc khóa gửi lại với nội dung khác. Khi kết quả xác nhận chưa rõ, FE tải trạng thái nghiệp vụ trước khi cho gửi lại. Mở lịch sử được khi model lỗi. Khi lỗi tải trang cũ, giữ các tin đã hiển thị.
+
+
+**Chọn việc sau câu hỏi làm rõ.** Response có thể có `interactionChoices?: {id,label}[]`. Trong lịch sử, một sự kiện còn chờ chọn có `resolution?: {requestId,message,choices}`. Gửi lại tin với `interactionId` đã chọn và `resolvesRequestId` của câu hỏi làm rõ. Server kiểm chủ, hạn, tập lựa chọn và khóa bản ghi, rồi gắn request ban đầu vào việc đã chọn. Một lần gửi có chủ ý dùng một clientMessageId. Khóa trùng đang xử lý trả 409 AGENT_MESSAGE_PENDING; đổi nội dung trả 409 AGENT_MESSAGE_CONFLICT. Caller tải lại khi nhận AGENT_INTERACTION_CHANGED.
+
+Khi User chọn câu đang chờ, gửi thêm `expectedInteractionVersion?: integer >= 1` theo dữ liệu đã hiển thị. Server khóa yêu cầu và trả 409 AGENT_INTERACTION_CHANGED nếu máy khác đã xử lý trước.
+
+`HistoryEvent.expiresAt` là thời điểm hết hạn của phiên chứa sự kiện. FE dùng thời điểm này để thu hồi nội dung đang mở. Sau lựa chọn rõ ràng, câu hỏi bổ sung dùng lịch sử do server đọc từ đúng yêu cầu.
+
+**Tích hợp giai đoạn 2, cập nhật 06/12/2026.** Migration `0036_agent_user_history` đã áp dụng trên Supabase và kiểm lại journal 37/37. Kiểm thử chức năng trên môi trường thử đạt 25/25 ca backend và 11/11 ca Edge. Phát hành FE/BE và nghiệm thu trên môi trường sử dụng còn chờ.

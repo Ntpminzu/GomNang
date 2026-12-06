@@ -1,3 +1,4 @@
+import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, after, test } from 'node:test'
@@ -49,7 +50,7 @@ test('guide retrieval uses persisted vectors and current async signature', async
 
 async function deps(complete: () => Promise<string>, sources: Parameters<typeof buildChatChunks>[0] = []): Promise<ChatDeps> {
   await createIndex(opened.db, fixtureEmbedder, buildChatChunks(sources))
-  return { db: opened.db, embedder: fixtureEmbedder,
+  return { guard: fixtureGuard, db: opened.db, embedder: fixtureEmbedder,
     model: { name: 'test', client: { async complete() { return fixtureCompletion(await complete()) } } } }
 }
 test('listing requests use retrieval and call the model with bounded sources', async () => {
