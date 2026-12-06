@@ -135,3 +135,5 @@ Backup dữ liệu trước khi ghi. Từ thư mục gốc chạy `npm.cmd run d
 0019 thêm projects.hidden_at/hidden_by/hidden_reason và bảng admin_actions có RLS. Dự án cũ mặc định chưa ẩn, log cũ không được suy đoán/backfill. 0020 chặn UPDATE/DELETE/TRUNCATE admin_actions. Runner profile cũ được ghim tới0018 để không tự triển khai thay đổi quản trị.
 
 Sau triển khai khởi động lại BE, kiểm health, admin actions/projects, hide/restore trên dữ liệu thử được phép, và quyền file/SSE/RAG theo [Postman](postman-scrum-71-69.md). Xem [evidence](evidence/scrum-71-69-verification.md) để phân biệt các checks local với kiểm PostgreSQL/môi trường thật còn chờ.
+
+Migration 0037 (khóa tài khoản, báo cáo dự án; 06/12/2026): `npm run db:deploy:account-reports -w gomnang-api` xem trước, thêm `-- --apply` để sao lưu bằng `pg_dump` rồi áp trong một transaction. Máy không cài PostgreSQL thì đặt `PG_DUMP_DOCKER=postgres:17-alpine` để chạy `pg_dump` trong Docker. Đã áp lên Supabase ngày 06/12/2026: journal 38/38, dữ liệu cũ giữ nguyên, bảng `project_reports` bật RLS và thu quyền `anon`/`authenticated`.

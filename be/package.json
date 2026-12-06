@@ -32,7 +32,8 @@
     "db:reset": "node -e \"require('node:fs').rmSync('.data', { recursive: true, force: true })\"",
     "eval:guard": "node scripts/eval-guard.ts",
     "benchmark:guard": "node scripts/benchmark-guard.ts",
-    "db:deploy:chat-guard": "node --env-file-if-exists=.env scripts/deploy-chat-guard-schema.ts"
+    "db:deploy:chat-guard": "node --env-file-if-exists=.env scripts/deploy-chat-guard-schema.ts",
+    "db:deploy:account-reports": "node --env-file-if-exists=.env scripts/deploy-account-reports-schema.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",

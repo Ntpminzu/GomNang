@@ -22,4 +22,14 @@ CREATE UNIQUE INDEX "project_reports_pending_unique" ON "project_reports" USING 
 CREATE INDEX "project_reports_reporter_at_idx" ON "project_reports" USING btree ("reporter_id","created_at");--> statement-breakpoint
 CREATE INDEX "project_reports_status_at_idx" ON "project_reports" USING btree ("status","created_at");--> statement-breakpoint
 ALTER TABLE "admin_actions" ADD CONSTRAINT "admin_actions_action_valid" CHECK ("admin_actions"."action" IN ('project_hidden', 'project_restored', 'verifier_created', 'user_locked', 'user_unlocked'));--> statement-breakpoint
-ALTER TABLE "admin_actions" ADD CONSTRAINT "admin_actions_target_valid" CHECK (("admin_actions"."action" IN ('project_hidden', 'project_restored') AND "admin_actions"."target_type" = 'project') OR ("admin_actions"."action" IN ('verifier_created', 'user_locked', 'user_unlocked') AND "admin_actions"."target_type" = 'user'));
+ALTER TABLE "admin_actions" ADD CONSTRAINT "admin_actions_target_valid" CHECK (("admin_actions"."action" IN ('project_hidden', 'project_restored') AND "admin_actions"."target_type" = 'project') OR ("admin_actions"."action" IN ('verifier_created', 'user_locked', 'user_unlocked') AND "admin_actions"."target_type" = 'user'));--> statement-breakpoint
+REVOKE ALL ON TABLE public.project_reports FROM PUBLIC;
+--> statement-breakpoint
+DO $$ BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN
+    REVOKE ALL ON TABLE public.project_reports FROM anon;
+  END IF;
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN
+    REVOKE ALL ON TABLE public.project_reports FROM authenticated;
+  END IF;
+END $$;
