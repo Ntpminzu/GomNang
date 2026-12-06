@@ -92,6 +92,21 @@ test('Admin directly reads eligible Agent messages and ordered metadata while gu
   assert.equal(guestDetail.userMessage, null)
   assert.equal((await db.select().from(adminActions)).length, 0)
 
+  // SCRUM-74/77: nhật ký tool lọc theo tool/kết quả, thống kê Agent đếm đúng lần gọi.
+  const toolPath = '/api/admin/ai-usage/agent/tool-calls'
+  assert.equal((await get(toolPath, user)).status, 403)
+  const errors = await (await get(toolPath + '?status=error', admin)).json() as { items: { requestId: string; tool: string; step: number; errorCode: string | null }[] }
+  assert.deepEqual(errors.items.map(item => [item.requestId, item.tool, item.step, item.errorCode]), [[created.requestId, 'getProjectProgress', 2, 'AGENT_TARGET_UNAVAILABLE']])
+  const firstTool = await (await get(toolPath + '?limit=1&tool=findProjects', admin)).json() as { items: { tool: string }[]; nextCursor: string | null }
+  assert.deepEqual([firstTool.items.map(item => item.tool), firstTool.nextCursor], [['findProjects'], null])
+  assert.equal((await get(toolPath + '?tool=unknownTool', admin)).status, 400)
+  assert.equal((await get(toolPath + '?cursor=invalid', admin)).status, 400)
+  const usage = await (await get('/api/admin/ai-usage?period=24h', admin)).json() as { agent: Record<string, number> }
+  assert.equal(usage.agent.toolCalls, 2)
+  assert.equal(usage.agent.toolOk, 1)
+  assert.equal(usage.agent.toolError, 1)
+  assert.ok(usage.agent.requests >= 3)
+
   const future = new Date(Date.now() + 90 * 86_400_000 + 10_000)
   assert.equal((await getAgentRequestDetail(db, created.requestId, future)).contentState, 'unavailable')
   assert.equal(await purgeExpiredAgentContent(db, future), 2)

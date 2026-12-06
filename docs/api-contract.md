@@ -1099,3 +1099,14 @@ Khi User chọn câu đang chờ, gửi thêm `expectedInteractionVersion?: inte
 `HistoryEvent.expiresAt` là thời điểm hết hạn của phiên chứa sự kiện. FE dùng thời điểm này để thu hồi nội dung đang mở. Sau lựa chọn rõ ràng, câu hỏi bổ sung dùng lịch sử do server đọc từ đúng yêu cầu.
 
 **Tích hợp giai đoạn 2, cập nhật 06/12/2026.** Migration `0036_agent_user_history` đã áp dụng trên Supabase và kiểm lại journal 37/37. Kiểm thử chức năng trên môi trường thử đạt 25/25 ca backend và 11/11 ca Edge. Phát hành FE/BE và nghiệm thu trên môi trường sử dụng còn chờ.
+
+## Thống kê Agent và nhật ký gọi tool · SCRUM-74/75/77 (Khanh, 06/12/2026)
+
+Bổ sung vào API theo dõi Agent của An; các route cũ giữ nguyên. Phiên Admin, `Cache-Control: no-store`; chưa đăng nhập 401, vai khác 403.
+
+| Method/path | Request | Response |
+| --- | --- | --- |
+| GET `/api/admin/ai-usage` | Như cũ | Thêm khối `agent: {requests, completed, failed, cancelled, running, toolCalls, toolOk, toolDenied, toolError}` đếm `agent_requests` có `startedAt` trong khoảng đo và các bước trong `agent_request_steps`. Lượt Agent chưa đo thời gian/token toàn lượt nên FE hiện "—". Tỷ lệ tool thành công = `toolOk / toolCalls`, mẫu số 0 thì "—". |
+| GET `/api/admin/ai-usage/agent/tool-calls` | `limit` 1–100 (mặc định 25), `cursor?` opaque, `tool?` thuộc `AGENT_TOOLS`, `status? = ok/denied/error`, `role? = guest/user/verifier/admin`, `from?`/`to?` ISO có múi giờ (theo thời điểm bắt đầu bước) | 200 `{items: AdminAgentToolCall[], nextCursor}`; mỗi item `{requestId, step, role, tool, startedAt, durationMs, status, errorCode, interactionId}`, mới nhất trước. Không trả đối số hay kết quả tool. Query sai hoặc cursor sai → 400 `BAD_REQUEST`. |
+
+FE: trang **Mức sử dụng AI** có thẻ **Agent theo vai trò** và tab **Nhật ký tool** (lọc tool, kết quả, vai trò; bấm mã lượt mở chi tiết lượt Agent hiện có). Kiểm chứng: test tích hợp `admin-agent-requests.test.ts`, Playwright `agent-flow.spec.ts`.

@@ -14,7 +14,8 @@ import { adminChatRequestId } from './admin.schema.ts'
 import { getChatRequestDetail } from './admin.chat-requests.repository.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
 import { z } from 'zod'
-import { getAgentRequestDetail, listAgentRequests } from './admin.agent-requests.repository.ts'
+import { getAgentRequestDetail, listAgentRequests, listAgentToolCalls } from './admin.agent-requests.repository.ts'
+import { AGENT_TOOLS } from '@gomnang/domain/agent.ts'
 
 import { listActivity, interactionDetail } from './admin.agent-activity.repository.ts'
 
@@ -70,6 +71,11 @@ export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
   })
   router.get('/api/admin/ai-usage/agent/interactions/:id', validateId('AGENT_INTERACTION_NOT_FOUND', 'Không tìm thấy yêu cầu.'), async (_req, res) => {
     res.json(await interactionDetail(deps.db, idOf(res)))
+  })
+  const toolCallsQuery = agentRequestsQuery.extend({ tool: z.enum(AGENT_TOOLS).optional(), status: z.enum(['ok', 'denied', 'error']).optional(),
+    role: z.enum(['guest', 'user', 'verifier', 'admin']).optional(), from: z.iso.datetime({ offset: true }).optional(), to: z.iso.datetime({ offset: true }).optional() })
+  router.get('/api/admin/ai-usage/agent/tool-calls', validateQuery(toolCallsQuery), async (_req, res) => {
+    res.json(await listAgentToolCalls(deps.db, inputOf<z.output<typeof toolCallsQuery>>(res)))
   })
   const agentRequestsPath = '/api/admin/ai-usage/agent/requests'
   router.get(agentRequestsPath, validateQuery(agentRequestsQuery), async (_req, res) => {

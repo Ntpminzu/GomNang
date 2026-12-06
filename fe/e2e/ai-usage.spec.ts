@@ -28,6 +28,8 @@ test('admin sees recorded requests, date filters, errors/retry and mobile metada
   await login(page)
   const chat = await page.request.post('/api/chat', { data: { message: 'Cách tạo dự án?', history: [] } })
   expect(chat.status()).toBe(200)
+  // Admin có nhiều mục nên điều hướng nằm trong menu ở mọi khổ màn hình.
+  await page.getByRole('button', { name: /^Mở menu/ }).click()
   await page.getByRole('link', { name: 'Mức sử dụng AI', exact: true }).first().click()
   await expect(page.getByRole('status').filter({ hasText: 'Khoảng đã áp dụng' })).toBeVisible()
   await expect(page.getByText('RAG_ANSWERED · HTTP 200', { exact: true }).first()).toBeVisible()
@@ -129,7 +131,7 @@ test('two AI roles: role cards and gatekeeper tab with outcomes and recent asses
   }
   await page.route('**/api/admin/ai-usage?*', (route) => route.fulfill({ json: { ...data, assessment } }))
   await page.goto('/admin/ai-usage')
-  const cards = page.getByRole('region', { name: 'Hai vai AI' })
+  const cards = page.getByRole('region', { name: 'Các vai AI' })
   await expect(cards.getByRole('heading', { name: 'Trợ lý hỏi đáp' })).toBeVisible()
   await expect(cards.getByRole('heading', { name: 'Người gác cổng' })).toBeVisible()
   await expect(cards.getByText('67%')).toBeVisible()

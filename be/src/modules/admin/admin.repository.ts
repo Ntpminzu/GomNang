@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import type { Db, Exec } from '../../infrastructure/database/client.ts'
 import { aiRequests as q, chatRequestContents, chatRequests as r, projects, users } from '../../infrastructure/database/schema.ts'
-import type { AiUsage, AiUsagePeriod, AssessmentUsage, GuardUsage } from '@gomnang/domain/ai-usage.ts'
+import type { AgentUsage, AiUsage, AiUsagePeriod, AssessmentUsage, GuardUsage } from '@gomnang/domain/ai-usage.ts'
 import { availableChatContent, getChatStageLatency } from './admin.chat-requests.repository.ts'
 export async function listVerifiers(exec: Exec) {
   const rows = await exec.select({ id: users.id, name: users.displayName, email: users.email, createdAt: users.createdAt })
@@ -46,6 +46,7 @@ export async function getAiUsage(db: Db, period: AiUsagePeriod, includeChatMessa
     }).from(r).leftJoin(chatRequestContents, includeChatMessages ? availableChatContent : sql`false`)
       .where(where).orderBy(desc(r.startedAt), desc(r.requestId)).limit(50)
     const assessment = await assessmentUsage(tx, period)
+    const agent = await agentUsage(tx, period)
     const guard = await guardUsage(tx, period)
     const chatStageLatency = await getChatStageLatency(tx, where)
     return {
@@ -60,7 +61,7 @@ export async function getAiUsage(db: Db, period: AiUsagePeriod, includeChatMessa
         avgEmbeddingPerMeasuredRequest: row.avgEmbeddingPerMeasuredRequest },
       cost: { kind: 'local-no-api-bill' }, tools: { tracked: false }, byReason,
       recent: recent.map((item) => ({ ...item, startedAt: item.startedAt.toISOString() })),
-      assessment,
+      assessment, agent,
       guard,
       chatStageLatency,
     }
@@ -147,4 +148,24 @@ async function assessmentUsage(tx: Exec, period: AiUsagePeriod): Promise<Assessm
     byVersion, byOutcome,
     recent: recent.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
   }
+}
+
+/** SCRUM-74: đếm lượt Agent theo kết quả và lần gọi tool theo trạng thái từ agent_request_steps. */
+async function agentUsage(tx: Exec, period: AiUsagePeriod): Promise<AgentUsage> {
+  const result = await tx.execute(sql`
+    select count(*)::int as requests,
+      (count(*) filter (where r.outcome = 'completed'))::int as completed,
+      (count(*) filter (where r.outcome = 'failed'))::int as failed,
+      (count(*) filter (where r.outcome = 'cancelled'))::int as cancelled,
+      (count(*) filter (where r.outcome = 'running'))::int as running,
+      coalesce(sum(t.calls), 0)::int as "toolCalls", coalesce(sum(t.ok), 0)::int as "toolOk",
+      coalesce(sum(t.denied), 0)::int as "toolDenied", coalesce(sum(t.error), 0)::int as "toolError"
+    from agent_requests r
+    left join lateral (
+      select count(*) as calls, count(*) filter (where e->>'status' = 'ok') as ok,
+        count(*) filter (where e->>'status' = 'denied') as denied, count(*) filter (where e->>'status' = 'error') as error
+      from agent_request_steps s, jsonb_array_elements(s.steps) e where s.request_id = r.id
+    ) t on true
+    where r.started_at >= ${new Date(period.from).toISOString()}::timestamptz and r.started_at < ${new Date(period.to).toISOString()}::timestamptz`)
+  return (result as { rows: AgentUsage[] }).rows[0]
 }

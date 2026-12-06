@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { AdminAgentRequestDetail, AdminAgentRequestSummary } from '@gomnang/domain/agent.ts'
+import type { AdminAgentToolCall } from '@gomnang/domain/ai-usage.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
 import type { Db } from '../../infrastructure/database/client.ts'
 import { agentConversations as conversations, agentRequestContents as contents, agentRequestSteps as steps, agentRequests as requests } from '../../infrastructure/database/schema.ts'
@@ -51,4 +52,36 @@ export async function getAgentRequestDetail(db: Db, requestId: string, now = new
     return adminAgentRequestDetail.parse({ ...base, contentState: 'available', userMessage: safeHistoryText(row.userMessage), assistantMessage: row.assistantMessage && safeHistoryText(row.assistantMessage) })
   }
   return adminAgentRequestDetail.parse({ ...base, contentState: 'unavailable', userMessage: null, assistantMessage: null })
+}
+
+const toolCursor = z.tuple([z.iso.datetime(), z.uuid(), z.number().int().min(1)])
+export type ToolCallQuery = { limit: number; cursor?: string; tool?: string; status?: 'ok' | 'denied' | 'error'; role?: AdminAgentToolCall['role']; from?: string; to?: string }
+
+/** SCRUM-76/77: mỗi dòng là một lần gọi tool (thứ tự `step` trong lượt), mới nhất trước; chỉ metadata đã lưu ở agent_request_steps. */
+export async function listAgentToolCalls(db: Db, input: ToolCallQuery): Promise<{ items: AdminAgentToolCall[]; nextCursor: string | null }> {
+  let cursor: z.output<typeof toolCursor> | null = null
+  if (input.cursor) {
+    try { cursor = toolCursor.parse(JSON.parse(Buffer.from(input.cursor, 'base64url').toString('utf8'))) }
+    catch { throw new HttpError(400, 'BAD_REQUEST', 'Vị trí trang nhật ký tool không hợp lệ.') }
+  }
+  const at = sql`(e.value->>'startedAt')::timestamptz`
+  const filters = [
+    input.tool ? sql`e.value->>'tool' = ${input.tool}` : undefined,
+    input.status ? sql`e.value->>'status' = ${input.status}` : undefined,
+    input.role ? sql`r.role = ${input.role}` : undefined,
+    input.from ? sql`${at} >= ${input.from}::timestamptz` : undefined,
+    input.to ? sql`${at} < ${input.to}::timestamptz` : undefined,
+    cursor ? sql`(${at}, r.id, e.ordinality) < (${cursor[0]}::timestamptz, ${cursor[1]}::uuid, ${cursor[2]})` : undefined,
+  ].filter(Boolean)
+  const result = await db.execute(sql`
+    select r.id as "requestId", e.ordinality::int as step, r.role, e.value->>'tool' as tool, ${at} as "startedAt",
+      (e.value->>'durationMs')::float8 as "durationMs", e.value->>'status' as status, e.value->>'errorCode' as "errorCode", r.interaction_id as "interactionId"
+    from agent_requests r join agent_request_steps s on s.request_id = r.id
+    cross join lateral jsonb_array_elements(s.steps) with ordinality e
+    ${filters.length ? sql`where ${sql.join(filters as ReturnType<typeof sql>[], sql` and `)}` : sql``}
+    order by ${at} desc, r.id desc, e.ordinality desc limit ${input.limit + 1}`)
+  const rows = (result as { rows: (Omit<AdminAgentToolCall, 'startedAt'> & { startedAt: Date | string })[] }).rows
+  const items = rows.slice(0, input.limit).map((row) => ({ ...row, startedAt: new Date(row.startedAt).toISOString() }))
+  const last = items.at(-1)
+  return { items, nextCursor: last && rows.length > input.limit ? Buffer.from(JSON.stringify([last.startedAt, last.requestId, last.step])).toString('base64url') : null }
 }

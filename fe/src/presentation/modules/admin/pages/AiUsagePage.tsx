@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { MessagesSquare, ShieldCheck } from 'lucide-react'
+import { Bot, MessagesSquare, ShieldCheck } from 'lucide-react'
 import type { AiUsage } from '@gomnang/domain/ai-usage.ts'
 import { request } from '@/libs/api/client.ts'
 import { refreshSession } from '@/libs/api/http/auth.ts'
@@ -13,6 +13,7 @@ import { NativeSelect, NativeSelectOption } from '@/presentation/components/ui/n
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/components/ui/tabs.tsx'
 import { AssessmentUsageView } from '../components/AssessmentUsageView.tsx'
 import { ChatUsageView } from '../components/ChatUsageView.tsx'
+import { AgentToolCallsView } from '../components/AgentToolCallsView.tsx'
 import { dateTime, number, percent, seconds } from '../components/usage-format.ts'
 
 export default function AiUsagePage() {
@@ -47,7 +48,7 @@ function UsageDashboard() {
   }
   return <div className="space-y-6">
     <PageHeader eyebrow="Quản trị" title="Mức sử dụng AI"
-      description="Theo dõi câu hỏi của người dùng, thời gian xử lý Chat và lượt đánh giá hồ sơ." />
+      description="Theo dõi câu hỏi của người dùng, thời gian xử lý Chat, lượt Agent, nhật ký gọi tool và lượt đánh giá hồ sơ." />
     <form onSubmit={submit} className="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4">
       <Field id="usage-period" label="Khoảng đo" className="w-full sm:w-48"><NativeSelect id="usage-period" className="h-10 w-full" value={mode} onChange={(e) => setMode(e.target.value)}>
         <NativeSelectOption value="24h">24 giờ qua</NativeSelectOption><NativeSelectOption value="7d">7 ngày qua</NativeSelectOption>
@@ -70,16 +71,18 @@ function UsageDashboard() {
           <TabsList className="w-max">
             <TabsTrigger value="chat">Trợ lý hỏi đáp</TabsTrigger>
             <TabsTrigger value="assessment">Người gác cổng ({number(data.assessment.totals.requests)})</TabsTrigger>
+            <TabsTrigger value="tools">Nhật ký tool ({number(data.agent.toolCalls)})</TabsTrigger>
           </TabsList>
         </div>
         <TabsContent value="chat"><ChatUsageView data={data} onRefresh={() => setAttempt(value => value + 1)} /></TabsContent>
         <TabsContent value="assessment"><AssessmentUsageView data={data.assessment} /></TabsContent>
+        <TabsContent value="tools"><AgentToolCallsView period={data.period} /></TabsContent>
       </Tabs>
     </>}
   </div>
 }
 
-/** Hai vai AI cạnh nhau để so nhanh: lượt gọi, tỷ lệ thành công, thời gian, token. */
+/** Các vai AI cạnh nhau để so nhanh: lượt gọi, tỷ lệ thành công, thời gian, token. */
 function RoleCards({ data }: { data: AiUsage }) {
   const chat = data.totals, a = data.assessment
   const roles = [
@@ -89,8 +92,12 @@ function RoleCards({ data }: { data: AiUsage }) {
     { key: 'assessment', icon: ShieldCheck, title: 'Người gác cổng', subtitle: 'Structured output gợi ý điểm cần hỏi lại cho người xác minh',
       requests: a.totals.requests, ok: a.totals.ok, okLabel: 'đúng khuôn', failed: a.totals.failed + a.totals.invalidOutput,
       avgMs: a.latency.avgMs, tokens: a.tokens.avgPerRequest },
+    // SCRUM-74: lượt Agent chưa đo thời gian/token toàn lượt nên hiện "—"; tỷ lệ tool có mẫu số riêng.
+    { key: 'agent', icon: Bot, title: 'Agent theo vai trò', subtitle: `Gọi tool: ${number(data.agent.toolCalls)} · thành công ${percent(data.agent.toolOk, data.agent.toolCalls)} · bị chặn ${number(data.agent.toolDenied)}`,
+      requests: data.agent.requests, ok: data.agent.completed, okLabel: 'hoàn tất', failed: data.agent.failed,
+      avgMs: null, tokens: null },
   ]
-  return <section className="grid gap-4 md:grid-cols-2" aria-label="Hai vai AI">
+  return <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Các vai AI">
     {roles.map(({ key, icon: Icon, ...r }) => (
       <article key={key} className="rounded-xl border bg-card p-5">
         <div className="flex items-start gap-3">

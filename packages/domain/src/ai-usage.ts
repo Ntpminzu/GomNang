@@ -40,6 +40,8 @@ export type AiUsage = {
     promptVersion: string; queryPromptVersion: string; modelCalls: number; embeddingCalls: number;
     inputTokens: number | null; outputTokens: number | null; thinkingTokens: number | null;
     totalTokens: number | null; embeddingTokens: number | null; latencyMs: number }[]
+  /** SCRUM-74: lượt Agent và lần gọi tool trong cùng khoảng đo. Tỷ lệ tính ở FE với mẫu số toolCalls. */
+  agent: AgentUsage
   /** Năng lực AI thứ hai (US-8): người gác cổng đánh giá hồ sơ, đọc từ bảng ai_requests. */
   assessment: AssessmentUsage
 }
@@ -62,4 +64,14 @@ export type GuardUsage = {
   stageFailures: { precheck: number; classifier: number; judge: number }
   latency: Record<'queue' | 'precheck' | 'classifier' | 'judge' | 'total', GuardLatency>
   judgeTokens: { input: number | null; output: number | null; total: number | null; denominator: number }
+}
+
+export type AgentUsage = {
+  requests: number; completed: number; failed: number; cancelled: number; running: number
+  toolCalls: number; toolOk: number; toolDenied: number; toolError: number
+}
+/** SCRUM-76/77: một lần gọi tool, chỉ metadata (không đối số, không kết quả). */
+export type AdminAgentToolCall = {
+  requestId: string; step: number; role: 'guest' | 'user' | 'verifier' | 'admin'; tool: string
+  startedAt: string; durationMs: number; status: 'ok' | 'denied' | 'error'; errorCode: string | null; interactionId: string | null
 }
