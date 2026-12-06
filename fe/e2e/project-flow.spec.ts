@@ -103,6 +103,56 @@ async function loginAs(page: Page, email: string) {
   await expect(page.getByRole('button', { name: `Tài khoản: ${session.user.name}` })).toBeVisible()
 }
 
+test('SCRUM-65–68/73/81: báo cáo dự án, admin xử lý, khóa rồi mở khóa tài khoản', async ({ page, browser }) => {
+  test.setTimeout(120_000)
+  const text = `Cần kiểm tra thông tin dự án mẫu trong thử nghiệm ${crypto.randomUUID().slice(0, 8)}.`
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAs(page, 'an@gomnang.test')
+  await page.goto(`/projects/${DEMO_IDS.projects.hoaMai}`)
+  await page.getByRole('button', { name: 'Báo cáo dự án', exact: true }).click()
+  const report = page.getByRole('dialog')
+  await report.getByLabel('Loại báo cáo').selectOption('thong_tin_sai')
+  await report.getByLabel('Mô tả vấn đề').fill(text)
+  await report.getByRole('button', { name: 'Gửi báo cáo' }).click()
+  await expect(report).toHaveCount(0)
+  await page.getByRole('button', { name: 'Báo cáo dự án', exact: true }).click()
+  await page.getByRole('dialog').getByLabel('Mô tả vấn đề').fill(text)
+  await page.getByRole('dialog').getByRole('button', { name: 'Gửi báo cáo' }).click()
+  await expect(page.getByRole('dialog').getByText(/đã có báo cáo đang chờ/i)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('/me/reports')
+  await expect(page.getByText(text)).toBeVisible()
+  const admin = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  try {
+    await loginAs(admin, 'admin@e2e.test')
+    await admin.goto('/admin/reports?category=thong_tin_sai')
+    await expect(admin.getByLabel('Loại')).toHaveValue('thong_tin_sai')
+    const row = admin.getByRole('listitem').filter({ hasText: text })
+    await row.getByRole('button', { name: 'Bỏ qua' }).click()
+    await admin.getByRole('dialog').getByLabel('Lý do').fill('Thông tin đã được đối chiếu, không cần ẩn.')
+    await admin.getByRole('dialog').getByRole('button', { name: 'Bỏ qua' }).click()
+    await expect(row).toHaveCount(0)
+    await admin.goto('/admin/users?q=an%40gomnang.test&role=user')
+    await expect(admin.getByLabel('Tên hoặc email')).toHaveValue('an@gomnang.test')
+    await admin.getByRole('button', { name: /^Xem tài khoản/ }).click()
+    const detail = admin.getByRole('dialog')
+    await expect(detail.getByText(/Khoản tiền đang chờ/)).toBeVisible()
+    await detail.getByRole('button', { name: 'Khóa tài khoản' }).click()
+    await admin.getByLabel('Lý do').fill('Khóa thử trong kiểm thử tự động.')
+    await admin.getByRole('dialog', { name: 'Khóa tài khoản?' }).getByRole('button', { name: 'Khóa tài khoản' }).click()
+    await expect(detail.getByText(/Bị khóa/).first()).toBeVisible()
+    await page.goto('/me')
+    await expect(page).toHaveURL(/\/login/)
+    await expect(page.getByText('Tài khoản đã bị khóa. Liên hệ quản trị viên để được hỗ trợ.')).toBeVisible()
+    await detail.getByRole('button', { name: 'Mở khóa tài khoản' }).click()
+    await admin.getByLabel('Lý do').fill('Đã kiểm tra xong, mở khóa lại.')
+    await admin.getByRole('dialog', { name: 'Mở khóa tài khoản?' }).getByRole('button', { name: 'Mở khóa tài khoản' }).click()
+    await expect(detail.getByText(/Hoạt động/).first()).toBeVisible()
+    await expect(detail.getByText(/Khóa ·/)).toBeVisible()
+  } finally { await admin.close() }
+  await loginAs(page, 'an@gomnang.test')
+})
+
 test('SCRUM-26: chủ đăng cập nhật, bài thủ quỹ cũ vẫn đọc được qua HTTP', async ({ page, browser }) => {
   const url = `/projects/${DEMO_IDS.projects.hoaMai}?tab=updates`
   const postedBody = `Đợt phát cơm đã hoàn tất, nhóm đã bàn giao toàn bộ suất ăn cho mái ấm. ${crypto.randomUUID()}`
@@ -368,14 +418,21 @@ test('US-3 danh sách: tìm không dấu, bộ lọc nằm trên URL, tải lạ
   await expect(list.getByRole('heading', { name: '100 phần cơm cho mái ấm Hoa Mai' })).toBeVisible()
 })
 
-test('US-5 chứng từ: thủ quỹ tải ảnh rồi ghi chi; chờ duyệt thì khách không xem được, duyệt xong thì công khai', async ({ page }) => {
-  const ledger = `/projects/${DEMO_IDS.projects.hoaMai}?tab=ledger`
+test('SCRUM-54: chủ ghi chi có hiệu lực ngay, khách mở được chứng từ', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { base, needId, owner } = await publishedFixture(page, 'money')
+  const ledger = `${base.replace('/api', '')}?tab=ledger`
   const description = `E2E mua gas có chứng từ ${Date.now()}`
   // Ảnh PNG 1×1 thật: máy chủ kiểm loại theo byte đầu file.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
-  await loginAs(page, 'mai@gomnang.test')
+  const funded = await page.request.post(`${base}/owner-contributions?needItemId=${needId}&quantity=100`, {
+    headers: { ...owner, 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'image/png' }, data: png,
+  })
+  expect(funded.status()).toBe(201)
+  await loginAs(page, 'khanh@gomnang.test')
   await page.goto(ledger)
+  await expect(page.getByText('100 VND còn lại')).toBeVisible()
   await page.getByRole('button', { name: 'Ghi khoản chi' }).click()
   const dialog = page.getByRole('dialog', { name: 'Ghi khoản chi' })
   await dialog.getByLabel(/^Số tiền/).fill('20')
@@ -387,20 +444,12 @@ test('US-5 chứng từ: thủ quỹ tải ảnh rồi ghi chi; chờ duyệt th
   const row = page.getByRole('listitem').filter({ hasText: description })
   await expect(row.getByRole('button', { name: 'Xem chứng từ' })).toBeVisible()
 
-  const guest = await page.context().newPage()
+  await expect(row.getByRole('button', { name: 'Duyệt', exact: true })).toHaveCount(0)
+  await expect(page.getByText('80 VND còn lại')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  const guest = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await guest.goto(ledger)
-  await guest.getByRole('listitem').filter({ hasText: description }).getByRole('button', { name: 'Xem chứng từ' }).click()
-  await expect(guest.getByRole('dialog').getByText('Không tìm thấy file, hoặc bạn không có quyền xem.')).toBeVisible()
-
-  await loginAs(page, 'khanh@gomnang.test')
-  await page.goto(ledger)
-  await row.getByRole('button', { name: 'Xem chứng từ' }).click()
-  await expect(page.getByRole('dialog').getByRole('img', { name: 'Chứng từ hoa-don-gas.png' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await row.getByRole('button', { name: 'Duyệt' }).click()
-  await expect(row.getByText('Đã duyệt')).toBeVisible()
-
-  await guest.reload()
   await guest.getByRole('listitem').filter({ hasText: description }).getByRole('button', { name: 'Xem chứng từ' }).click()
   await expect(guest.getByRole('dialog').getByRole('img', { name: 'Chứng từ hoa-don-gas.png' })).toBeVisible()
   await guest.close()
@@ -469,20 +518,101 @@ test('owner contribution records completed goods and shows the declared source',
 })
 
 
-test('verifier compares a pending project change before approving', async ({ page }) => {
+async function publishedFixture(page: Page, kind: 'money' | 'goods') {
+  async function headers(email: string) {
+    const response = await page.request.post('/api/auth/login', { data: { email, password: E2E_PASSWORD } })
+    expect(response.status()).toBe(200)
+    return { authorization: `Bearer ${((await response.json()) as LoginResult).token}` }
+  }
+  const owner = await headers('khanh@gomnang.test')
+  const verifier = await headers('tam@gomnang.test')
+  const created = await page.request.post('/api/projects', { headers: owner, data: {
+    name: `E2E Nhóm 1 ${kind}`, goal: 'Mua và trao sách cho thư viện điểm trường.',
+    location: 'Điểm trường Linh Trung', beneficiaryGroup: 'Học sinh', startDate: '2026-09-14', endDate: '2027-02-01',
+    needItems: [{ label: 'Sách cho điểm trường', kind, unit: kind === 'money' ? 'VND' : 'cuốn', targetQty: 100_000 }],
+    ...(kind === 'money' ? { payout: { bankCode: 'VCB', accountName: 'TEST ONLY', accountNumber: '009008000' } } : {}),
+  } })
+  expect(created.status()).toBe(201)
+  const detail = await created.json()
+  const base = `/api/projects/${detail.id}`
+  expect((await page.request.post(`${base}/submit`, { headers: owner })).status()).toBe(200)
+  expect((await page.request.post(`${base}/review`, { headers: verifier, data: { decision: 'approve', expectedSubmissionNo: 1 } })).status()).toBe(200)
+  return { base, owner, needId: detail.needs[0].id as string }
+}
+
+test('SCRUM-31: huỷ có hiện vật đã nhận yêu cầu phương án và giữ lại sau khi tải lại', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const { base, needId, owner } = await publishedFixture(page, 'goods')
+  const funded = await page.request.post(`${base}/owner-contributions?needItemId=${needId}&quantity=1`, {
+    headers: { ...owner, 'Idempotency-Key': crypto.randomUUID() },
+  })
+  expect(funded.status()).toBe(201)
+  await loginAs(page, 'khanh@gomnang.test')
+  await page.goto(base.replace('/api', ''))
+  await page.getByRole('button', { name: 'Huỷ dự án', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Huỷ dự án này?' })
+  const reason = 'Không thể tiếp tục trong tháng này.'
+  const plan = 'Chuyển sách đã nhận cho thư viện trường.'
+  await dialog.getByLabel(/Lý do huỷ/).fill(reason)
+  await dialog.getByRole('button', { name: 'Huỷ dự án' }).click()
+  await expect(dialog.getByText(/cần ghi phương án xử lý/)).toBeVisible()
+  await dialog.getByLabel(/Phương án xử lý/).fill(plan)
+  await dialog.getByRole('button', { name: 'Huỷ dự án' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText(`Phương án xử lý: ${plan}`)).toBeVisible()
+  await expect(page.getByText(reason, { exact: false }).first()).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})
+
+test('SCRUM-31: huỷ không cần phương án nếu chưa nhận tiền hay hiện vật', async ({ page }) => {
+  const { base } = await publishedFixture(page, 'goods')
+  await loginAs(page, 'khanh@gomnang.test')
+  await page.goto(base.replace('/api', ''))
+  await page.getByRole('button', { name: 'Huỷ dự án', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Huỷ dự án này?' })
+  await expect(dialog.getByLabel(/Phương án xử lý/)).toHaveAttribute('aria-required', 'false')
+  await dialog.getByLabel(/Lý do huỷ/).fill('Không thể tiếp tục trong tháng này.')
+  await dialog.getByRole('button', { name: 'Huỷ dự án' }).click()
+  await expect(dialog).toHaveCount(0)
+  const detail = await (await page.request.get(base)).json()
+  expect(detail.status).toBe('cancelled')
+  expect(detail.dispositionPlan).toBeNull()
+})
+
+test('SCRUM-33: verifier retries a failed queue and compares a pending change before approving', async ({ page }) => {
   const response = await page.request.post('/api/auth/login', { data: { email: 'khanh@gomnang.test', password: E2E_PASSWORD } })
   const { token } = await response.json() as LoginResult
   const goal = 'Nấu và phát thêm các phần ăn cho trẻ em tại mái ấm trong chương trình cuối tháng.'
   const base = `/api/projects/${DEMO_IDS.projects.hoaMai}`
   const request = await page.request.post(base + '/change-requests', { headers: { authorization: `Bearer ${token}` }, data: { goal } })
   expect(request.status()).toBe(201)
+  expect((await (await page.request.get(base)).json()).goal).not.toBe(goal)
   await loginAs(page, 'tam@gomnang.test')
+  const queuePath = '**/api/verification-change-requests?status=pending'
+  await page.route(queuePath, (route) => route.fulfill({
+    status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Chưa tải được hàng chờ.' } },
+  }))
   await page.goto('/verify')
+  const retry = page.getByRole('button', { name: 'Tải lại đề nghị' })
+  await expect(retry).toBeVisible()
+  await page.unroute(queuePath)
+  await retry.click()
   const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'So sánh và duyệt' }) })
   await row.getByRole('button', { name: 'So sánh và duyệt' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText(goal, { exact: true })).toBeVisible()
-  await dialog.getByRole('button', { name: 'Duyệt thay đổi' }).click()
+  await page.route(/\/change-requests\/[^/]+\/review$/, (route) => route.fulfill({
+    status: 409, json: { error: { code: 'CHANGE_REQUEST_NOT_PENDING', message: 'Đề nghị vừa thay đổi.' } },
+  }), { times: 1 })
+  const approve = dialog.getByRole('button', { name: 'Duyệt thay đổi' })
+  await approve.click()
+  await expect(dialog.getByText('Đề nghị vừa thay đổi.')).toBeVisible()
+  await expect(approve).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Tải lại đề nghị' }).click()
+  await row.getByRole('button', { name: 'So sánh và duyệt' }).click()
+  await expect(dialog.getByText(goal, { exact: true })).toBeVisible()
+  await approve.click()
   await expect(page.getByText('Đã duyệt, trang dự án đã cập nhật.')).toBeVisible()
   expect((await (await page.request.get(base)).json()).goal).toBe(goal)
 })

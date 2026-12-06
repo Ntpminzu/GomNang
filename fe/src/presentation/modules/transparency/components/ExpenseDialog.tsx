@@ -43,14 +43,16 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
   const [errors, setErrors] = useState<Errors>({})
   const { busy, error, run, clear } = useAction()
   const line = lines.find((l) => l.needItemId === lineId) ?? lines[0]
-  const available = line ? line.balance - line.pending : 0
-  // Quỹ hết chỗ vì người khác vừa ghi (409 EXCEEDS_BALANCE): báo ngay dưới ô số tiền thay vì đầu hộp thoại.
-  const overBalance = error?.code === 'EXCEEDS_BALANCE' ? error.message : undefined
-  const amountError = errors.amount ?? overBalance
+  const available = line?.balance ?? 0
+  const amountError = errors.amount ?? error?.details?.amount ?? (error?.code === 'EXCEEDS_BALANCE' ? error.message : undefined)
+  const descriptionError = errors.description ?? error?.details?.description
+  const receiptError = uploadError ?? errors.receipt ?? (error?.code === 'INVALID_RECEIPT_FILE' ? error.message : error?.details?.receiptFileId)
 
   async function pick(file: File | undefined) {
     setReceipt(null)
     setUploadError(undefined)
+    setErrors((previous) => ({ ...previous, receipt: undefined }))
+    clear()
     if (!file) return
     if (!(RECEIPT_TYPES as readonly string[]).includes(file.type)) return setUploadError('Chỉ nhận ảnh JPG, PNG, WebP hoặc file PDF.')
     setUploading(true)
@@ -75,19 +77,24 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (busy || uploading || !line) return
     const value = amount.trim() === '' ? Number.NaN : Number(amount)
     const next: Errors = {}
-    if (!Number.isInteger(value) || value <= 0) next.amount = 'Nhập số nguyên lớn hơn 0.'
+    if (!Number.isInteger(value) || value < 1 || value > 1_000_000_000) next.amount = 'Nhập số nguyên từ 1 đến 1.000.000.000 VND.'
     else if (value > available) next.amount = `Quỹ này chỉ còn ${available.toLocaleString('vi-VN')} ${line.unit}.`
     if (!receipt) next.receipt = 'Tải chứng từ (ảnh hoá đơn hoặc PDF) trước khi ghi.'
-    if (description.trim().length < MIN_EXPENSE_DESCRIPTION_LENGTH) next.description = `Ghi rõ đã chi cho việc gì (ít nhất ${MIN_EXPENSE_DESCRIPTION_LENGTH} ký tự).`
+    const descriptionLength = description.trim().length
+    if (descriptionLength < MIN_EXPENSE_DESCRIPTION_LENGTH || descriptionLength > 500) next.description = `Nhập mục đích từ ${MIN_EXPENSE_DESCRIPTION_LENGTH} đến 500 ký tự.`
+    clear()
     setErrors(next)
-    if (Object.keys(next).length > 0) return
+    const firstError = Object.keys(next)[0]
+    if (firstError) document.getElementById(`expense-${firstError}`)?.focus()
+    if (firstError || !receipt) return
     run(
       () =>
         recordExpense(
           projectId,
-          { needItemId: line.needItemId, amount: value, description: description.trim(), receiptFileId: receipt?.id },
+          { needItemId: line.needItemId, amount: value, description: description.trim(), receiptFileId: receipt.id },
           mode,
         ),
       async () => {
@@ -119,15 +126,15 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
           Ghi khoản chi
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={submit} noValidate className="min-w-0 space-y-4">
           <DialogHeader>
             <DialogTitle>Ghi khoản chi</DialogTitle>
             <DialogDescription>
-              Khoản chi hiện công khai ngay với trạng thái “Chờ duyệt”, chỉ trừ vào số dư sau khi người điều phối duyệt.
+              Khoản chi được ghi vào sổ và trừ vào số dư ngay, không cần duyệt.
             </DialogDescription>
           </DialogHeader>
-          <ErrorAlert error={overBalance ? null : error} />
+          <ErrorAlert error={error && !error.details?.amount && !error.details?.description && !error.details?.receiptFileId && error.code !== 'EXCEEDS_BALANCE' ? error : null} />
           {lines.length > 1 && (
             <Field id="expense-line" label="Chi từ quỹ" required>
               <NativeSelect id="expense-line" className="h-11 w-full" value={line?.needItemId} onChange={(e) => setLineId(e.target.value)}>
@@ -151,16 +158,16 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
               type="number"
               inputMode="numeric"
               min={1}
-              max={available}
+              max={Math.min(available, 1_000_000_000)}
               className="h-11 text-base"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               autoFocus
             />
           </Field>
-          <Field id="expense-description" label="Chi cho việc gì" required error={errors.description}>
+          <Field id="expense-description" label="Chi cho việc gì" required error={descriptionError}>
             <Textarea
-              {...a11yProps('expense-description', errors.description)}
+              {...a11yProps('expense-description', descriptionError)}
               rows={2}
               maxLength={500}
               placeholder="Ví dụ: Mua 2 bình gas 12kg ở đại lý Linh Trung"
@@ -174,11 +181,11 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
             label="Ảnh hoặc PDF chứng từ"
             required
             hint="Ảnh JPG, PNG, WebP hoặc PDF, tối đa 3 MB; ảnh lớn được tự thu nhỏ. Chứng từ công khai cho mọi người: hãy che số tài khoản, số điện thoại trước khi tải."
-            error={uploadError ?? errors.receipt}
+            error={receiptError}
           >
             <Input
               key={fileInputKey}
-              {...a11yProps('expense-receipt', uploadError ?? errors.receipt, true)}
+              {...a11yProps('expense-receipt', receiptError, true)}
               type="file"
               accept={RECEIPT_TYPES.join(',')}
               className="h-11 cursor-pointer text-base file:mr-3 file:cursor-pointer"
@@ -199,7 +206,7 @@ export function ExpenseDialog({ projectId, lines, mode, onDone }: { projectId: s
                   Đã tải: {receipt.name} · {fileSize(receipt.size)}
                 </span>
               </span>
-              <Button type="button" variant="ghost" size="sm" onClick={removeReceipt}>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={removeReceipt}>
                 <X aria-hidden="true" />
                 Bỏ
               </Button>

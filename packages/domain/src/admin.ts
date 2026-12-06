@@ -1,6 +1,6 @@
-import type { ProjectDetail, ProjectStatus, UserRef } from './types.ts'
+import type { ProjectDetail, ProjectStatus, Role, UserRef } from './types.ts'
 
-export const ADMIN_ACTIONS = ['project_hidden', 'project_restored', 'verifier_created'] as const
+export const ADMIN_ACTIONS = ['project_hidden', 'project_restored', 'verifier_created', 'user_locked', 'user_unlocked'] as const
 export type AdminAction = (typeof ADMIN_ACTIONS)[number]
 export type Moderation = { hiddenAt: string; reason: string }
 export type AdminActionEntry = {
@@ -20,3 +20,7 @@ export type AdminProjectItem = {
 }
 export type AdminProjectDetail = ProjectDetail & { pendingMoneyCount: number }
 export type ModerationResult = { id: string; status: ProjectStatus; moderation: Moderation | null }
+
+export type AdminAccountStatus = 'active' | 'locked'
+export type AdminUserSummary = { id: string; displayName: string; email: string; role: Role; status: AdminAccountStatus; createdAt: string }
+export type AdminUserDetail = AdminUserSummary & { activeProjectCount: number; pendingMoneyCount: number; lockHistory: Pick<AdminActionEntry, 'id' | 'action' | 'at' | 'reason'>[] }

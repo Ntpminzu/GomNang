@@ -1,6 +1,6 @@
 import { compareSync } from 'bcryptjs'
 import { HttpError } from '../../common/errors/http-error.ts'
-import { issueSession, passwordOnly } from './auth.service.ts'
+import { accountLocked, issueSession, passwordOnly } from './auth.service.ts'
 import { isUniqueViolation } from './auth.repository.ts'
 import type { AuthDeps } from './auth.types.ts'
 import type { GoogleProfile } from './auth.oauth.ts'
@@ -18,6 +18,7 @@ export async function completeGoogle(profile: GoogleProfile, deps: AuthDeps) {
       const existing = await deps.auth.findAccountByEmail(tx, profile.email, true)
       if (existing) {
         if (existing.role !== 'user') throw passwordOnly()
+        if (existing.lockedAt) throw accountLocked()
         if (!existing.passwordHash) throw new HttpError(409, 'ACCOUNT_LINK_UNAVAILABLE', 'Tài khoản cũ chưa có mật khẩu. Liên hệ người quản trị để được hỗ trợ.')
         return { status: 'link_required' as const, candidate: { id: existing.id, email: existing.email, passwordHash: existing.passwordHash } }
       }

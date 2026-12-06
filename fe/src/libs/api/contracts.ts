@@ -1,6 +1,6 @@
 import type { ProjectListQuery, ProjectPage } from '@gomnang/domain/catalog.ts'
 import type { Dashboard, Profile } from '@gomnang/domain/dashboard.ts'
-import type { CancelInput, OwnerContributionInput, CommitInput, CompleteInput, Contribution, Expense, ExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
+import type { CancelInput, OwnerContributionInput, CommitInput, CompleteInput, Contribution, Expense, NewExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
 import type { MoneyActionInput, MoneyContribution, MoneyHistoryItem, MoneyReceipt, MoneyResubmitMetadata, MoneySubmitMetadata } from '@gomnang/domain/money.ts'
 import type { ChangeRequestDetail, ChangeRequestQueueItem, ChangeReviewInput, ChangeSet } from '@gomnang/domain/change-request.ts'
 import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
@@ -49,7 +49,7 @@ export interface ApiAdapter {
   commitContribution(id: string, input: CommitInput, mode?: DemoMode): Promise<Contribution>
   transitionContribution(id: string, input: TransitionInput, mode?: DemoMode): Promise<Contribution>
   postUpdate(projectId: string, input: UpdateInput, mode?: DemoMode): Promise<ProjectUpdate>
-  recordExpense(projectId: string, input: ExpenseInput, mode?: DemoMode): Promise<Expense>
+  recordExpense(projectId: string, input: NewExpenseInput, mode?: DemoMode): Promise<Expense>
   reviewExpense(id: string, input: ExpenseReviewInput, mode?: DemoMode): Promise<Expense>
   /** Người phụ trách tài chính tải chứng từ (ảnh/PDF ≤ 3 MB) trước khi ghi khoản chi. */
   uploadReceipt(projectId: string, file: Blob, name: string, mode?: DemoMode): Promise<FileMeta>

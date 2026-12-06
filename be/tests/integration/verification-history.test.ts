@@ -28,7 +28,9 @@ test('0021 upgrades a populated 0020 schema and preserves its project and snapsh
   const db = drizzle(client)
   const migrations = readMigrationFiles({ migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)) })
   for (const migration of migrations.slice(0, 21)) await client.exec(migration.sql.join('\n'))
-  const [owner] = await db.insert(users).values({ email: 'migration@example.test', displayName: 'Owner', phone: '0901234567' }).returning()
+  const { rows: [owner] } = await client.query<{ id: string }>(
+    "insert into users (email, display_name, phone) values ('migration@example.test', 'Owner', '0901234567') returning id",
+  )
   const { needItems: _needItems, ...content } = draft
   const { rows: [project] } = await client.query<{ id: string }>(
     `insert into projects (name,goal,beneficiary_group,location,start_date,end_date,payout,coordinator_id,status,rejection_reason)

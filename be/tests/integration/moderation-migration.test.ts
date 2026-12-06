@@ -28,7 +28,8 @@ test('0018 data upgrades through moderation schema and immutable log without dat
     const beforeProjects = (await client.query('select * from projects')).rows
     await migrate(db, { migrationsFolder: source })
     await migrate(db, { migrationsFolder: source })
-    assert.deepEqual((await client.query('select * from users')).rows, beforeUsers)
+    assert.deepEqual((await client.query<Record<string, unknown>>('select * from users')).rows,
+      beforeUsers.map((row) => ({ ...(row as Record<string, unknown>), locked_at: null })))
     const after = (await client.query<Record<string, unknown>>('select * from projects')).rows
     assert.deepEqual(after.map(({ hidden_at, hidden_by, hidden_reason, disposition_plan, ...row }) => row), beforeProjects)
     assert.equal(after[0].hidden_at, null)

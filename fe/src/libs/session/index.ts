@@ -39,6 +39,10 @@ export function initializeSession(): Promise<void> {
       const response = await fetch('/api/auth/me', { headers: { authorization: 'Bearer ' + token }, cache: 'no-store', signal: AbortSignal.timeout(10_000) })
       if (snapshot.revision !== revision) return
       if (response.status === 401) { saveSession(null); publish({ ...snapshot, notice: 'Phiên đã hết hạn. Vui lòng đăng nhập lại.' }); return }
+      if (response.status === 403 && (await response.clone().json().catch(() => null))?.error?.code === 'ACCOUNT_LOCKED') {
+        if (snapshot.revision === revision) { saveSession(null); publish({ ...snapshot, notice: ACCOUNT_LOCKED_NOTICE }) }
+        return
+      }
       if (!response.ok) throw new ApiError(response.status, 'SESSION_CHECK_FAILED', 'Chưa kiểm tra được phiên. Thử lại khi dịch vụ sẵn sàng.')
       const data = await response.json() as { user?: unknown }
       if (snapshot.revision !== revision) return
@@ -72,10 +76,11 @@ export function saveSessionIfCurrent(revision: number, user: SessionUser, token:
   saveSession(user, token)
 }
 export function selectMockUser(id: string | null) { setMockUser(id); saveSession(getMockUser()) }
-export function expireSession(revision: number) {
+export const ACCOUNT_LOCKED_NOTICE = 'Tài khoản đã bị khóa. Liên hệ quản trị viên để được hỗ trợ.'
+export function expireSession(revision: number, notice = 'Phiên đã hết hạn hoặc đã bị thu hồi. Vui lòng đăng nhập lại.') {
   if (snapshot.revision === revision) {
     saveSession(null)
-    publish({ ...snapshot, notice: 'Phiên đã hết hạn hoặc đã bị thu hồi. Vui lòng đăng nhập lại.' })
+    publish({ ...snapshot, notice })
   }
 }
 /** Đổi tên trên thanh đầu trang sau khi người dùng sửa hồ sơ (TK-05); giữ nguyên token. */

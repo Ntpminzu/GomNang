@@ -67,7 +67,7 @@ export function Ledger({ project, mode, onChanged }: PanelProps) {
     <div className="space-y-4">
       <p className="flex gap-2 text-sm text-muted-foreground">
         <Scale className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-        Chỉ tính tiền đã được xác nhận nhận. Mỗi khoản chi có chứng từ công khai; số dư = thu − chi theo từng hạng mục.
+        Thu chỉ gồm tiền đã xác nhận. Chứng từ khoản chi có hiệu lực trên dự án công khai được mở cho mọi người. Số dư = thu − chi theo từng hạng mục.
       </p>
 
       <ul className="grid gap-3 sm:grid-cols-2" aria-label="Các quỹ của dự án">
@@ -118,10 +118,16 @@ export function Ledger({ project, mode, onChanged }: PanelProps) {
         })}
       </ul>
 
+      {project.permissions.actions.uploadReceipt && !project.permissions.actions.recordExpense && (
+        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+          Xử lý hết khoản chi cũ đang chờ duyệt trong sổ bên dưới trước khi ghi khoản mới.
+        </p>
+      )}
       {project.permissions.actions.recordExpense && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed p-4">
           <p className="text-sm text-muted-foreground">Ghi mỗi khoản chi ngay khi chi, kèm ảnh hoá đơn hoặc PDF chứng từ.</p>
-          <ExpenseDialog projectId={project.id} lines={lines} mode={mode} onDone={onChanged} />
+          <ExpenseDialog projectId={project.id} lines={lines.filter((line) =>
+            project.needs.some((need) => need.id === line.needItemId && need.unit === 'VND' && !need.moneyUnitReviewRequired))} mode={mode} onDone={onChanged} />
         </div>
       )}
 
@@ -154,7 +160,7 @@ export function Ledger({ project, mode, onChanged }: PanelProps) {
                 key={entry.id}
                 expense={entry.expense}
                 mode={mode}
-                canReview={project.permissions.actions.reviewExpenses && entry.expense.status === 'pending'}
+                canReview={project.permissions.actions.reviewExpenses && entry.expense.status === 'pending' && entry.expense.recordedBy.id !== project.coordinator.id}
                 busy={busy}
                 onApprove={() => approve(entry.expense)}
                 onReject={(reason) => reviewExpense(entry.expense.id, { decision: 'reject', reason }, mode)}
@@ -193,7 +199,7 @@ function ExpenseRow({
           <ArrowUpRight className="size-4" />
         </span>
         <div className="min-w-0 space-y-1">
-          <p className={cn('text-sm font-medium', rejected && 'text-muted-foreground')}>
+          <p className={cn('text-sm font-medium [overflow-wrap:anywhere]', rejected && 'text-muted-foreground')}>
             <span className="mr-1.5 text-xs font-semibold text-primary uppercase">Chi</span>
             {e.description}
           </p>
@@ -216,7 +222,7 @@ function ExpenseRow({
         <p className={cn('text-sm font-semibold tabular-nums', rejected && 'text-muted-foreground line-through')}>
           −{fmt(e.amount)} <span className="font-normal">{e.unit}</span>
         </p>
-        <Badge className={toneClass[TONE[e.status]]}>{EXPENSE_STATUS_LABEL[e.status]}</Badge>
+        <Badge className={toneClass[TONE[e.status]]}>{e.status === 'approved' && !e.reviewedBy ? 'Có hiệu lực' : EXPENSE_STATUS_LABEL[e.status]}</Badge>
         {canReview && (
           <div className="flex gap-2">
             <Button size="lg" disabled={busy} onClick={onApprove}>

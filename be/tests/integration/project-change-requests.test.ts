@@ -162,10 +162,10 @@ test('verified payout backfill requires an exact immutable approved round and pr
   const db = drizzle(client)
   const migrations = readMigrationFiles({ migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)) })
   for (const migration of migrations.slice(0, 24)) await client.exec(migration.sql.join('\n'))
-  const [owner, verifier] = await db.insert(users).values([
-    { email: 'old_owner@example.test', displayName: 'Owner' },
-    { email: 'old_verifier@example.test', displayName: 'Verifier', role: 'verifier' },
-  ]).returning()
+  const { rows: [owner, verifier] } = await client.query<{ id: string }>(
+    `insert into users (email, display_name, role) values
+     ('old_owner@example.test', 'Owner', 'user'), ('old_verifier@example.test', 'Verifier', 'verifier') returning id`,
+  )
   const payout = { bankCode: 'VCB', accountName: 'OWNER', accountNumber: '001234567' }
   const details = {
     name: 'Historical project', goal: 'Historical goal of a project', location: 'Town hall', beneficiaryGroup: 'Students',

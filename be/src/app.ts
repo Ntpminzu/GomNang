@@ -25,6 +25,7 @@ import * as dashboard from './modules/dashboard/dashboard.repository.ts'
 import * as audit from './infrastructure/audit/audit.repository.ts'
 import * as authRepository from './modules/auth/auth.repository.ts'
 import * as admin from './modules/admin/admin.repository.ts'
+import { reportRoutes } from './modules/admin/admin.reports.ts'
 import { adminRoutes } from './modules/admin/admin.route.ts'
 import { OAuthStateStore } from './modules/auth/auth.oauth-state.ts'
 import { createContributionEvents } from './modules/contributions/contributions.events.ts'
@@ -49,6 +50,7 @@ export function createApp(deps: AppDeps) {
   app.use(healthRoutes(deps))
   app.use(authRoutes(authDeps))
   app.use(adminRoutes({ ...authDeps, admin, projects, events }, auth))
+  app.use(reportRoutes({ ...authDeps, admin, projects, events }, auth))
   app.use(usersRoutes({ ...deps, users, dashboard }, auth))
   app.use(projectsRoutes({ ...deps, users, projects, audit, verification, events }, auth, guest))
   app.use(projectChangeRoutes({ ...deps, users, projects, audit, events }, auth))

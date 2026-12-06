@@ -32,6 +32,7 @@ import {
   type Contribution,
   type ContributionRow,
   type ExpenseRow,
+  type FileMeta,
   type Member,
   type NeedRow,
   type ProjectDetail,
@@ -121,7 +122,11 @@ export function writeStore(store: Store) {
   }
 }
 
+// ponytail: keep demo proof bytes until reload; use the real API for durable storage.
+export const mockExpenseReceipts = new Map<string, { projectId: string; uploadedBy: string; meta: FileMeta; blob: Blob }>()
+
 export function resetMockData() {
+  mockExpenseReceipts.clear()
   memoryStore = null
   try {
     globalThis.localStorage?.removeItem(STORE_KEY)
@@ -187,8 +192,7 @@ export function detailOf(store: Store, project: ProjectRow): ProjectDetail {
     assessments: store.assessments.map((row) => redactAssessmentReferences(row, visibleReferenceIds)),
     updates: store.updates,
     expenses: store.expenses,
-    // Bản chạy thử không lưu file: khoản chi không có chứng từ tải lên.
-    receipts: [],
+    receipts: [...mockExpenseReceipts.values()].filter((file) => file.projectId === project.id).map((file) => file.meta),
     users: usersMap(store),
   })
   if (user?.id === project.coordinatorId) {
