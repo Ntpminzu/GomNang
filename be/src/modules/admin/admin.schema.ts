@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { passwordValue } from '../auth/auth.schema.ts'
 import { ADMIN_ACTIONS } from '@gomnang/domain/admin.ts'
-import { PROJECT_STATUSES } from '@gomnang/domain/types.ts'
+import { PROJECT_STATUSES, ROLES } from '@gomnang/domain/types.ts'
 
 const pagination = {
   page: z.coerce.number().int().min(1).max(100000).default(1),
@@ -17,6 +17,12 @@ export const adminProjectsQuery = z.strictObject({
   status: z.enum(PROJECT_STATUSES).optional(),
   hidden: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
 })
+export const adminUsersQuery = z.strictObject({
+  ...pagination, pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  q: z.string().trim().max(100).optional(), role: z.enum(ROLES).optional(), status: z.enum(['active', 'locked']).optional(),
+})
+export const accountReasonBody = z.strictObject({ reason: z.string().trim().min(10).max(500).refine((value) => !value.includes('\u0000')) })
+export type AdminUsersQuery = z.output<typeof adminUsersQuery>
 const calendarDate = z.iso.date().refine((value) => !value.startsWith('0000-'), 'Năm phải từ 0001 đến 9999.')
 export const adminActionsQuery = z.strictObject({
   ...pagination,

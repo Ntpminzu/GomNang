@@ -1,5 +1,5 @@
 import { ApiError } from './errors.ts'
-import { expireSession, getSessionSnapshot } from '../session/index.ts'
+import { ACCOUNT_LOCKED_NOTICE, expireSession, getSessionSnapshot } from '../session/index.ts'
 export type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
@@ -21,7 +21,7 @@ type Options = {
   timeoutMs?: number
   signal?: AbortSignal
   fetchImpl?: typeof fetch
-  session?: { read: () => { token: string | null; revision: number }; expire: (revision: number) => void }
+  session?: { read: () => { token: string | null; revision: number }; expire: (revision: number, notice?: string) => void }
 }
 
 /** No automatic retry: a failed write may already have reached the server. */
@@ -72,8 +72,9 @@ export function createHttpClient(options: Options = {}): RequestClient {
         throw new ApiError(response.ok ? 502 : response.status, 'INVALID_RESPONSE', 'Máy chủ không trả dữ liệu JSON hợp lệ. Vui lòng thử lại.', undefined, requestId)
       }
       if (!response.ok) {
-        if (response.status === 401 && sentToken) session.expire(started.revision)
         const payload = data as { error?: { code?: string; message?: string; details?: Record<string, string>; requestId?: string } } | null
+        if (sentToken && response.status === 401) session.expire(started.revision)
+        if (sentToken && response.status === 403 && payload?.error?.code === 'ACCOUNT_LOCKED') session.expire(started.revision, ACCOUNT_LOCKED_NOTICE)
         throw new ApiError(response.status, payload?.error?.code ?? 'HTTP_ERROR', payload?.error?.message ?? 'Không kết nối được dịch vụ. Vui lòng thử lại.', payload?.error?.details, payload?.error?.requestId ?? requestId)
       }
       return data as T

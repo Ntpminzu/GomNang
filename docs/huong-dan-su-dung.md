@@ -1,5 +1,11 @@
 # Hướng dẫn sử dụng GOM NẮNG
 
+## Mới ngày 06/12/2026 — Quản lý tài khoản, báo cáo dự án
+
+- **Admin:** Vào **Quản lý tài khoản** → tìm theo tên/email, lọc vai trò/trạng thái → **Xem chi tiết** → xem số dự án đang chạy và số khoản tiền đang chờ trước khi khóa. Phải ghi lý do khi khóa hoặc mở khóa. Người bị khóa bị đăng xuất ở lần thao tác tiếp theo và thấy thông báo ở màn đăng nhập; sau khi mở khóa phải đăng nhập lại.
+- **Người dùng:** Trên dự án công khai không phải của bạn, chọn **Báo cáo dự án**, chọn loại và mô tả vấn đề (10–1000 ký tự, tối đa 5 báo cáo mỗi ngày). Xem kết quả ở **Báo cáo của tôi**. Chủ dự án không biết ai đã báo cáo.
+- **Admin:** Vào **Báo cáo dự án**, lọc theo trạng thái và loại, mở dự án, rồi **Bỏ qua** hoặc **Ẩn dự án** kèm lý do.
+
 ## Mới ngày 03/12/2026 — Nhóm 1 (nền `508d54c`)
 
 - **Chủ dự án — Hủy:** Mở chi tiết dự án → **Huỷ dự án** → nhập lý do. Nếu đã nhận tiền hoặc hiện vật được xác nhận, nhập thêm phương án xử lý. Không ghi thông tin cá nhân vào hai ô này. Người có quyền xem dự án sẽ thấy nội dung đã lưu.

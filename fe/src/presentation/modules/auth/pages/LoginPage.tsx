@@ -7,7 +7,8 @@ import { DEMO_USERS } from '@gomnang/domain/demo-data.ts'
 import { authOptions, loginByEmail, loginWithPassword } from '@/libs/api/http/auth.ts'
 import { isMockMode } from '@/libs/config/env.ts'
 import { toApiError, type ApiError } from '@/libs/api/errors.ts'
-import { DEMO_ACCOUNTS, beginAuthentication, saveSessionIfCurrent } from '@/libs/session/index.ts'
+import { ACCOUNT_LOCKED_NOTICE, DEMO_ACCOUNTS, beginAuthentication, saveSessionIfCurrent } from '@/libs/session/index.ts'
+import { cn } from '@/libs/utils/cn.ts'
 import { readNext, safeNext, roleHome } from '@/libs/utils/redirect.ts'
 import { useSession } from '@/presentation/providers/SessionProvider.tsx'
 import { ErrorAlert, Field, a11yProps, linkClass } from '@/presentation/components/index.ts'
@@ -71,7 +72,7 @@ export default function LoginPage() {
       }
     >
       <ErrorAlert error={error} />
-      {notice && <p role="status" className="mb-4 text-sm text-muted-foreground">{notice}</p>}
+      {notice && <p role="status" className={cn('mb-4 text-sm', notice === ACCOUNT_LOCKED_NOTICE ? 'rounded-lg border border-destructive/40 bg-destructive/10 p-3 font-medium text-destructive' : 'text-muted-foreground')}>{notice}</p>}
       {options.googleEnabled && <Button asChild variant="outline" size="xl" className="mb-5 w-full"><a href={`/api/auth/google/start${nextQuery}`}>Đăng nhập bằng Google</a></Button>}
       {/* Bản chạy thử không có máy chủ nên không có đăng nhập bằng mật khẩu — chỉ còn tài khoản mẫu. */}
       {!isMockMode && (

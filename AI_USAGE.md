@@ -758,3 +758,8 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - Triển khai theo lựa chọn 1A/2A/3B/4A của An. Codex cập nhật contract, migration 0036, mã backend và giao diện cho lịch sử xuyên suốt của User và bảng Admin. Review phát hiện ca retry và ngữ cảnh có thể gộp sai; đã sửa và thêm kiểm tra. Kết quả ở DB thử: 25/25 test backend liên quan, Edge 11/11, typecheck và build qua. Eval Ollama + Guard thật đạt 9/9 ca nghiệp vụ và 2/2 ca phân nhóm sau khi sửa. An quyết định phát hành và áp migration lên môi trường dùng thực tế.
 
 - Theo yêu cầu của An, Codex kiểm bản sao lưu và áp migration 0036 lên Supabase. Kết nối mới xác nhận journal 37/37, hai bảng bật RLS, sáu index và năm ràng buộc. Số dòng lượt, nội dung và nháp cũ được giữ. Codex cập nhật rồi đọc lại 11 ticket Jira, sửa hai tài liệu Word và đồng bộ contract cùng các tài liệu liên quan. Quyết định về quyền và thời hạn lưu dùng lựa chọn 1A/2A/3B/4A của An.
+
+### 06/12/2026 · Khanh gộp main mới của An và hoàn thiện Nhóm 2, 3
+
+- Claude gộp `origin/main` (Agent, guard, lịch sử User) vào nhánh `feature/fe-scrum-group-1-3`. Phần Nhóm 6 và Nhóm 7 làm cục bộ trước đó trùng hoặc trái với quyết định mới của An trong SCRUM-61/62/76/77 (User chỉ đọc lịch sử, Admin mở chi tiết không cần lý do), nên đã bỏ và giữ bản của An.
+- Giữ Nhóm 2 (khóa/mở khóa, danh sách tài khoản) và Nhóm 3 (báo cáo dự án), gộp hai migration cũ thành `0037` nối sau `0036`. Bổ sung lọc loại báo cáo, bộ lọc trên URL, banner "Tài khoản đã bị khóa" và tự chuyển về đăng nhập. Kiểm chứng: domain 85/85, BE 300/301 (ca đo thời gian của guard eval chập chờn khi chạy song song, chạy riêng 9/9), FE 47/47, typecheck, build, Playwright Chrome 20/20 trên DB cô lập. Chưa áp `0037` lên Supabase.

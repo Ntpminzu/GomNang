@@ -7,6 +7,8 @@ import { listAdminActions } from './admin.actions.repository.ts'
 import { listAdminProjects } from './admin.projects.repository.ts'
 import { adminProjectDetail, moderateProject } from './admin.moderation.service.ts'
 import { aiUsageController, createVerifierController, listVerifiersController } from './admin.controller.ts'
+import { accountReasonBody, adminUsersQuery, type AdminUsersQuery } from './admin.schema.ts'
+import { adminUserDetail, listAdminUsers, setAccountLock } from './admin.users.ts'
 import type { AdminDeps } from './admin.types.ts'
 import { adminChatRequestId } from './admin.schema.ts'
 import { getChatRequestDetail } from './admin.chat-requests.repository.ts'
@@ -32,6 +34,18 @@ export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
   const router = Router()
   router.use('/api/admin', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next() }, auth, requireAdmin)
   router.get('/api/admin/verifiers', listVerifiersController(deps))
+  const userId = validateId('USER_NOT_FOUND', 'Không tìm thấy tài khoản.')
+  router.get('/api/admin/users', validateQuery(adminUsersQuery), async (_req, res) => {
+    res.json(await deps.db.transaction((tx) => listAdminUsers(tx, inputOf<AdminUsersQuery>(res)), { isolationLevel: 'repeatable read' }))
+  })
+  router.get('/api/admin/users/:id', userId, async (_req, res) => {
+    res.json(await deps.db.transaction((tx) => adminUserDetail(tx, idOf(res)), { isolationLevel: 'repeatable read' }))
+  })
+  for (const operation of ['lock', 'unlock'] as const) {
+    router.post(`/api/admin/users/:id/${operation}`, userId, validateBody(accountReasonBody), async (_req, res) => {
+      res.json(await setAccountLock(deps, idOf(res), operation === 'lock', inputOf<{ reason: string }>(res).reason, currentUser(res)))
+    })
+  }
   router.get('/api/admin/actions', validateQuery(adminActionsQuery), async (_req, res) => {
     res.json(await deps.db.transaction((tx) => listAdminActions(tx, inputOf<AdminActionsQuery>(res)), { isolationLevel: 'repeatable read' }))
   })

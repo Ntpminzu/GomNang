@@ -40,6 +40,48 @@ test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
   const [project] = await db.insert(projects).values({ name: 'Nắng đến trường', goal: 'Mang sách đến trường',
     beneficiaryGroup: 'Trẻ em', location: 'Hồ Chí Minh', startDate: '2027-01-01', endDate: '2027-01-02',
     coordinatorId: owner.user.id, status: 'published' }).returning()
+  await t.test('SCRUM-65/67: safe list, lock revokes old session, unlock needs login', async () => {
+    const base = '/api/admin/users'
+    const target = await account('LockTarget')
+    const url = `${base}/${target.user.id}`
+    const reason = 'Kiểm tra trạng thái tài khoản mẫu.'
+    assert.equal((await call('GET', base, owner.token)).status, 403)
+    const list = await call('GET', `${base}?q=LockTarget&role=user&pageSize=1`, admin.token)
+    assert.deepEqual(Object.keys(list.body.items[0]).sort(), ['createdAt', 'displayName', 'email', 'id', 'role', 'status'])
+    assert.equal(list.body.total, 1)
+    assert.equal((await call('POST', `${base}/${admin.user.id}/lock`, admin.token, { reason })).body.error.code, 'CANNOT_LOCK_SELF')
+    assert.equal((await call('POST', `${url}/lock`, admin.token, { reason })).body.status, 'locked')
+    assert.equal((await call('GET', '/api/auth/me', target.token)).body.error.code, 'ACCOUNT_LOCKED')
+    const credentials = { email: 'locktarget@example.test', password: 'test-password' }
+    assert.equal((await call('POST', '/api/auth/login', undefined, credentials)).body.error.code, 'ACCOUNT_LOCKED')
+    assert.equal((await call('POST', `${url}/unlock`, admin.token, { reason })).body.status, 'active')
+    assert.equal((await call('GET', '/api/auth/me', target.token)).status, 401)
+    assert.equal((await call('POST', '/api/auth/login', undefined, credentials)).status, 200)
+    const detail = await call('GET', url, admin.token)
+    assert.deepEqual(detail.body.lockHistory.map((entry: { action: string }) => entry.action), ['user_unlocked', 'user_locked'])
+  })
+  await t.test('SCRUM-73/81: report privacy, duplicate rejection and admin resolution', async () => {
+    const reporter = await account('Reporter')
+    const [reported] = await db.insert(projects).values({ name: 'Dự án được báo cáo', goal: 'Mang sách đến trường',
+      beneficiaryGroup: 'Trẻ em', location: 'Hồ Chí Minh', startDate: '2027-01-01', endDate: '2027-01-02',
+      coordinatorId: owner.user.id, status: 'published' }).returning()
+    const reportPath = `/api/projects/${reported.id}/reports`
+    const input = { category: 'thong_tin_sai', description: 'Thông tin cần xác minh lại.' }
+    assert.equal((await call('POST', reportPath, owner.token, input)).body.error.code, 'SELF_REPORT')
+    const report = await call('POST', reportPath, reporter.token, input)
+    assert.equal(report.status, 201)
+    assert.equal((await call('POST', reportPath, reporter.token, input)).body.error.code, 'OPEN_REPORT_EXISTS')
+    assert.equal((await call('GET', '/api/me/reports', owner.token)).body.total, 0)
+    assert.equal((await call('GET', '/api/admin/reports', reporter.token)).status, 403)
+    assert.equal((await call('PATCH', `/api/admin/reports/${report.body.id}`, admin.token, { action: 'dismiss', reason: 'Không đủ căn cứ để ẩn dự án.' })).status, 200)
+    assert.equal((await call('GET', '/api/me/reports', reporter.token)).body.items[0].status, 'dismissed')
+    const second = await call('POST', reportPath, reporter.token, { ...input, category: 'lua_dao' })
+    assert.equal((await call('GET', '/api/admin/reports?status=pending&category=lua_dao', admin.token)).body.total, 1)
+    const resolved = await call('PATCH', `/api/admin/reports/${second.body.id}`, admin.token, { action: 'hide_project', reason: 'Dự án cần ẩn để xác minh lại.' })
+    assert.deepEqual(resolved.body, { id: second.body.id, projectId: reported.id, status: 'resolved' })
+    assert.equal((await call('GET', `/api/projects/${reported.id}`, reporter.token)).status, 404)
+    assert.equal((await call('PATCH', `/api/admin/reports/${second.body.id}`, admin.token, { action: 'dismiss', reason: 'Báo cáo đã xử lý trước đó.' })).body.error.code, 'REPORT_ALREADY_RESOLVED')
+  })
   const path = `/api/admin/projects/${project.id}`
   const reason = 'Hồ sơ cần được kiểm tra lại.'
   await t.test('stored duplicate assessments stop exposing references to hidden projects', async () => {

@@ -20,6 +20,8 @@ const ACTION: Record<AdminAction, { label: string; Icon: LucideIcon; tone: Tone 
   project_hidden: { label: 'Ẩn dự án', Icon: EyeOff, tone: 'danger' },
   project_restored: { label: 'Khôi phục dự án', Icon: Eye, tone: 'success' },
   verifier_created: { label: 'Cấp tài khoản kiểm duyệt', Icon: UserPlus, tone: 'primary' },
+  user_locked: { label: 'Khóa tài khoản', Icon: EyeOff, tone: 'danger' },
+  user_unlocked: { label: 'Mở khóa tài khoản', Icon: Eye, tone: 'success' },
 }
 const TARGET_LABEL: Record<TargetType, string> = { project: 'Dự án', user: 'Tài khoản' }
 const TARGET_TYPES = Object.keys(TARGET_LABEL) as TargetType[]

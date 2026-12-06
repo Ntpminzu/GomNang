@@ -50,6 +50,7 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash'),
   identityVerified: boolean('identity_verified').notNull().default(false),
   role: userRole('role').notNull().default('user'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('users_email_normalized_unique').on(sql`lower(${t.email})`)])
 
@@ -183,6 +184,21 @@ export const projects = pgTable(
   ],
 )
 
+export const projectReports = pgTable('project_reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => projects.id),
+  reporterId: uuid('reporter_id').notNull().references(() => users.id),
+  category: text('category').$type<'lua_dao' | 'thong_tin_sai' | 'khong_phu_hop' | 'khac'>().notNull(),
+  description: text('description').notNull(),
+  status: text('status').$type<'pending' | 'dismissed' | 'resolved'>().notNull().default('pending'),
+  resolutionReason: text('resolution_reason'),
+  resolvedBy: uuid('resolved_by').references(() => users.id),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('project_reports_pending_unique').on(t.reporterId, t.projectId).where(sql`${t.status} = 'pending'`),
+  index('project_reports_reporter_at_idx').on(t.reporterId, t.createdAt), index('project_reports_status_at_idx').on(t.status, t.createdAt),
+]).enableRLS()
+
 /** Nhật ký quản trị chỉ ghi thêm; tên được chụp tại thời điểm thực hiện. */
 export const adminActions = pgTable('admin_actions', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -199,8 +215,8 @@ export const adminActions = pgTable('admin_actions', {
 }, (t) => [
   index('admin_actions_at_idx').on(t.at, t.id),
   index('admin_actions_target_idx').on(t.targetType, t.targetId),
-  check('admin_actions_action_valid', sql`${t.action} IN ('project_hidden', 'project_restored', 'verifier_created')`),
-  check('admin_actions_target_valid', sql`(${t.action} IN ('project_hidden', 'project_restored') AND ${t.targetType} = 'project') OR (${t.action} = 'verifier_created' AND ${t.targetType} = 'user')`),
+  check('admin_actions_action_valid', sql`${t.action} IN ('project_hidden', 'project_restored', 'verifier_created', 'user_locked', 'user_unlocked')`),
+  check('admin_actions_target_valid', sql`(${t.action} IN ('project_hidden', 'project_restored') AND ${t.targetType} = 'project') OR (${t.action} IN ('verifier_created', 'user_locked', 'user_unlocked') AND ${t.targetType} = 'user')`),
   check('admin_actions_reason_valid', sql`length(trim(${t.reason})) BETWEEN 10 AND 1000`),
 ]).enableRLS()
 

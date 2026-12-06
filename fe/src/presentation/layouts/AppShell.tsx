@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { HandHeart, Menu, ShieldCheck, Sun } from 'lucide-react'
 import { getMyDashboard } from '../../libs/api/index.ts'
 import { isMockMode } from '../../libs/config/env.ts'
+import { ACCOUNT_LOCKED_NOTICE } from '../../libs/session/index.ts'
 import { cn } from '../../libs/utils/cn.ts'
 import { Button } from '../components/ui/button.tsx'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '../components/ui/sheet.tsx'
@@ -22,7 +23,10 @@ const NAV: NavItem[] = [
   { href: '/me', label: 'Việc của tôi', authOnly: true },
   { href: '/projects/new', label: 'Tạo dự án', userOnly: true },
   { href: '/verify', label: 'Hàng chờ xác minh', verifierOnly: true },
+  { href: '/admin/users', label: 'Quản lý tài khoản', adminOnly: true },
   { href: '/admin/verifiers', label: 'Tài khoản kiểm duyệt', adminOnly: true },
+  { href: '/me/reports', label: 'Báo cáo của tôi', userOnly: true },
+  { href: '/admin/reports', label: 'Báo cáo dự án', adminOnly: true },
   { href: '/admin/projects', label: 'Quản lý dự án', adminOnly: true },
   { href: '/admin/ai-usage', label: 'Mức sử dụng AI', adminOnly: true },
   { href: '/admin/actions', label: 'Lịch sử quản trị', adminOnly: true },
@@ -50,7 +54,12 @@ const isActive = (pathname: string, href: string) => (href === '/' ? pathname ==
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const { user, revision, ready } = useSession()
+  const router = useRouter()
+  const { user, revision, ready, notice } = useSession()
+  // SCRUM-68: tài khoản bị khóa giữa chừng thì đưa về màn đăng nhập, banner hiện ở đó.
+  useEffect(() => {
+    if (notice === ACCOUNT_LOCKED_NOTICE && !user && pathname !== '/login') router.replace('/login')
+  }, [notice, user, pathname, router])
   const items = NAV.filter((item) => (!item.userOnly || user?.role === 'user') && (!item.verifierOnly || user?.role === 'verifier') && (!item.adminOnly || user?.role === 'admin') && (!item.authOnly || !!user))
   const tasks = useTaskCount(user?.id, pathname)
   const hideChat = pathname.startsWith('/admin') || ['/login', '/register', '/auth/callback', '/change-password'].includes(pathname)
@@ -100,7 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
+          <nav aria-label="Điều hướng chính" className={cn('hidden items-center gap-1', user?.role !== 'admin' && 'lg:flex')}>
             {links()}
           </nav>
 
@@ -114,7 +123,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Button
                   variant="ghost"
                   size="icon-lg"
-                  className="relative lg:hidden"
+                  className={cn('relative', user?.role !== 'admin' && 'lg:hidden')}
                   aria-label={tasks > 0 ? `Mở menu, ${tasks} việc đang chờ` : 'Mở menu'}
                 >
                   <Menu />

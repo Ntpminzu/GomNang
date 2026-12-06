@@ -103,6 +103,56 @@ async function loginAs(page: Page, email: string) {
   await expect(page.getByRole('button', { name: `Tài khoản: ${session.user.name}` })).toBeVisible()
 }
 
+test('SCRUM-65–68/73/81: báo cáo dự án, admin xử lý, khóa rồi mở khóa tài khoản', async ({ page, browser }) => {
+  test.setTimeout(120_000)
+  const text = `Cần kiểm tra thông tin dự án mẫu trong thử nghiệm ${crypto.randomUUID().slice(0, 8)}.`
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAs(page, 'an@gomnang.test')
+  await page.goto(`/projects/${DEMO_IDS.projects.hoaMai}`)
+  await page.getByRole('button', { name: 'Báo cáo dự án', exact: true }).click()
+  const report = page.getByRole('dialog')
+  await report.getByLabel('Loại báo cáo').selectOption('thong_tin_sai')
+  await report.getByLabel('Mô tả vấn đề').fill(text)
+  await report.getByRole('button', { name: 'Gửi báo cáo' }).click()
+  await expect(report).toHaveCount(0)
+  await page.getByRole('button', { name: 'Báo cáo dự án', exact: true }).click()
+  await page.getByRole('dialog').getByLabel('Mô tả vấn đề').fill(text)
+  await page.getByRole('dialog').getByRole('button', { name: 'Gửi báo cáo' }).click()
+  await expect(page.getByRole('dialog').getByText(/đã có báo cáo đang chờ/i)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('/me/reports')
+  await expect(page.getByText(text)).toBeVisible()
+  const admin = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  try {
+    await loginAs(admin, 'admin@e2e.test')
+    await admin.goto('/admin/reports?category=thong_tin_sai')
+    await expect(admin.getByLabel('Loại')).toHaveValue('thong_tin_sai')
+    const row = admin.getByRole('listitem').filter({ hasText: text })
+    await row.getByRole('button', { name: 'Bỏ qua' }).click()
+    await admin.getByRole('dialog').getByLabel('Lý do').fill('Thông tin đã được đối chiếu, không cần ẩn.')
+    await admin.getByRole('dialog').getByRole('button', { name: 'Bỏ qua' }).click()
+    await expect(row).toHaveCount(0)
+    await admin.goto('/admin/users?q=an%40gomnang.test&role=user')
+    await expect(admin.getByLabel('Tên hoặc email')).toHaveValue('an@gomnang.test')
+    await admin.getByRole('button', { name: /^Xem tài khoản/ }).click()
+    const detail = admin.getByRole('dialog')
+    await expect(detail.getByText(/Khoản tiền đang chờ/)).toBeVisible()
+    await detail.getByRole('button', { name: 'Khóa tài khoản' }).click()
+    await admin.getByLabel('Lý do').fill('Khóa thử trong kiểm thử tự động.')
+    await admin.getByRole('dialog', { name: 'Khóa tài khoản?' }).getByRole('button', { name: 'Khóa tài khoản' }).click()
+    await expect(detail.getByText(/Bị khóa/).first()).toBeVisible()
+    await page.goto('/me')
+    await expect(page).toHaveURL(/\/login/)
+    await expect(page.getByText('Tài khoản đã bị khóa. Liên hệ quản trị viên để được hỗ trợ.')).toBeVisible()
+    await detail.getByRole('button', { name: 'Mở khóa tài khoản' }).click()
+    await admin.getByLabel('Lý do').fill('Đã kiểm tra xong, mở khóa lại.')
+    await admin.getByRole('dialog', { name: 'Mở khóa tài khoản?' }).getByRole('button', { name: 'Mở khóa tài khoản' }).click()
+    await expect(detail.getByText(/Hoạt động/).first()).toBeVisible()
+    await expect(detail.getByText(/Khóa ·/)).toBeVisible()
+  } finally { await admin.close() }
+  await loginAs(page, 'an@gomnang.test')
+})
+
 test('SCRUM-26: chủ đăng cập nhật, bài thủ quỹ cũ vẫn đọc được qua HTTP', async ({ page, browser }) => {
   const url = `/projects/${DEMO_IDS.projects.hoaMai}?tab=updates`
   const postedBody = `Đợt phát cơm đã hoàn tất, nhóm đã bàn giao toàn bộ suất ăn cho mái ấm. ${crypto.randomUUID()}`

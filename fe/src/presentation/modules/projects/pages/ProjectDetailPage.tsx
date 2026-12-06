@@ -25,6 +25,7 @@ import { LifecycleStepper } from '../components/LifecycleStepper.tsx'
 import { NeedsList } from '../components/NeedsList.tsx'
 import { ProjectCover } from '../components/ProjectCover.tsx'
 import { ProjectNotices } from '../components/ProjectNotices.tsx'
+import { ReportProjectDialog } from '../components/ReportProjectDialog.tsx'
 import { ProjectSidebar } from '../components/ProjectSidebar.tsx'
 import { StatusBadge } from '../components/status.tsx'
 
@@ -207,7 +208,12 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
         </div>
       </div>
 
-      <ProjectSidebar guest={!props.user} project={project} onJoin={() => openTab('needs')} />
+      <div className="min-w-0 space-y-4">
+        <ProjectSidebar guest={!props.user} project={project} onJoin={() => openTab('needs')} />
+        {props.user?.role === 'user' && props.user.id !== project.coordinator.id && project.permissions.tabs.updates && !project.moderation && (
+          <ReportProjectDialog id={project.id} />
+        )}
+      </div>
     </div>
   )
 }

@@ -11,6 +11,7 @@ import { isUniqueViolation } from './auth.repository.ts'
 import type { AuthContext, AuthDeps, LoginInput, RegisterInput, LoginPasswordInput, ChangePasswordInput } from './auth.types.ts'
 
 const ISSUER = 'gomnang-api'
+export const accountLocked = () => new HttpError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa. Liên hệ quản trị viên để được hỗ trợ.')
 const invalidSession = () => new HttpError(401, 'INVALID_TOKEN', 'Phiên không hợp lệ hoặc đã hết hạn. Đăng nhập lại.')
 export const passwordOnly = () => new HttpError(403, 'PASSWORD_LOGIN_REQUIRED', 'Tài khoản được cấp phải đăng nhập bằng email và mật khẩu.')
 export const sessionUser = (user: typeof users.$inferSelect): SessionUser => ({ ...toMember(user), email: user.email })
@@ -32,14 +33,16 @@ export async function authenticate(header: string | undefined, deps: AuthDeps): 
   if (claims.purpose !== undefined && claims.purpose !== 'full') throw invalidSession()
   if (!z.uuid().safeParse(claims.sub).success || !z.uuid().safeParse(claims.sid).success) throw invalidSession()
   // DB failures are 5xx, not evidence that a token is invalid.
+  const account = await deps.auth.findAccount(deps.db, claims.sub as string)
   const session = await deps.auth.findSession(deps.db, claims.sid as string)
-  if (!session || session.userId !== claims.sub || session.revokedAt || session.expiresAt.getTime() <= Date.now()) throw invalidSession()
-  const account = await deps.auth.findAccount(deps.db, session.userId)
-  if (!account || (account.role !== 'user' && session.method !== 'password')) throw invalidSession()
+  if (!session || session.userId !== claims.sub || session.expiresAt.getTime() <= Date.now()) throw invalidSession()
+  if (account?.lockedAt) throw accountLocked()
+  if (!account || session.revokedAt || (account.role !== 'user' && session.method !== 'password')) throw invalidSession()
   return { user: { ...sessionUser(account), displayName: account.displayName, phone: account.phone }, session }
 }
 /** Password authentication and credential changes hold the same user lock. */
 export async function issueSession(exec: Exec, account: typeof users.$inferSelect, method: 'password' | 'google' | 'dev', deps: AuthDeps): Promise<LoginResult> {
+  if (account.lockedAt) throw accountLocked()
   if (account.role !== 'user' && method !== 'password') throw passwordOnly()
   const session = await deps.auth.insertSession(exec, {
     userId: account.id, method,
