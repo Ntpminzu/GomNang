@@ -20,6 +20,8 @@ const resolveBody = z.strictObject({ action: z.enum(['dismiss', 'hide_project'])
 
 export function reportRoutes(deps: AdminDeps, auth: RequestHandler) {
   const router = Router()
+  // Contract: mọi API riêng tư trả no-store (kể cả POST/PATCH).
+  router.use(['/api/projects/:id/reports', '/api/me/reports', '/api/admin/reports'], (_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
   router.post('/api/projects/:id/reports', auth, validateId('PROJECT_NOT_FOUND', 'Không tìm thấy dự án.'), validateBody(reportBody), async (_req, res) => {
     const actor = currentUser(res), id = idOf(res), input = inputOf<z.output<typeof reportBody>>(res)
     if (actor.role !== 'user') throw new HttpError(403, 'USER_ROLE_REQUIRED', 'Chỉ người dùng được gửi báo cáo.')
@@ -58,7 +60,7 @@ export function reportRoutes(deps: AdminDeps, auth: RequestHandler) {
           .orderBy(desc(projectReports.createdAt), desc(projectReports.id)).limit(pageSize).offset((page - 1) * pageSize)
         return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) }
       }, { isolationLevel: 'repeatable read' })
-      res.set('Cache-Control', 'no-store').json(result)
+      res.json(result)
     })
   }
   router.patch('/api/admin/reports/:id', auth, requireAdmin, validateId('REPORT_NOT_FOUND', 'Không tìm thấy báo cáo.'), validateBody(resolveBody), async (_req, res) => {

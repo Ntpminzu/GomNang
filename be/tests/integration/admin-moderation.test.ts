@@ -27,7 +27,7 @@ test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
   async function call(method: string, path: string, token?: string, body?: unknown) {
     const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
-    return { status: res.status, body: await res.json() as any }
+    return { status: res.status, cache: res.headers.get('cache-control'), body: await res.json() as any }
   }
   async function account(name: string, role: 'user' | 'admin' | 'verifier' = 'user') {
     const result = await call('POST', '/api/auth/register', undefined, { name, email: `${name}@example.test`,
@@ -70,6 +70,7 @@ test('SCRUM-71/69 HTTP moderation and append-only history', async (t) => {
     assert.equal((await call('POST', reportPath, owner.token, input)).body.error.code, 'SELF_REPORT')
     const report = await call('POST', reportPath, reporter.token, input)
     assert.equal(report.status, 201)
+    assert.equal(report.cache, 'no-store')
     assert.equal((await call('POST', reportPath, reporter.token, input)).body.error.code, 'OPEN_REPORT_EXISTS')
     assert.equal((await call('GET', '/api/me/reports', owner.token)).body.total, 0)
     assert.equal((await call('GET', '/api/admin/reports', reporter.token)).status, 403)
