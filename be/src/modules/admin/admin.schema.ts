@@ -45,3 +45,13 @@ export const createVerifierBody = z.strictObject({
   password: passwordValue,
   confirmPassword: z.string(),
 }).refine((v) => v.password === v.confirmPassword, { path: ['confirmPassword'], message: 'Mật khẩu xác nhận không khớp.' })
+
+export const adminAiActivityQuery = z.strictObject({
+  period: z.enum(['24h', '7d', '30d']).optional(),
+  from: z.iso.date().optional(), to: z.iso.date().optional(),
+  kind: z.enum(['agent', 'rag', 'assessment']).optional(),
+  role: z.enum(['guest', 'user', 'verifier', 'admin', 'unknown']).optional(),
+  status: z.enum(['running', 'awaiting_input', 'awaiting_confirmation', 'answered', 'committed', 'completed', 'partial', 'refused', 'failed', 'cancelled', 'expired']).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  cursor: z.string().min(1).max(1024).optional(),
+})

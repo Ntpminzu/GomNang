@@ -41,6 +41,7 @@ export async function getChatRequestDetail(db: Db, requestId: number): Promise<A
   const [row] = await db.select({
     requestId: requests.requestId, startedAt: requests.startedAt, status: requests.status,
     reasonCode: requests.reasonCode, httpStatus: requests.httpStatus, latencyMs: requests.latencyMs,
+    guardMetadata: requests.guardMetadata,
     stageTimingsMs: sql<ChatStageTimingsMs>`jsonb_build_object(${timings})`,
     content: { message: content.message, reply: content.reply, expiresAt: content.expiresAt },
   }).from(requests).leftJoin(content, availableChatContent).where(eq(requests.requestId, requestId))

@@ -6,6 +6,7 @@ import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import type { AdminAction } from '@gomnang/domain/admin.ts'
 import type { ChangeProjectInput, ChangeRequestSnapshot, ProjectChangeStatus } from '@gomnang/domain/project-changes.ts'
 import type { MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
+import type { AiGuardRun } from '@gomnang/domain/ai-usage.ts'
 import type { GuardMetrics } from '../../modules/chat/chat.guard-types.ts'
 import type { ChatStageTimingsMs } from '@gomnang/domain/ai-usage.ts'
 import type { AgentChatResult, AgentContext, InteractionStatus, AdminAgentRequestDetail, AdminAgentRequestSummary, AgentActionDraft, AgentActionReceipt } from '@gomnang/domain/agent.ts'
@@ -86,7 +87,10 @@ export const agentInteractions = pgTable('agent_interactions', {
   version: integer('version').notNull().default(1),
   startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-}, t => [index('agent_interaction_page_idx').on(t.updatedAt, t.id), index('agent_interaction_session_idx').on(t.conversationId)]).enableRLS()
+  latestTerminalKind: text('latest_terminal_kind').$type<'answered' | 'committed' | 'failed'>(),
+  latestTerminalAt: timestamp('latest_terminal_at', { withTimezone: true }),
+}, t => [index('agent_interaction_page_idx').on(t.updatedAt, t.id), index('agent_interaction_session_idx').on(t.conversationId),
+  check('agent_interaction_terminal_pair', sql`(${t.latestTerminalKind} is null and ${t.latestTerminalAt} is null) or (${t.latestTerminalKind} is not null and ${t.latestTerminalKind} in ('answered','committed','failed') and ${t.latestTerminalAt} is not null)`)]).enableRLS()
 
 export const agentRequests = pgTable('agent_requests', {
   id: uuid('id').primaryKey(),
@@ -95,7 +99,13 @@ export const agentRequests = pgTable('agent_requests', {
   startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
   outcome: text('outcome').$type<AdminAgentRequestSummary['outcome']>().notNull().default('running'),
   toolCount: integer('tool_count').notNull().default(0),
-}, t => [index('agent_request_interaction_idx').on(t.interactionId), index('agent_requests_page_idx').on(t.startedAt.desc(), t.id.desc())]).enableRLS()
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  durationMs: integer('duration_ms'),
+  guardRuns: jsonb('guard_runs').$type<AiGuardRun[]>(),
+  resultKind: text('result_kind'),
+  errorCode: text('error_code'),
+}, t => [index('agent_request_interaction_idx').on(t.interactionId), index('agent_requests_page_idx').on(t.startedAt.desc(), t.id.desc()),
+  check('agent_request_duration_nonnegative', sql`${t.durationMs} >= 0`)]).enableRLS()
 
 type OmitResultMessage<T> = T extends {message:string} ? Omit<T,'message'> : never
 

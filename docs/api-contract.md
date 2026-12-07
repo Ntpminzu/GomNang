@@ -1110,3 +1110,17 @@ Bổ sung vào API theo dõi Agent của An; các route cũ giữ nguyên. Phiê
 | GET `/api/admin/ai-usage/agent/tool-calls` | `limit` 1–100 (mặc định 25), `cursor?` opaque, `tool?` thuộc `AGENT_TOOLS`, `status? = ok/denied/error`, `role? = guest/user/verifier/admin`, `from?`/`to?` ISO có múi giờ (theo thời điểm bắt đầu bước) | 200 `{items: AdminAgentToolCall[], nextCursor}`; mỗi item `{requestId, step, role, tool, startedAt, durationMs, status, errorCode, interactionId}`, mới nhất trước. Không trả đối số hay kết quả tool. Query sai hoặc cursor sai → 400 `BAD_REQUEST`. |
 
 FE: trang **Mức sử dụng AI** có thẻ **Agent theo vai trò** và tab **Nhật ký tool** (lọc tool, kết quả, vai trò; bấm mã lượt mở chi tiết lượt Agent hiện có). Kiểm chứng: test tích hợp `admin-agent-requests.test.ts`, Playwright `agent-flow.spec.ts`.
+
+## Dashboard hoạt động AI · SCRUM-74/75/76/77/78
+
+`GET /api/admin/ai-usage/activity` dùng phiên Admin và no-store. Query dùng period 24h/7d/30d hoặc from/to ngày Việt Nam, thêm kind (agent/rag/assessment), role (guest/user/verifier/admin/unknown), status, limit 1–100 và cursor. Khoảng đo tính [from,to). Sai query hoặc cursor trả 400, thiếu phiên 401, sai vai 403.
+
+Kết quả gồm period, asOf, items, nextCursor, summary và technical. Mỗi item gồm kind, rowKey, interactionId, role, activityAt, title, contentState, expiresAt, status, requestCount, toolCount, toolNames và latestRequest (id, startedAt, durationMs, classifier, judge, errorCode). Các tầng có state, label và durationMs. Số đo thiếu trả null. Số đo bảng thuộc chat request mới nhất và tool tổng hợp theo việc. Các dòng xếp theo activityAt và rowKey giảm dần. Các trang tiếp theo trả summary và technical null.
+
+Summary gồm newCount, waitingInput, waitingConfirmation, answered, committed, failed. Đang chờ tính tại lúc tải, các số còn lại tính trong khoảng đo. Technical gồm sampleCount, p50Ms, p95Ms, measuredTokenRequests, averageTokens trên các request Agent trong khoảng đo.
+
+Chi tiết Agent theo interactionId và requestId dùng route hiện có và bổ sung telemetry. RAG dùng route request hiện có. Assessment dùng GET /api/admin/ai-usage/assessment/requests/:id, trả metadata của lượt nghiệp vụ, không trả lượt eval. ID hợp lệ không tồn tại trả 404. Nội dung Agent khóa đọc tại hạn 90 ngày, giữ metadata.
+
+Cursor giữ mốc khoảng đo giữa các trang. Danh sách đọc hoạt động hiện có nên yêu cầu vừa cập nhật có thể chuyển vị trí. Tải lại trang đầu để thấy cập nhật mới.
+
+Migration `0038_admin_ai_activity` đã áp trên Supabase ngày 07/12/2026. Kết nối mới xác nhận journal 39/39. Phát hành ứng dụng còn chờ.

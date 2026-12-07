@@ -1,0 +1,17 @@
+﻿$kind: http-request
+name: 'List AI Activity'
+method: GET
+url: '{{base_url}}/api/admin/ai-usage/activity?period=7d'
+order: 3100
+queryParams:
+  - key: period
+    value: 7d
+  - key: kind
+    value: agent
+    disabled: true
+  - key: status
+    value: awaiting_confirmation
+    disabled: true
+  - key: role
+    value: user
+    disabled: true

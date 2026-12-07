@@ -23,3 +23,12 @@ export function serializeGuardMetrics(value: unknown): GuardMetrics {
   const parsed = schema.safeParse(value)
   return parsed.success ? parsed.data : newGuardMetrics()
 }
+
+export function summarizeGuardRun(purpose: 'routing' | 'execution', value: GuardMetrics): import('@gomnang/domain/ai-usage.ts').AiGuardRun {
+  const { classifier, judge } = serializeGuardMetrics(value)
+  return {
+    purpose,
+    classifier: { state: classifier.status, label: classifier.label, durationMs: classifier.durationMs, errorCode: classifier.errorCode },
+    judge: { state: judge.status, label: judge.decision, durationMs: judge.durationMs, errorCode: judge.errorCode },
+  }
+}

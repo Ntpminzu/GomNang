@@ -17,6 +17,8 @@ import { z } from 'zod'
 import { getAgentRequestDetail, listAgentRequests, listAgentToolCalls } from './admin.agent-requests.repository.ts'
 import { AGENT_TOOLS } from '@gomnang/domain/agent.ts'
 
+import { adminAiActivityQuery } from './admin.schema.ts'
+import { getAssessmentActivity, listAdminAiActivity } from './admin.ai-activity.repository.ts'
 import { listActivity, interactionDetail } from './admin.agent-activity.repository.ts'
 
 const agentRequestsQuery = z.strictObject({
@@ -61,6 +63,14 @@ export function adminRoutes(deps: AdminDeps, auth: RequestHandler) {
     })
   }
   router.get('/api/admin/ai-usage', aiUsageController(deps))
+  router.get('/api/admin/ai-usage/activity', validateQuery(adminAiActivityQuery), async (_req, res) => {
+    res.json(await listAdminAiActivity(deps.db, inputOf<z.output<typeof adminAiActivityQuery>>(res)))
+  })
+  router.get('/api/admin/ai-usage/assessment/requests/:id', async (req, res) => {
+    const id = z.uuid().safeParse(req.params.id)
+    if (!id.success) throw new HttpError(400, 'BAD_REQUEST', 'Mã lượt đánh giá không hợp lệ.')
+    res.json(await getAssessmentActivity(deps.db, id.data))
+  })
   const chatRequestPath = '/api/admin/ai-usage/chat/requests/:requestId'
   router.get(chatRequestPath, validateChatRequestId, async (_req, res) => {
     res.json(await getChatRequestDetail(deps.db, res.locals.chatRequestId))

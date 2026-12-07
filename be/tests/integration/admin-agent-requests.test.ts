@@ -1,3 +1,4 @@
+import type { AdminAiActivityPage } from '@gomnang/domain/ai-usage.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Server } from 'node:http'
@@ -6,7 +7,7 @@ import { eq } from 'drizzle-orm'
 import { hashSync } from 'bcryptjs'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
-import { adminActions, agentRequestContents, agentRequests, users } from '../../src/infrastructure/database/schema.ts'
+import { adminActions, agentRequestContents, agentRequests, aiRequests, chatRequests, users } from '../../src/infrastructure/database/schema.ts'
 import { beginAgentRequest, finishAgentRequest } from '../../src/modules/chat/agent-telemetry.repository.ts'
 import { purgeExpiredAgentContent } from '../../src/modules/chat/chat.retention.ts'
 import { getAgentRequestDetail } from '../../src/modules/admin/admin.agent-requests.repository.ts'
@@ -106,6 +107,50 @@ test('Admin directly reads eligible Agent messages and ordered metadata while gu
   assert.equal(usage.agent.toolOk, 1)
   assert.equal(usage.agent.toolError, 1)
   assert.ok(usage.agent.requests >= 3)
+
+  const activity = '/api/admin/ai-usage/activity?period=24h'
+  assert.equal((await get(activity)).status, 401)
+  assert.equal((await get(activity, user)).status, 403)
+  assert.equal((await get(activity + '&from=2026-12-06&to=2026-12-07', admin)).status, 400)
+  const result = await get(activity + '&limit=1', admin)
+  assert.equal(result.status, 200, await result.clone().text())
+  const dashboard = await result.json() as AdminAiActivityPage
+  assert.equal(dashboard.summary?.failed, 1)
+  assert.equal(dashboard.technical?.sampleCount, 1)
+  assert.equal(dashboard.items[0]?.status, 'failed')
+  assert.equal(dashboard.items[0]?.latestRequest.errorCode, 'AGENT_GUARD_UNAVAILABLE')
+  assert.ok(dashboard.nextCursor)
+  const cursor = encodeURIComponent(dashboard.nextCursor)
+  const continuation = await get(activity + '&limit=1&cursor=' + cursor, admin)
+  assert.equal(continuation.status, 200)
+  const next = await continuation.json() as AdminAiActivityPage
+  assert.notEqual(next.items[0]?.rowKey, dashboard.items[0]?.rowKey)
+  assert.equal(next.summary, null)
+  assert.equal((await get(activity + '&kind=rag&cursor=' + cursor, admin)).status, 400)
+  assert.equal((await get(activity + '&role=unknown', admin)).status, 200)
+
+  const tiedAt = new Date(Date.now() - 5_000)
+  await db.insert(chatRequests).values({
+    embeddingModel: 'fixture', promptVersion: 'fixture', queryPromptVersion: 'fixture', status: 'answered',
+    reasonCode: 'RAG_ANSWERED', httpStatus: 200, startedAt: tiedAt, finishedAt: tiedAt, latencyMs: 0,
+  })
+  const [assessment] = await db.insert(aiRequests).values([{
+    feature: 'assessment', provider: 'ollama', model: 'fixture', promptVersion: 'v1', outcome: 'ok',
+    attempts: 1, inputTokens: 3, outputTokens: 2, latencyMs: 250, costUsd: 0, createdAt: tiedAt,
+  }, {
+    feature: 'assessment_eval', provider: 'ollama', model: 'eval', promptVersion: 'v1', outcome: 'ok',
+    attempts: 1, inputTokens: 3, outputTokens: 2, latencyMs: 250, costUsd: 0, createdAt: tiedAt,
+  }]).returning()
+  const mixed = await (await get(activity, admin)).json() as AdminAiActivityPage
+  assert.deepEqual(mixed.items.filter(row => row.kind === 'rag' || row.kind === 'assessment').map(row => row.kind), ['rag', 'assessment'])
+  const rag = mixed.items.find(row => row.kind === 'rag')
+  assert.equal(rag?.latestRequest.durationMs, 0)
+  assert.equal(rag?.latestRequest.classifier.state, 'unknown')
+  const review = mixed.items.find(row => row.kind === 'assessment')
+  assert.equal(review?.latestRequest.judge.state, 'not_applicable')
+  const assessmentDetail = await get('/api/admin/ai-usage/assessment/requests/' + assessment.id, admin)
+  assert.equal(assessmentDetail.status, 200)
+  assert.equal((await assessmentDetail.json() as { model: string }).model, 'fixture')
 
   const future = new Date(Date.now() + 90 * 86_400_000 + 10_000)
   assert.equal((await getAgentRequestDetail(db, created.requestId, future)).contentState, 'unavailable')

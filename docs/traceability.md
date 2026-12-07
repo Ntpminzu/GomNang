@@ -239,3 +239,6 @@ Kiểm290/290, typecheck và kết quả build/review tại [evidence](evidence/
 
 - SCRUM-61/62 · Lịch sử, quyền và tiếp tục qua thiết bị. [HTTP](../be/tests/integration/agent-history.test.ts) · [Edge](../fe/e2e/agent-flow.spec.ts).
 - SCRUM-76/77/78 · Gộp yêu cầu và hết hạn nội dung. [HTTP Admin](../be/tests/integration/admin-agent-requests.test.ts) · [Cách kiểm và bằng chứng Supabase](superpowers/plans/2026-12-06-agent-user-history.md).
+
+
+Dashboard Theo dõi AI · SCRUM-74/75/76/77/78. Kiểm API tại `be/tests/integration/admin-agent-requests.test.ts`. Kiểm trình duyệt tại `fe/e2e/ai-usage.spec.ts` và `fe/e2e/agent-flow.spec.ts`. [Kế hoạch](superpowers/plans/2026-12-07-admin-ai-activity-dashboard.md).

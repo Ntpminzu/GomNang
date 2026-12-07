@@ -109,16 +109,18 @@ export async function beginAgentRequest(db: Db, input: {
 export async function finishAgentRequest(
   db: Db, request: TrackRequest, outcome: Exclude<AdminAgentRequestSummary['outcome'], 'running'>,
   reply: string | null, steps: AgentTraceStep[], now = new Date(), result?: AgentChatResult,
+  telemetry?: { durationMs: number; errorCode: string | null; guardRuns: import('@gomnang/domain/ai-usage.ts').AiGuardRun[] },
 ) {
   await db.transaction(async tx => {
     const [updated] = await tx.update(agentRequests).set({
-      outcome, toolCount: steps.filter(step => step.status !== 'denied').length,
+      outcome, finishedAt: now, resultKind: result?.kind, ...telemetry, toolCount: steps.filter(step => step.status !== 'denied').length,
     }).where(and(eq(agentRequests.id, request.requestId), eq(agentRequests.outcome, 'running')))
       .returning({ id: agentRequests.id })
     if (!updated) return
     if (request.interactionId) {
       const status = result?.interactionStatus ?? (outcome === 'cancelled' ? request.previous ?? 'cancelled' : 'failed')
-      await tx.update(agentInteractions).set({ status, updatedAt: now, version: sql`${agentInteractions.version}+1` })
+      const terminal = outcome === 'failed' ? 'failed' : result?.kind === 'reply' ? 'answered' : null
+      await tx.update(agentInteractions).set({ status, updatedAt: now, ...(terminal ? { latestTerminalKind: terminal, latestTerminalAt: now } : {}), version: sql`${agentInteractions.version}+1` })
         .where(and(eq(agentInteractions.id, request.interactionId), eq(agentInteractions.status, 'running')))
     }
     if (steps.length) await tx.insert(agentRequestSteps).values({ requestId: request.requestId, steps })

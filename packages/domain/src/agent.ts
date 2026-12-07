@@ -78,6 +78,8 @@ export type AdminAgentRequestSummary = {
   toolCount: number
 }
 export type AdminAgentRequestDetail = Omit<AdminAgentRequestSummary, 'toolCount'> & {
+  telemetry?: { durationMs: number | null; errorCode: string | null; guardRuns: import('./ai-usage.ts').AiGuardRun[] | null }
+  expiresAt?: string | null
   steps: (Omit<AgentStep, 'resultCount'> & { startedAt: string; errorCode: string | null })[]
 } & (
   | { contentState: 'available'; userMessage: string; assistantMessage: string | null }
@@ -102,5 +104,6 @@ export type ActivityRow = {
 }
 export type InteractionDetail = {
   interactionId: string; status: InteractionStatus; contentState: 'available' | 'unavailable'
-  events: HistoryEvent[]; requests: AdminAgentRequestDetail[]
+  expiresAt?: string | null
+  events: (HistoryEvent & { requestId?: string | null })[]; requests: AdminAgentRequestDetail[]
 }

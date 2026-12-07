@@ -267,6 +267,13 @@
       "when": 1796528996275,
       "tag": "0037_account-lock-and-project-reports",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796629105052,
+      "tag": "0038_admin_ai_activity",
+      "breakpoints": true
     }
   ]
 }

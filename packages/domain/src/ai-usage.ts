@@ -11,6 +11,7 @@ export type AdminChatRequestDetail = {
   httpStatus: number
   latencyMs: number
   stageTimingsMs: ChatStageTimingsMs
+  guardMetadata?: GuardMetadata | null
   content: { message: string; reply: string | null; expiresAt: string } | null
 }
 
@@ -74,4 +75,29 @@ export type AgentUsage = {
 export type AdminAgentToolCall = {
   requestId: string; step: number; role: 'guest' | 'user' | 'verifier' | 'admin'; tool: string
   startedAt: string; durationMs: number; status: 'ok' | 'denied' | 'error'; errorCode: string | null; interactionId: string | null
+}
+
+export type AiGuardPhase = {
+  state: 'ok' | 'failed' | 'not_run' | 'unknown' | 'not_applicable'
+  label: string | null
+  durationMs: number | null
+  errorCode?: string | null
+}
+export type AiGuardRun = { purpose: 'routing' | 'execution'; classifier: AiGuardPhase; judge: AiGuardPhase }
+export type AiActivityRequest = {
+  id: string; startedAt: string; durationMs: number | null
+  classifier: AiGuardPhase; judge: AiGuardPhase; errorCode: string | null
+}
+export type AiActivityRow = {
+  kind: 'agent_interaction' | 'agent_request' | 'rag' | 'assessment'
+  rowKey: string; interactionId: string | null; role: AdminAgentToolCall['role'] | null
+  activityAt: string; title: string | null; expiresAt: string | null
+  contentState: 'available' | 'expired' | 'not_stored' | 'unavailable'
+  status: string; requestCount: number; toolCount: number | null; toolNames: string[]
+  latestRequest: AiActivityRequest
+}
+export type AdminAiActivityPage = {
+  period: AiUsagePeriod; asOf: string; items: AiActivityRow[]; nextCursor: string | null
+  summary: { newCount: number; waitingInput: number; waitingConfirmation: number; answered: number; committed: number; failed: number } | null
+  technical: { sampleCount: number; p50Ms: number | null; p95Ms: number | null; measuredTokenRequests: number; averageTokens: number | null } | null
 }

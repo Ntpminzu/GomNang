@@ -90,7 +90,23 @@ export const agentChatResult = z.discriminatedUnion('kind', [
   z.strictObject({ ...chatResult, kind: z.literal('action_draft'), draft: agentActionDraft }),
 ]) satisfies z.ZodType<AgentChatResult>
 
+const guardPhase = <T extends readonly [string, ...string[]]>(labels: T) => z.strictObject({
+  state: z.enum(['ok', 'failed', 'not_run', 'unknown', 'not_applicable']),
+  label: z.enum(labels).nullable(),
+  durationMs: z.number().nonnegative().nullable(),
+  errorCode: z.string().nullable().optional(),
+})
 const adminDetail = {
+  expiresAt: datetime.nullable().optional(),
+  telemetry: z.strictObject({
+    durationMs: z.number().nonnegative().nullable(),
+    errorCode: z.string().nullable(),
+    guardRuns: z.array(z.strictObject({
+      purpose: z.enum(['routing', 'execution']),
+      classifier: guardPhase(['SAFE', 'INJECTION']),
+      judge: guardPhase(['ALLOW', 'BLOCK', 'CLARIFY']),
+    })).max(2).nullable(),
+  }).optional(),
   requestId: id, role: z.enum(['guest', 'user', 'verifier', 'admin']), startedAt: datetime,
   outcome: z.enum(['running', 'completed', 'failed', 'cancelled']),
   steps: z.array(z.strictObject({ tool, startedAt: datetime, durationMs, status, errorCode: z.string().nullable() })),

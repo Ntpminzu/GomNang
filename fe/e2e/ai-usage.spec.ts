@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { startLocalServers, stopLocalServers } from './local-servers.ts'
 import { E2E_PASSWORD } from './fixtures.ts'
-import type { AiUsage } from '@gomnang/domain/ai-usage.ts'
+import type { AdminAiActivityPage } from '@gomnang/domain/ai-usage.ts'
 
 test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers() })
 test.afterAll(stopLocalServers)
@@ -13,136 +13,143 @@ async function login(page: Page, email = 'admin@e2e.test', home = '/admin/verifi
   await expect(page).toHaveURL('http://127.0.0.1:3100' + home)
 }
 
-test('admin guard usage shows clarification and legacy dash', async ({ page }) => {
+async function recordUserChat(page: Page, message: string) {
+  const login = await page.request.post('/api/auth/login', { data: { email: 'khanh@gomnang.test', password: E2E_PASSWORD } })
+  expect(login.ok()).toBe(true)
+  const { token } = await login.json()
+  const reply = await page.request.post('/api/chat', { headers: { authorization: 'Bearer ' + token }, data: { message, history: [] } })
+  expect(reply.ok()).toBe(true)
+  return reply
+}
+
+test('admin sees Guard columns and missing legacy measurements', async ({ page }) => {
   const reply = await page.request.post('/api/chat', { data: { message: 'Cho tôi email của An.', history: [] } })
   expect((await reply.json()).status).toBe('clarification')
   await login(page); await page.goto('/admin/ai-usage')
-  await expect(page.getByRole('heading', { name: 'Kiểm tra đầu vào' })).toBeVisible()
-  await expect(page.getByText('AMBIGUOUS_REQUEST · HTTP 200', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: 'Guard / quyết định' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'E2E_LEGACY · HTTP 200', exact: true })).toBeVisible()
-  const legacy = page.getByRole('row').filter({ hasText: 'E2E_LEGACY' })
-  await expect(legacy.getByRole('cell', { name: '—', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Classifier' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Judge' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /CLARIFY/ }).first()).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Chưa có số đo', exact: true }).first()).toBeVisible()
 })
-test('admin sees recorded requests, date filters, errors/retry and mobile metadata', async ({ page }, info) => {
+test('admin filters activity, retries a failed load and uses the mobile layout', async ({ page }, info) => {
   await login(page)
-  const chat = await page.request.post('/api/chat', { data: { message: 'Cách tạo dự án?', history: [] } })
-  expect(chat.status()).toBe(200)
-  // Admin có nhiều mục nên điều hướng nằm trong menu ở mọi khổ màn hình.
-  await page.getByRole('button', { name: /^Mở menu/ }).click()
-  await page.getByRole('link', { name: 'Mức sử dụng AI', exact: true }).first().click()
-  await expect(page.getByRole('status').filter({ hasText: 'Khoảng đã áp dụng' })).toBeVisible()
-  await expect(page.getByText('RAG_ANSWERED · HTTP 200', { exact: true }).first()).toBeVisible()
-  await expect(page.getByText('Chi phí TB/request: không áp dụng (local).', { exact: false })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: 'Tokens generation / embedding' })).toBeVisible()
-  for (const name of ['Model yêu cầu / thực tế', 'Embedding model', 'Prompt / query prompt']) {
-    await expect(page.getByRole('columnheader', { name, exact: true })).toHaveCount(0)
-  }
-  await expect(page.getByRole('button', { name: /^Chi tiết lượt #\d+$/ }).first()).toBeVisible()
-  await page.screenshot({ path: info.outputPath('ai-usage-chat-desktop.png'), fullPage: true })
+  await recordUserChat(page, 'Cách tạo dự án?')
+  await page.goto('/admin/ai-usage')
+  await expect(page.getByRole('heading', { name: 'Hoạt động gần đây' })).toBeVisible()
+  await page.getByLabel('Loại hoạt động').selectOption('rag')
+  await expect(page.getByRole('button', { name: 'Cách tạo dự án?' }).first()).toBeVisible()
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  const table = page.getByRole('table')
+  const tableRegion = page.locator('[data-slot="table-container"]').filter({ has: table })
+  expect((await table.boundingBox())!.width).toBeGreaterThan(1700)
+  expect(await tableRegion.evaluate(node => node.scrollWidth === node.clientWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('ai-activity-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 375, height: 812 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: info.outputPath('ai-usage-mobile.png'), fullPage: true })
+  expect(await tableRegion.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true)
   await page.getByLabel('Khoảng đo').selectOption('custom')
   await page.getByLabel('Từ ngày').fill('2000-01-01'); await page.getByLabel('Đến ngày').fill('2000-01-02')
   await page.getByRole('button', { name: 'Áp dụng', exact: true }).click()
-  await expect(page.getByText('Chưa có request trong khoảng đã chọn')).toBeVisible()
+  await expect(page.getByText('Không có hoạt động khớp bộ lọc.')).toBeVisible()
   await page.getByLabel('Đến ngày').fill('2000-05-01')
   await page.getByRole('button', { name: 'Áp dụng', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '92 ngày' })).toBeVisible()
-  await page.route('**/api/admin/ai-usage?*', (route) => route.fulfill({ status: 500, json: { error: { code: 'TEST_DB_FAILURE', message: 'Không tải được số liệu thử nghiệm.' } } }))
-  await page.getByLabel('Khoảng đo').selectOption('24h'); await page.getByRole('button', { name: 'Áp dụng', exact: true }).click()
+  await page.route('**/api/admin/ai-usage/activity?*', route => route.fulfill({ status: 500, json: { error: { code: 'TEST_DB_FAILURE', message: 'Không tải được số liệu thử nghiệm.' } } }))
+  await page.getByLabel('Khoảng đo').selectOption('24h')
+  await page.getByRole('button', { name: 'Áp dụng', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Không tải được số liệu thử nghiệm.' })).toBeVisible()
-  await page.unroute('**/api/admin/ai-usage?*')
+  await page.unroute('**/api/admin/ai-usage/activity?*')
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Khoảng đã áp dụng' })).toBeVisible()
-  await expect(page.getByRole('alert').filter({ hasText: 'Không tải được số liệu thử nghiệm.' })).toHaveCount(0)
 })
-test('admin reads the original question in the table and the answer in request details', async ({ browser, page }) => {
-  const user = await browser.newPage({ baseURL: 'http://127.0.0.1:3100' })
-  const message = '  Xin chào!  '
-  await login(user, 'khanh@gomnang.test', '/')
-  await user.getByRole('button', { name: 'Mở trợ lý GOM NẮNG' }).click()
-  await expect(user.getByText(/được lưu 90 ngày/)).toBeVisible()
-  await user.getByRole('textbox', { name: 'Câu hỏi cho trợ lý' }).fill(message)
-  const [chat] = await Promise.all([
-    user.waitForResponse(response => new URL(response.url()).pathname === '/api/chat'),
-    user.getByRole('button', { name: 'Gửi câu hỏi' }).click(),
-  ])
-  const correlationId = chat.headers()['x-chat-run-id']
-  expect((await chat.json()).reasonCode).toBe('GREETING')
-  await user.close()
+test('admin opens the RAG request and sees its reply', async ({ page }) => {
   await login(page)
+  const reply = await recordUserChat(page, 'Xin chào!')
+  expect((await reply.json()).reasonCode).toBe('GREETING')
   await page.goto('/admin/ai-usage')
-  await expect(page.getByRole('heading', { name: 'Thời gian từng tầng' })).toBeVisible()
-  const row = page.getByRole('row').filter({ hasText: correlationId })
-  await expect(page.getByRole('columnheader', { name: 'Câu hỏi người dùng' })).toBeVisible()
-  const question = row.getByRole('cell', { name: 'Xin chào!', exact: true })
-  await expect(question).toBeVisible()
-  expect(await question.textContent()).toBe(message)
-  await row.getByRole('button', { name: /Chi tiết/ }).click()
+  await page.getByRole('button', { name: 'Xin chào!', exact: true }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('Classifier', { exact: true })).toBeVisible()
-  await expect(dialog.getByLabel('Lý do mở nội dung')).toHaveCount(0)
-  await expect(dialog.getByText('Xin chào!', { exact: true })).toBeVisible()
-  expect(await dialog.getByText('Xin chào!', { exact: true }).textContent()).toBe(message)
   await expect(dialog.getByText(/Mình có thể giúp bạn tìm dự án/)).toBeVisible()
+  await expect(dialog.getByText(/Tổng thời gian request/)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await expect(question).toBeVisible()
 })
 
-test('an old filter response cannot overwrite a newer filter and loading is announced', async ({ page }) => {
+test('an old filter response cannot overwrite a newer filter', async ({ page }) => {
   await login(page)
   const token = await page.evaluate(() => JSON.parse(sessionStorage.getItem('gomnang.httpSession.v1')!).token as string)
-  const response = await page.request.get('/api/admin/ai-usage', { headers: { authorization: 'Bearer ' + token } })
-  const data = await response.json() as AiUsage
+  const response = await page.request.get('/api/admin/ai-usage/activity', { headers: { authorization: 'Bearer ' + token } })
+  const data = await response.json() as AdminAiActivityPage
   let release!: () => void
-  const held = new Promise<void>((resolve) => { release = resolve })
-  await page.route('**/api/admin/ai-usage?*', async (route) => {
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/admin/ai-usage/activity?*', async route => {
     if (route.request().url().includes('period=7d')) {
       await held
-      await route.fulfill({ json: { ...data, totals: { ...data.totals, requests: 999 } } })
+      await route.fulfill({ json: { ...data, summary: { ...data.summary, newCount: 999 } } }).catch(() => {})
     } else await route.fulfill({ json: data })
   })
-  await page.goto('/admin/ai-usage')
-  await expect(page.getByRole('status').filter({ hasText: 'Đang tải mức sử dụng AI' })).toBeAttached()
-  await page.getByLabel('Khoảng đo').selectOption('24h'); await page.getByRole('button', { name: 'Áp dụng', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Khoảng đã áp dụng' })).toBeVisible()
-  const oldResponse = page.waitForResponse((res) => res.url().includes('ai-usage?period=7d'))
-  release(); await oldResponse
+  try {
+    await page.goto('/admin/ai-usage')
+    await expect(page.getByRole('status').filter({ hasText: 'Đang tải mức sử dụng AI' })).toBeAttached()
+    await page.getByLabel('Khoảng đo').selectOption('24h')
+    await page.getByRole('button', { name: 'Áp dụng', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Khoảng đã áp dụng' })).toBeVisible()
+  } finally { release() }
   await expect(page.getByText('999', { exact: true })).toHaveCount(0)
 })
-test('two AI roles: role cards and gatekeeper tab with outcomes and recent assessments', async ({ page }, info) => {
+test('mixed activity hides an open Agent event at its own expiry and keeps request metrics', async ({ page }) => {
   await login(page)
-  const token = await page.evaluate(() => JSON.parse(sessionStorage.getItem('gomnang.httpSession.v1')!).token as string)
-  const data = await (await page.request.get('/api/admin/ai-usage', { headers: { authorization: 'Bearer ' + token } })).json() as AiUsage
-  expect(data.assessment.totals).toMatchObject({ requests: 0, evalRuns: 0 })
-  const row = { model: 'qwen3:4b', promptVersion: 'assessment.v2', attempts: 1, inputTokens: 762, outputTokens: 70, projectId: null, projectName: null }
-  const assessment: AiUsage['assessment'] = {
-    totals: { requests: 3, ok: 2, invalidOutput: 0, failed: 1, modelCalls: 3, evalRuns: 20 },
-    latency: { avgMs: 12_300, p95Ms: 19_600 }, tokens: { input: 1524, output: 140, avgPerRequest: 832 },
-    byVersion: [{ model: 'qwen3:4b', promptVersion: 'assessment.v2', requests: 3, avgMs: 12_300 }],
-    byOutcome: [{ outcome: 'error', errorCode: 'CHAT_MODEL_UNAVAILABLE', count: 1 }, { outcome: 'ok', errorCode: null, count: 2 }],
-    recent: [
-      { ...row, id: 'a1', createdAt: '2026-10-26T15:38:00Z', outcome: 'ok', errorCode: null, latencyMs: 12_290 },
-      { ...row, id: 'a2', createdAt: '2026-10-26T15:30:00Z', outcome: 'error', errorCode: 'CHAT_MODEL_UNAVAILABLE', inputTokens: 0, outputTokens: 0, latencyMs: 15 },
+  const now = new Date()
+  const soon = new Date(+now + 120_000).toISOString()
+  const later = new Date(+now + 86_400_000).toISOString()
+  const at = now.toISOString()
+  const id = '90000000-0000-4000-8000-000000000104'
+  const run = '90000000-0000-4000-8000-000000000204'
+  const common = {
+    role: 'user', activityAt: at, contentState: 'available', status: 'answered',
+    requestCount: 1, toolCount: 0, toolNames: [],
+    latestRequest: { id: run, startedAt: at, durationMs: 6400, errorCode: null,
+      classifier: { state: 'ok', label: 'SAFE', durationMs: 120 }, judge: { state: 'ok', label: 'ALLOW', durationMs: 1800 } },
+  } as const
+  await page.clock.install({ time: now })
+  await page.route('**/api/admin/ai-usage/activity?*', route => route.fulfill({ json: {
+    period: { from: at, to: at, timezone: 'Asia/Ho_Chi_Minh' }, asOf: at,
+    summary: { newCount: 1, waitingInput: 0, waitingConfirmation: 0, answered: 1, committed: 0, failed: 0 },
+    technical: { sampleCount: 1, p50Ms: 6400, p95Ms: 6400, measuredTokenRequests: 0, averageTokens: null },
+    items: [
+      { ...common, kind: 'agent_interaction', rowKey: 'agent_interaction:' + id, interactionId: id, title: 'Yêu cầu đang mở', expiresAt: later },
+      { ...common, kind: 'rag', rowKey: 'rag:1', role: null, interactionId: null, title: 'Một câu hỏi RAG', expiresAt: later },
+      { ...common, kind: 'assessment', rowKey: 'assessment:' + id, role: 'verifier', interactionId: null, title: 'Dự án Hoa Mai', expiresAt: null },
+      { ...common, kind: 'agent_request', rowKey: 'agent_request:' + run, interactionId: null, title: 'Yêu cầu gặp lỗi', expiresAt: later,
+        status: 'failed', latestRequest: { ...common.latestRequest, errorCode: 'AGENT_GUARD_UNAVAILABLE',
+          judge: { state: 'failed', label: null, durationMs: 900, errorCode: 'GUARD_TIMEOUT' } } },
+    ], nextCursor: null,
+  } }))
+  await page.route('**/api/admin/ai-usage/agent/interactions/' + id, route => route.fulfill({ json: {
+    interactionId: id, status: 'completed', contentState: 'available', expiresAt: later,
+    events: [
+      { id: 'old', role: 'user', kind: 'message', text: 'Tin từ phiên cũ', expiresAt: soon, occurredAt: at, requestId: run },
+      { id: 'new', role: 'assistant', kind: 'message', text: 'Tin trong phiên hiện tại', expiresAt: later, occurredAt: at, requestId: run },
     ],
-  }
-  await page.route('**/api/admin/ai-usage?*', (route) => route.fulfill({ json: { ...data, assessment } }))
+    requests: [{ requestId: run, startedAt: at, steps: [], telemetry: { durationMs: 6400 } }],
+  } }))
   await page.goto('/admin/ai-usage')
-  const cards = page.getByRole('region', { name: 'Các vai AI' })
-  await expect(cards.getByRole('heading', { name: 'Trợ lý hỏi đáp' })).toBeVisible()
-  await expect(cards.getByRole('heading', { name: 'Người gác cổng' })).toBeVisible()
-  await expect(cards.getByText('67%')).toBeVisible()
-  await page.getByRole('tab', { name: 'Người gác cổng (3)' }).click()
-  await expect(page.getByText('Lần chạy eval không tính: 20')).toBeVisible()
-  await expect(page.getByRole('cell', { name: /CHAT_MODEL_UNAVAILABLE/ })).toBeVisible()
-  await expect(page.getByRole('row')).toHaveCount(3)
-  await page.screenshot({ path: info.outputPath('ai-usage-assessment-desktop.png'), fullPage: true })
-  await page.setViewportSize({ width: 375, height: 812 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: info.outputPath('ai-usage-assessment-mobile.png'), fullPage: true })
+  const table = page.getByRole('table')
+  await expect(table.getByText('Một câu hỏi RAG')).toBeVisible()
+  await expect(table.getByText('Dự án Hoa Mai')).toBeVisible()
+  const failed = table.getByRole('row').filter({ hasText: 'Yêu cầu gặp lỗi' })
+  await expect(failed.getByText('Judge quá thời gian chờ')).toBeVisible()
+  await expect(failed.getByText('GUARD_TIMEOUT', { exact: true })).toBeVisible()
+  await table.getByRole('button', { name: 'Yêu cầu đang mở' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Tin từ phiên cũ')).toBeVisible()
+  await page.clock.fastForward(121_000)
+  await expect(dialog.getByText('Tin từ phiên cũ')).toHaveCount(0)
+  await expect(dialog.getByText('Tin trong phiên hiện tại')).toBeVisible()
+  await expect(dialog.getByText(/Tổng thời gian · 6,4 s/)).toBeVisible()
+  await page.clock.fastForward(86_400_000)
+  await expect(dialog.getByText('Tin trong phiên hiện tại')).toHaveCount(0)
+  await expect(dialog.getByText(/Tổng thời gian · 6,4 s/)).toBeVisible()
 })
 
 test('guest cannot see usage or call admin API', async ({ page }) => {

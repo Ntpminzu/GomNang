@@ -3,7 +3,7 @@ import type { ActivityRow, InteractionDetail } from '@gomnang/domain/agent.ts'
 import type { Db } from '../../infrastructure/database/client.ts'
 import { agentInteractions, agentRequests, agentConversations } from '../../infrastructure/database/schema.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
-import { cursorBoundary, paginate, historyEvents, agentContentCutoff, type PageInput } from '../chat/agent-history.repository.ts'
+import { cursorBoundary, paginate, historyEvents, agentContentCutoff, retentionDays, type PageInput } from '../chat/agent-history.repository.ts'
 import { getAgentRequestDetail } from './admin.agent-requests.repository.ts'
 
 export async function listActivity(db: Db, page: PageInput & { from?: string; to?: string }) {
@@ -28,13 +28,14 @@ export async function listActivity(db: Db, page: PageInput & { from?: string; to
 }
 export async function interactionDetail(db: Db, id: string, now = new Date()): Promise<InteractionDetail> {
   return db.transaction(async tx => {
-    const [row] = await tx.select({ status: agentInteractions.status, session: agentConversations.id }).from(agentInteractions)
+    const [row] = await tx.select({ status: agentInteractions.status, session: agentConversations.id, lastMessageAt: agentConversations.lastMessageAt }).from(agentInteractions)
       .leftJoin(agentConversations, and(eq(agentInteractions.conversationId, agentConversations.id), sql`${agentConversations.lastMessageAt}>${agentContentCutoff(now).toISOString()}::timestamptz`))
       .where(eq(agentInteractions.id, id))
     if (!row) throw new HttpError(404, 'AGENT_INTERACTION_NOT_FOUND', 'Không tìm thấy yêu cầu.')
     const runs = await tx.select({ id: agentRequests.id }).from(agentRequests).where(eq(agentRequests.interactionId, id)).orderBy(asc(agentRequests.startedAt), asc(agentRequests.id))
     const events = row.session ? await historyEvents(tx, sql`r.interaction_id=${id}`, now, undefined, sql`e.interaction_id=${id}`) : []
     const requests = await Promise.all(runs.map(run => getAgentRequestDetail(tx, run.id, now)))
-    return { interactionId: id, status: row.status, contentState: row.session ? 'available' : 'unavailable', events: events.reverse(), requests: row.session ? requests : requests.map(run => ({ ...run, contentState: 'unavailable' as const, userMessage: null, assistantMessage: null })) }
+    const timeline = events.reverse().map(event => ({ ...event, requestId: event.role === 'system' ? null : event.id.split(':')[0] }))
+    return { interactionId: id, status: row.status, contentState: row.session ? 'available' : 'unavailable', expiresAt: row.lastMessageAt ? new Date(row.lastMessageAt.getTime() + retentionDays * 86_400_000).toISOString() : null, events: timeline, requests: row.session ? requests : requests.map(run => ({ ...run, contentState: 'unavailable' as const, userMessage: null, assistantMessage: null })) }
   }, { isolationLevel: 'repeatable read' })
 }

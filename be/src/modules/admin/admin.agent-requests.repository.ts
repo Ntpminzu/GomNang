@@ -6,7 +6,7 @@ import { HttpError } from '../../common/errors/http-error.ts'
 import type { Db } from '../../infrastructure/database/client.ts'
 import { agentConversations as conversations, agentRequestContents as contents, agentRequestSteps as steps, agentRequests as requests } from '../../infrastructure/database/schema.ts'
 import { agentContentCutoff } from '../chat/agent-telemetry.repository.ts'
-import { safeHistoryText } from '../chat/agent-history.repository.ts'
+import { retentionDays, safeHistoryText } from '../chat/agent-history.repository.ts'
 import { adminAgentRequestDetail } from '../chat/agent.schema.ts'
 
 const cursorShape = z.tuple([z.iso.datetime(), z.uuid()])
@@ -40,7 +40,7 @@ export async function getAgentRequestDetail(db: Db, requestId: string, now = new
   const [row] = await db.select({
     requestId: requests.id, role: requests.role, startedAt: requests.startedAt, outcome: requests.outcome,
     steps: steps.steps, userMessage: contents.userMessage, assistantMessage: contents.assistantMessage,
-    lastMessageAt: conversations.lastMessageAt,
+    lastMessageAt: conversations.lastMessageAt, durationMs: requests.durationMs, errorCode: requests.errorCode, guardRuns: requests.guardRuns,
   }).from(requests).leftJoin(steps, eq(steps.requestId, requests.id))
     .leftJoin(contents, eq(contents.requestId, requests.id))
     .leftJoin(conversations, and(eq(conversations.id, contents.conversationId),
@@ -48,10 +48,11 @@ export async function getAgentRequestDetail(db: Db, requestId: string, now = new
     .where(eq(requests.id, requestId))
   if (!row) throw new HttpError(404, 'AGENT_REQUEST_NOT_FOUND', 'Không tìm thấy lượt Agent.')
   const base = { requestId, role: row.role, startedAt: row.startedAt.toISOString(), outcome: row.outcome, steps: row.steps ?? [] }
+  const telemetry = { durationMs: row.durationMs, errorCode: row.errorCode, guardRuns: row.guardRuns }
   if ((row.role === 'user' || row.role === 'verifier') && row.lastMessageAt && row.userMessage !== null) {
-    return adminAgentRequestDetail.parse({ ...base, contentState: 'available', userMessage: safeHistoryText(row.userMessage), assistantMessage: row.assistantMessage && safeHistoryText(row.assistantMessage) })
+    return { ...adminAgentRequestDetail.parse({ ...base, contentState: 'available', userMessage: safeHistoryText(row.userMessage), assistantMessage: row.assistantMessage && safeHistoryText(row.assistantMessage) }), telemetry, expiresAt: new Date(row.lastMessageAt.getTime() + retentionDays * 86_400_000).toISOString() }
   }
-  return adminAgentRequestDetail.parse({ ...base, contentState: 'unavailable', userMessage: null, assistantMessage: null })
+  return { ...adminAgentRequestDetail.parse({ ...base, contentState: 'unavailable', userMessage: null, assistantMessage: null }), telemetry, expiresAt: null }
 }
 
 const toolCursor = z.tuple([z.iso.datetime(), z.uuid(), z.number().int().min(1)])

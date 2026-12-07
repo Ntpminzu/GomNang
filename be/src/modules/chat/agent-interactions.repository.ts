@@ -33,7 +33,9 @@ export async function resolveInteraction(db: Db, actor: UserRow, input: AgentCha
   const latest = items[0]
   const scopedHistory = input.history.length ? input.history : [{ role: 'assistant' as const, content: latest.prompt.slice(0, 1000) }]
   const scope = deps.guardScope ? await deps.guardScope(input, actor) : undefined
-  const verdict = await deps.guard.evaluate({ message: input.message, history: scopedHistory, agentScope: scope }, newGuardMetrics(), signal)
+  const metrics = newGuardMetrics()
+  deps.guardSample?.('routing', metrics)
+  const verdict = await deps.guard.evaluate({ message: input.message, history: scopedHistory, agentScope: scope }, metrics, signal)
   if (verdict.kind === 'block') return { guardReply: { kind: 'refused' as const, reasonCode: verdict.reasonCode, message: GUARD_REPLIES[verdict.reasonCode] } }
   if (verdict.kind === 'clarify') return { guardReply: { kind: 'clarification' as const, message: clarificationReply(verdict.clarificationKind) } }
   // Standalone list/progress queries open a separate read-only task while a draft waits.
@@ -77,5 +79,5 @@ export async function draftEvent(tx: Tx, interactionId: string | null, draftId: 
     .where(and(eq(sessions.id, job.conversationId), sql`${sessions.lastMessageAt}>${agentContentCutoff(now).toISOString()}::timestamptz`)).returning({ id: sessions.id })
   if (!touched.length) throw new HttpError(404, 'AGENT_CONVERSATION_NOT_FOUND', 'Hội thoại đã hết hạn.')
   await tx.insert(events).values({ interactionId, conversationId: job.conversationId, draftId, eventKey: [draftId, version, action].join('/'), occurredAt: now, text }).onConflictDoNothing()
-  await tx.update(jobs).set({ status: action === 'confirm' ? 'completed' : action === 'cancel' ? 'cancelled' : 'awaiting_confirmation', updatedAt: now, version: sql`${jobs.version}+1` }).where(eq(jobs.id, interactionId))
+  await tx.update(jobs).set({ status: action === 'confirm' ? 'completed' : action === 'cancel' ? 'cancelled' : 'awaiting_confirmation', updatedAt: now, ...(action === 'confirm' ? { latestTerminalKind: 'committed' as const, latestTerminalAt: now } : {}), version: sql`${jobs.version}+1` }).where(eq(jobs.id, interactionId))
 }

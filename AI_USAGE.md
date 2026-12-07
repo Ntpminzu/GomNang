@@ -765,3 +765,13 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - Giữ Nhóm 2 (khóa/mở khóa, danh sách tài khoản) và Nhóm 3 (báo cáo dự án), gộp hai migration cũ thành `0037` nối sau `0036`. Bổ sung lọc loại báo cáo, bộ lọc trên URL, banner "Tài khoản đã bị khóa" và tự chuyển về đăng nhập. Kiểm chứng: domain 85/85, BE 300/301 (ca đo thời gian của guard eval chập chờn khi chạy song song, chạy riêng 9/9), FE 47/47, typecheck, build, Playwright Chrome 20/20 trên DB cô lập. Chưa áp `0037` lên Supabase.
 - Theo yêu cầu của Khanh, Claude thêm script `db:deploy:account-reports` theo mẫu script guard của An (khóa, sao lưu `pg_dump` qua Docker, kiểm dữ liệu cũ không đổi) và áp migration 0037 lên Supabase: journal 38/38, dữ liệu giữ nguyên. Sau đó merge nhánh vào main.
 - Claude bổ sung phần còn thiếu của SCRUM-74/75/77 trên nền theo dõi Agent của An: khối `agent` trong `GET /api/admin/ai-usage`, API `GET /api/admin/ai-usage/agent/tool-calls` có lọc tool/kết quả/vai trò, thẻ Agent và tab **Nhật ký tool** trên trang Mức sử dụng AI. Sửa hai e2e của An bị lệch do menu admin gom vào nút menu và vùng thẻ đổi tên. Kiểm chứng: domain 85, FE 47, BE 302, Playwright agent/ai-usage/chat/realtime/auth đều đạt.
+
+
+### 07/12/2026 · Dashboard hoạt động AI cho Admin
+
+- An duyệt mockup và lựa chọn 1A–6A, sau đó bỏ cập nhật Jira khỏi phạm vi. Codex bổ sung telemetry Agent, migration 0038 và API bàn giao bảng chung. Giao diện hiện bốn thẻ, hội thoại theo interactionId, số đo của từng request và công cụ đã gọi.
+- Đồng bộ SRS, bảng chức năng, API contract và Postman. Bộ kiểm PGlite 40/40, Playwright 10/10 và 1/1 ca riêng về hết hạn trong dialog. Typecheck và production build đã qua. Bố cục tài liệu Word được xem từ bản PDF xuất cục bộ. Xem [kế hoạch](docs/superpowers/plans/2026-12-07-admin-ai-activity-dashboard.md) cho trạng thái kiểm trình duyệt và phát hành.
+
+- Theo yêu cầu của An, Codex sao lưu Supabase, áp 0038 và đọc lại journal 39/39 qua kết nối mới. Số dòng bảy bảng kiểm tra trước/sau đều khớp.
+
+- Theo yêu cầu tiếp theo của An, Codex mở rộng bố cục riêng cho trang Theo dõi AI và điều chỉnh độ rộng cột, cách xuống dòng và thanh lọc. Playwright xác nhận bảng rộng hơn 1.700 px ở viewport 1.920 px và chỉ cuộn ngang trong bảng ở viewport 375 px.

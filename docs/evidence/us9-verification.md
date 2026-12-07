@@ -46,3 +46,6 @@ Chi phí API và TB/request không áp dụng (local), chưa đo chi phí điệ
 Graphify đã cập nhật graph/HTML/report thành công; SQL thiếu parser tree_sitter_sql nên được kiểm trực tiếp bằng SQL, tests migration và runner Supabase. Không cài thêm dependency cho graph.
 
 Bổ sung ngày 06/12/2026. Kiểm chứng lịch sử Agent, gộp yêu cầu Admin và migration 0036 được ghi trong [kế hoạch lịch sử Agent](../superpowers/plans/2026-12-06-agent-user-history.md).
+
+
+Dashboard Theo dõi AI ngày 07/12/2026. Bộ integration Agent đạt 19/19 và bộ integration dashboard, Agent history, RAG đạt 21/21 tại lần chạy trên PGlite. Xem [kế hoạch và kết quả](../superpowers/plans/2026-12-07-admin-ai-activity-dashboard.md).

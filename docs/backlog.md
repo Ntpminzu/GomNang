@@ -58,3 +58,6 @@ Ghi người/ngày/commit/môi trường/lệnh hoặc kịch bản/output cho t
 Tài liệu này không sửa app/test/config/database. Q-01 đã được Khanh chốt ngày 25/10/2026. Khi triển khai thay đổi sản phẩm, làm rõ các quyết định phụ thuộc trước; không chạy migration/reset/seed thật chỉ để hoàn thiện doc hoặc thử E2E.
 
 Cập nhật ngày 06/12/2026. SCRUM-61/62 và SCRUM-76/77/78 đã có code và kiểm thử trên nhánh An_Agents. Supabase đã áp migration 0036. Nghiệm thu ứng dụng trên môi trường sử dụng còn chờ. [Kế hoạch và bằng chứng](superpowers/plans/2026-12-06-agent-user-history.md).
+
+
+Dashboard Theo dõi AI được cập nhật theo [kế hoạch 07/12/2026](superpowers/plans/2026-12-07-admin-ai-activity-dashboard.md). Agent, RAG và đánh giá hồ sơ dùng bảng chung.

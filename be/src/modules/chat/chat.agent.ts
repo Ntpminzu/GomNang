@@ -7,7 +7,7 @@ import type { AgentChatInput } from './agent.schema.ts'
 import { agentChatResult } from './agent.schema.ts'
 import { GUARD_REPLIES, type IndexedChatSource } from './chat.guard.ts'
 import { clarificationReply } from './chat.guard-policy.ts'
-import { newGuardMetrics, type AgentGuardScope, type ChatGuard } from './chat.guard-types.ts'
+import { newGuardMetrics, type AgentGuardScope, type ChatGuard, type GuardMetrics } from './chat.guard-types.ts'
 import type { AgentMessage, OllamaAgent } from './chat.model.ts'
 import { validateChatAnswer } from './chat.output.ts'
 import { sourcesStillPublic } from './chat.repository.ts'
@@ -19,6 +19,7 @@ export type AgentRunDeps = {
   guard: ChatGuard; model: OllamaAgent; tools: AgentToolHandlers; chatDb?: Db
   selectedDraft?: (id: string, version: number, actor: UserRow) => Promise<AgentActionDraft>
   tracking?: { runId: string; conversationId?: string; steps: AgentTraceStep[] }
+  guardSample?: (purpose: 'routing' | 'execution', metrics: GuardMetrics) => void
   guardScope?: (input: AgentChatInput, actor: UserRow) => Promise<AgentGuardScope | undefined>
 }
 const MAX_READS = 3
@@ -37,9 +38,11 @@ export async function runAgent(deps: AgentRunDeps, input: AgentChatInput, actor:
   const base = { runId, conversationId: deps.tracking?.conversationId, steps, sources: [] as ChatSource[] }
   const result = (value: AgentChatResult) => agentChatResult.parse(value)
   const agentScope = actor && deps.guardScope ? await withAbort(signal, () => deps.guardScope!(input, actor)) : undefined
+  const metrics = newGuardMetrics()
+  deps.guardSample?.('execution', metrics)
   let guard
   try {
-    guard = await withAbort(signal, () => deps.guard.evaluate({ message: input.message, history: input.history, agentScope }, newGuardMetrics(), signal))
+    guard = await withAbort(signal, () => deps.guard.evaluate({ message: input.message, history: input.history, agentScope }, metrics, signal))
   } catch {
     if (signal?.aborted && (!(signal.reason instanceof HttpError) || signal.reason.code !== 'AGENT_TIMEOUT')) throw signal.reason
     throw new HttpError(503, 'AGENT_GUARD_UNAVAILABLE', 'Bộ kiểm tra câu hỏi tạm thời chưa sẵn sàng. Vui lòng thử lại.')

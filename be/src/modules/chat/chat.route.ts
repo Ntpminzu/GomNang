@@ -1,3 +1,5 @@
+import { summarizeGuardRun } from './chat.guard-metadata.ts'
+import type { GuardMetrics } from './chat.guard-types.ts'
 import { Router, type RequestHandler } from 'express'
 import { idOf, inputOf, validateBody, validateId } from '../../common/middleware/validation.ts'
 import { pendingInteractions, listUserHistory, pageQuery, type PageInput } from './agent-history.repository.ts'
@@ -63,11 +65,17 @@ export function agentRoutes(
     const close = () => cancel.abort(new HttpError(499, 'CHAT_CANCELLED', 'Lượt tra cứu đã dừng.'))
     res.once('close', close)
     const steps: AgentTraceStep[] = []
+    const started = performance.now()
+    const guardSamples: { purpose: 'routing' | 'execution'; metrics: GuardMetrics }[] = []
+    const telemetry = (errorCode: string | null = null) => ({
+      durationMs: Math.round(performance.now() - started), errorCode,
+      guardRuns: guardSamples.map(({ purpose, metrics }) => summarizeGuardRun(purpose, metrics)),
+    })
     let tracked: Awaited<ReturnType<typeof beginAgentRequest>> | undefined
     try {
       const input = inputOf<AgentChatInput>(res)
       const actor = maybeUser(res)
-      const runtime = { ...deps, model: config.model }
+      const runtime: AgentRunDeps = { ...deps, model: config.model, guardSample: (purpose, metrics) => guardSamples.push({ purpose, metrics }) }
       const group = actor?.role === 'user'
       if (!group && input.interactionId) throw new HttpError(404, 'AGENT_CONVERSATION_NOT_FOUND', 'Yêu cầu không khả dụng.')
       if (group) {
@@ -104,10 +112,10 @@ export function agentRoutes(
       }, routed, actor, cancel.signal)
       cancel.signal.throwIfAborted()
       if (tracked.interactionId) { result.interactionId = tracked.interactionId; result.interactionStatus = resultStatus(result) }
-      await finishAgentRequest(db, tracked, 'completed', result.message, steps, new Date(), result)
+      await finishAgentRequest(db, tracked, 'completed', result.message, steps, new Date(), result, telemetry())
       res.json(result)
     } catch (err) {
-      if (tracked) await finishAgentRequest(db, tracked, res.destroyed ? 'cancelled' : 'failed', null, steps).catch(() => {
+      if (tracked) await finishAgentRequest(db, tracked, res.destroyed ? 'cancelled' : 'failed', null, steps, new Date(), undefined, telemetry(err instanceof HttpError ? err.code : 'AGENT_INTERNAL_ERROR')).catch(() => {
         log('error', 'agent telemetry write failed', { runId: tracked?.requestId })
       })
       if (!res.destroyed) throw err

@@ -307,3 +307,6 @@ Luồng bảo vệ: hỏi có nguồn và mở link → thiếu dữ kiện → 
 Giới hạn phải trình bày: index có thể cũ; citation không chứng minh entailment; guard theo mẫu không tuyệt đối; model bỏ sót/gắn cờ nhầm; latency phụ thuộc máy; RAG thiếu baseline/đối chứng; logging có thể thiếu; các nghiệm thu còn chờ tại [traceability §5](traceability.md#5-bằng-chứng-thực-thi-và-nghiệm-thu-theo-story).
 
 Liên quan: [ADR-002](adr/002-llm-selection.md), [ADR-003](adr/003-rag-pipeline.md), [architecture](architecture.md), [API contract](api-contract.md), [README](../README.md), [deployment](deployment.md), [AI_USAGE](../AI_USAGE.md).
+
+
+Agent lưu telemetry Guard theo từng request. Nếu phân luồng và xử lý đều chạy Guard, chi tiết Admin hiển thị từng lần. Bảng hiển thị nhãn cuối và tổng thời gian từng tầng của chat request mới nhất. Nội dung dùng hạn 90 ngày theo phiên Agent.

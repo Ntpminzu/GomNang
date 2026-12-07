@@ -54,6 +54,7 @@ const isActive = (pathname: string, href: string) => (href === '/' ? pathname ==
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const wideDashboard = pathname === '/admin/ai-usage'
   const router = useRouter()
   const { user, revision, ready, notice } = useSession()
   // SCRUM-68: tài khoản bị khóa giữa chừng thì đưa về màn đăng nhập, banner hiện ở đó.
@@ -99,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
 
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4">
+        <div className={cn('mx-auto flex h-16 w-full items-center gap-4 px-4', wideDashboard ? 'lg:px-8 2xl:px-10' : 'max-w-6xl')}>
           <Link href="/" className="flex shrink-0 items-center gap-2 font-bold tracking-wide">
             <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-sun/90 text-foreground shadow-sm">
               <Sun className="size-5" />
@@ -154,7 +155,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main id="main" className="mx-auto w-full max-w-6xl px-4 pt-8 pb-20">
+      <main id="main" className={cn('mx-auto w-full min-w-0 px-4 pt-8 pb-20', wideDashboard ? 'lg:px-8 2xl:px-10' : 'max-w-6xl')}>
         <SessionBoundary>{children}</SessionBoundary>
       </main>
 
