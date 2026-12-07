@@ -1,3 +1,4 @@
+import { PUBLIC_PROJECT_STATUSES } from '@gomnang/domain/types.ts'
 import { sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { AgentPage, HistoryEvent, PendingInteraction } from '@gomnang/domain/agent.ts'
@@ -37,7 +38,7 @@ export async function historyEvents(db: Exec, scope: SQL, now: Date, page?: Page
           join agent_interactions target on target.id::text=option.value->>'id'
           join eligible target_session on target_session.id=target.conversation_id
           where target.status in ('awaiting_input','awaiting_confirmation','failed')
-        ),'[]'::jsonb)) end as resolution
+        ),'[]'::jsonb)) end as resolution, case when v.role='assistant' then m.result->'sources' end as sources
       from agent_request_contents m join agent_requests r on r.id=m.request_id
       join eligible on eligible.id=m.conversation_id join agent_conversations c on c.id=eligible.id
       cross join lateral (values
@@ -47,17 +48,35 @@ export async function historyEvents(db: Exec, scope: SQL, now: Date, page?: Page
       ) v(suffix,at,role,kind,body)
       where r.role='user' and v.body is not null and ${scope}
       union all
-      select e.id::text,e.occurred_at,'system','action',e.text,e.interaction_id,c.last_message_at,null::jsonb
+      select e.id::text,e.occurred_at,'system','action',e.text,e.interaction_id,c.last_message_at,null::jsonb,null::jsonb
       from agent_history_events e join eligible on eligible.id=e.conversation_id
       join agent_conversations c on c.id=eligible.id
       join agent_interactions r on r.id=e.interaction_id
       where ${actionScope}
     ) select id,to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "occurredAt",
         to_char((last_message_at + (${retentionDays}::int * interval '1 day')) at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "expiresAt",
-        role,kind,resolution,body as text,interaction_id as "interactionId" from events
+        role,kind,resolution,body as text,interaction_id as "interactionId",
+        (
+          select jsonb_agg(jsonb_build_object('id',source->>'id','url',source->>'url',
+            'title',source->>'title','citation',source->>'citation') order by position)
+          from jsonb_array_elements(case when jsonb_typeof(sources)='array' then sources else '[]'::jsonb end)
+            with ordinality entries(source,position)
+          where source->>'citation' ~ '^[[][0-9]+[]]$'
+            and length(source->>'title') > 0 and length(source->>'id') > 0
+            and (source->>'url' ~ '^/help#[a-zA-Z0-9_-]+$' or exists (
+              select 1 from projects p
+              where p.id::text = substring(source->>'url' from '^/projects/([0-9a-f-]{36})$')
+                and p.status::text in (${sql.join(PUBLIC_PROJECT_STATUSES.map(status => sql`${status}`), sql`, `)})
+                and p.hidden_at is null and p.deleted_at is null
+            ))
+        ) as sources from events
       ${cursor ? sql`where (at,id)<(${cursor[0]}::timestamptz,${cursor[1]})` : sql``}
       order by at desc,id desc ${page ? sql`limit ${page.limit + 1}` : sql``}`)
-  return (result as { rows: HistoryEvent[] }).rows.map(row => ({ ...row, text: safeHistoryText(row.text) }))
+  return (result as { rows: (Omit<HistoryEvent, 'sources'> & { sources: HistoryEvent['sources'] | null })[] }).rows
+    .map(({ sources, ...row }) => {
+      const text = safeHistoryText(row.text)
+      return { ...row, text, ...(text === row.text && sources?.length ? { sources } : {}) }
+    })
 }
 export async function listUserHistory(db: Exec, actorId: string, page: PageInput, now = new Date()) {
   const rows = await historyEvents(db, sql`c.actor_id=${actorId}::uuid`, now, page)

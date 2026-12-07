@@ -33,6 +33,12 @@ test('shared widget reads knowledge and business data, handles stop and unavaila
     await send(page, message)
     await expect(panel(page).getByText(expected).first()).toBeVisible()
   }
+  const source = panel(page).getByRole('link', { name: /Cách tạo dự án/ })
+  await expect(source).toHaveAttribute('href', /^\/help#/)
+  const href = await source.getAttribute('href')
+  await page.reload()
+  await chat(page).click()
+  await expect(source).toHaveAttribute('href', href!)
   await send(page, '__e2e_cancel_agent__')
   await panel(page).getByRole('button', { name: 'Dừng', exact: true }).click()
   await expect(panel(page).getByRole('textbox')).toHaveValue('__e2e_cancel_agent__')

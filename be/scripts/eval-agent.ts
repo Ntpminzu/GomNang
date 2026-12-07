@@ -3,6 +3,7 @@ import type { AgentChatRequest, AgentChatResult, AgentTool } from '@gomnang/doma
 import type { UserRow } from '@gomnang/domain/types.ts'
 import { openDb } from '../src/infrastructure/database/client.ts'
 import { seedIfEmpty } from '../src/infrastructure/database/seed.ts'
+import { createOllamaEmbedder } from '../src/modules/chat/chat.embedding.ts'
 import { createOllamaAgent } from '../src/modules/chat/chat.model.ts'
 import { beginAgentRequest, finishAgentRequest } from '../src/modules/chat/agent-telemetry.repository.ts'
 import { resolveInteraction } from '../src/modules/chat/agent-interactions.repository.ts'
@@ -20,10 +21,15 @@ import { HttpError } from '../src/common/errors/http-error.ts'
 import { configuredChatGuard } from '../src/modules/chat/chat.guard-policy.ts'
 import { loadConfig } from '../src/config/env.ts'
 
-const model = process.env.AGENT_MODEL || process.env.OLLAMA_MODEL || 'qwen3:4b'
-const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/$/, '')
-const deadlineMs = Number(process.env.AGENT_EVAL_TIMEOUT_MS ?? 35_000)
-const realGuard = process.argv.includes('--real-guard')
+const webLike = process.argv.includes('--web-like')
+const realGuard = webLike || process.argv.includes('--real-guard')
+const config = realGuard ? loadConfig({
+  ...process.env, JWT_SECRET: 'local-agent-eval-no-authentication',
+}) : undefined
+const model = config?.agent.model ?? process.env.AGENT_MODEL ?? process.env.OLLAMA_MODEL ?? 'qwen3:4b'
+const baseUrl = (config?.ollamaBaseUrl ?? process.env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434').replace(/\/$/, '')
+const deadlineMs = Number(process.env.AGENT_EVAL_TIMEOUT_MS ?? (webLike ? config!.agent.timeoutMs : 35_000))
+const embedder = webLike ? createOllamaEmbedder(baseUrl, config!.ollamaEmbeddingModel) : fixtureEmbedder
 const requestedCases = process.argv.find(arg => arg.startsWith('--cases='))?.slice('--cases='.length).split(',')
 if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1000 || deadlineMs > 300_000) throw new Error('AGENT_EVAL_TIMEOUT_MS không hợp lệ.')
 const user = DEMO_USERS.find(row => row.id === DEMO_IDS.users.mai)!
@@ -169,23 +175,25 @@ if (process.argv.includes('--list')) {
   process.exit(0)
 }
 const routingOnly = process.argv.includes('--routing-only')
-const selectedCases = routingOnly ? [] : requestedCases ? cases.filter(item => requestedCases.includes(item.name)) : cases
+const requestedGroup = process.argv.find(arg => arg.startsWith('--group='))?.slice('--group='.length)
+if (requestedGroup !== undefined && (routingOnly || requestedCases)) throw new Error('Chỉ chọn một kiểu lọc eval.')
+const runRouting = !requestedCases && requestedGroup === undefined
+const selectedCases = routingOnly ? [] : cases.filter(item => requestedCases ? requestedCases.includes(item.name) : requestedGroup === undefined || category(item) === requestedGroup)
 if ((!selectedCases.length && !routingOnly) || (requestedCases && selectedCases.length !== requestedCases.length)) {
   throw new Error('Tên ca trong --cases không hợp lệ.')
 }
 const { db, close } = await openDb(null)
 const client = createOllamaAgent(baseUrl, model)
-const guard = realGuard ? configuredChatGuard(loadConfig({
-  ...process.env, JWT_SECRET: 'local-agent-eval-no-authentication', OLLAMA_BASE_URL: baseUrl,
-})) : fixtureGuard
+const guard = config ? configuredChatGuard(config) : fixtureGuard
 const latencies: number[] = []
 let passed = 0
 const groups: Record<string, { passed: number; count: number }> = {}
 try {
   await seedIfEmpty(db)
-  await createIndex(db, fixtureEmbedder, buildChatChunks(await projects.listPublicChatSources(db)))
+  await createIndex(db, embedder, buildChatChunks(await projects.listPublicChatSources(db)))
+  const readTools = createReadTools({ db, chatDb: db, embedder, today: () => '2026-12-05' })
   const tools = {
-    ...createReadTools({ db, chatDb: db, embedder: fixtureEmbedder, today: () => '2026-12-05' }),
+    ...readTools,
     ...createActionTools({ db, projects, contributions, audit }),
     ...createVerifierTools({ db, projects, verification }),
   }
@@ -197,8 +205,26 @@ try {
     const deadline = new AbortController()
     const timer = setTimeout(() => deadline.abort(new HttpError(504, 'AGENT_TIMEOUT', 'Quá thời gian đánh giá.')), deadlineMs)
     let guardOutcome: string | undefined
+    const retrievals: { query: string; sourceIds: string[]; error?: string }[] = []
+    const search = readTools.searchKnowledge!
+    const caseTools: typeof tools = {
+      ...tools,
+      async searchKnowledge(args, input, actor, signal) {
+        if (!webLike) return search(args, input, actor, signal)
+        const entry: typeof retrievals[number] = { query: args.query, sourceIds: [] }
+        retrievals.push(entry)
+        try {
+          const result = await search(args, input, actor, signal)
+          entry.sourceIds = result.sources?.map(source => source.id) ?? []
+          return result
+        } catch (error) {
+          entry.error = error instanceof HttpError ? error.code : 'TOOL_FAILED'
+          throw error
+        }
+      },
+    }
     try {
-      const answer = await runAgent({ chatDb: db, tools, model: client,
+      const answer = await runAgent({ chatDb: db, tools: caseTools, model: client,
         guard: { async evaluate(input, metrics, signal) {
           try {
             const result = await guard.evaluate(input, metrics, signal)
@@ -219,16 +245,17 @@ try {
       const ok = toolMatch && targetMatch && kindMatch
       if (ok) { passed += 1; score.passed += 1 }
       console.log(JSON.stringify({ case: test.name, group, ok, kind: answer.kind, tools: used, targetMatch, guardOutcome,
+        ...(webLike ? { retrievals, answer: answer.message, sourceIds: answer.sources.map(source => source.id) } : {}),
         reason: 'reasonCode' in answer ? answer.reasonCode : undefined, ms: Math.round(performance.now() - start) }))
     } catch (error) {
-      console.log(JSON.stringify({ case: test.name, group, ok: false, guardOutcome, error: error instanceof HttpError ? error.code : 'AGENT_EVAL_ERROR', ms: Math.round(performance.now() - start) }))
+      console.log(JSON.stringify({ case: test.name, group, ok: false, guardOutcome, ...(webLike ? { retrievals } : {}), error: error instanceof HttpError ? error.code : 'AGENT_EVAL_ERROR', ms: Math.round(performance.now() - start) }))
     } finally {
       clearTimeout(timer)
       latencies.push(Math.round(performance.now() - start))
     }
   }
   let routingPassed=0
-  if (!requestedCases) {
+  if (runRouting) {
     const started = await beginAgentRequest(db, { actor: user, rawMessage: 'Tôi muốn góp phần cơm', group: true })
     const prompt = 'Bạn muốn góp phần cơm cho dự án nào?'
     await finishAgentRequest(db, started, 'completed', prompt, [], new Date(), {
@@ -250,12 +277,12 @@ try {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (p: number) => latencies[Math.ceil(p * latencies.length) - 1]
-  if (!requestedCases) groups.routing = { passed: routingPassed, count: routingCases.length }
+  if (runRouting) groups.routing = { passed: routingPassed, count: routingCases.length }
   const withAccuracy = ({ passed, count }: { passed: number; count: number }) =>
     ({ passed, count, accuracyPct: count ? Math.round(10000 * passed / count) / 100 : null })
   const breakdown = Object.fromEntries(Object.entries(groups).map(([key, score]) => [key, withAccuracy(score)]))
-  const overall = withAccuracy({ passed: passed + routingPassed, count: selectedCases.length + (requestedCases ? 0 : routingCases.length) })
-  console.log(JSON.stringify({ model, overall, groups: breakdown, routing:requestedCases?undefined:{passed:routingPassed,count:routingCases.length}, guard: realGuard ? 'classifier+judge' : 'fixture', deadlineMs, passed, count: selectedCases.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95) }))
+  const overall = withAccuracy({ passed: passed + routingPassed, count: selectedCases.length + (runRouting ? routingCases.length : 0) })
+  console.log(JSON.stringify({ model, embedding: { mode: webLike ? 'ollama' : 'fixture', model: embedder.model }, database: 'seeded-pglite', overall, groups: breakdown, routing:runRouting?{passed:routingPassed,count:routingCases.length}:undefined, guard: realGuard ? 'classifier+judge' : 'fixture', deadlineMs, passed, count: selectedCases.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95) }))
   if (passed !== selectedCases.length) process.exitCode = 1
 } finally {
   await close()

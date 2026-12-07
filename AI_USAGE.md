@@ -775,3 +775,16 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - Theo yêu cầu của An, Codex sao lưu Supabase, áp 0038 và đọc lại journal 39/39 qua kết nối mới. Số dòng bảy bảng kiểm tra trước/sau đều khớp.
 
 - Theo yêu cầu tiếp theo của An, Codex mở rộng bố cục riêng cho trang Theo dõi AI và điều chỉnh độ rộng cột, cách xuống dòng và thanh lọc. Playwright xác nhận bảng rộng hơn 1.700 px ở viewport 1.920 px và chỉ cuộn ngang trong bảng ở viewport 375 px.
+
+- Theo báo lỗi mất link nguồn khi tải lại chat, Codex đối chiếu snapshot Agent với DTO lịch sử và nối metadata trích dẫn vào widget. Link dự án được kiểm lại trạng thái công khai khi đọc lịch sử. Ca Playwright kiểm link trước và sau khi tải lại.
+
+- Theo yêu cầu đo Agent sát web, Codex thêm chế độ eval dùng cùng cấu hình model, Guard, embedding Ollama và timeout của backend. Runner vẫn dùng PGlite demo và ghi truy vấn, ID nguồn cùng câu trả lời để đối chiếu.
+
+- Bật think cho Agent ở adapter Ollama dùng chung giữa backend web và runner eval. Ca đối chứng đã cho thấy model tách phần suy nghĩ khỏi câu trả lời ở chế độ này. Bổ sung assertion kiểm cờ think ở cả lượt gọi model đầu tiên và lượt sau khi tool trả kết quả.
+
+
+### 07/12/2026 · Cải tiến eval Agent và câu trả lời RAG
+
+- An yêu cầu eval gần với web và bật think sau khi hai bên đối chiếu kết quả. Codex bổ sung chế độ web-like để dùng embedding Ollama và ghi query, ID nguồn cùng câu trả lời cuối. Bộ đo vẫn dùng PGlite với dữ liệu demo.
+- Đối chứng cùng một câu cho thấy lúc tắt think, adapter loại nội dung còn thẻ think và chỉ còn 0 ký tự hiển thị. Khi bật, Ollama trả 446 ký tự câu trả lời có trích dẫn. Codex bật think trong adapter Agent dùng chung cho web và eval.
+- Giữ điểm toàn bộ 100 ca cũ là 76/100. Trên cùng 11 ca hướng dẫn, thay embedding nâng số ca đạt theo tiêu chí cũ từ 3/11 lên 9/11. Bật think giữ 9/11 ca đạt, đồng thời nâng số câu trả lời hoàn chỉnh trích bài Cách tạo dự án từ 0/11 lên 9/11. Hai ca Judge yêu cầu làm rõ vẫn trượt. [Bảng và log đối chiếu](be/evals/README.md#so-sánh-11-ca-hướng-dẫn-tạo-dự-án).

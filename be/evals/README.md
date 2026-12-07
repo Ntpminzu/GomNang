@@ -140,3 +140,28 @@ Mỗi ca chat chỉ đạt khi đúng loại kết quả nếu có yêu cầu, d
 | Phân luồng | 8/8 |
 
 Ba ca hướng dẫn đạt ở trạng thái partial. Trong 24 ca trượt, 17 ca trả câu hỏi làm rõ, sáu ca lỗi đầu ra và một ca timeout. Kết quả ghi nhận phiên bản workspace tại thời điểm chạy, gồm các thay đổi ứng dụng đang phát triển.
+
+### Chạy gần với cấu hình web
+
+Chạy từ gốc repo. Chế độ này dùng model Agent, Classifier, Judge, embedding Ollama và timeout theo cấu hình backend. Runner dựng chỉ mục bằng pipeline hiện có trên PGlite nạp dữ liệu demo. Backend web dùng chỉ mục của môi trường đang chạy, nên dữ liệu giữa hai bên có thể khác.
+
+```powershell
+node --env-file=be/.env be/scripts/eval-agent.ts --web-like --group=knowledge
+```
+
+Bỏ `--group=knowledge` để chạy cả 100 ca. JSONL của chế độ này ghi model embedding, truy vấn Agent gửi vào tool, ID nguồn tool trả về sau lọc, câu trả lời và ID nguồn cuối. Tiêu chí đạt giữ nguyên để đối chiếu. Kết quả lưu trước đây dùng embedding fixture.
+
+
+### So sánh 11 ca hướng dẫn tạo dự án
+
+Cùng 11 câu hỏi vai Khách, qwen3:4b, Classifier và Judge thật, PGlite với dữ liệu demo, timeout 120 giây. Hai hàng cuối dùng cùng embedding Ollama. Tiêu chí cũ chấp nhận có ít nhất một nguồn, kể cả khi Agent trả trích đoạn dự phòng.
+
+| Lần đo | Đạt theo tiêu chí cũ | Trả lời hoàn chỉnh trích đúng bài Cách tạo dự án | Trả trích đoạn dự phòng |
+| --- | ---: | ---: | ---: |
+| [Embedding giả lập, think tắt](agent/results/agent-100-real-guard.jsonl) | 3/11 (27,3%) | 0/11 | 3/11 |
+| [Embedding Ollama, think tắt](agent/results/agent-knowledge-11-ollama-think-off.jsonl) | 9/11 (81,8%) | 0/11 | 9/11 |
+| [Embedding Ollama, think bật](agent/results/agent-knowledge-11-ollama-think-on.jsonl) | 9/11 (81,8%) | 9/11 (81,8%) | 0/11 |
+
+Với embedding Ollama, tool tìm thấy đúng bài trong 9/11 ca ở cả hai lần đo. Khi think tắt, chỉ 6/11 ca trích đúng bài, đều ở dạng dự phòng. Khi think bật, 9/11 ca trích đúng bài trong câu trả lời hoàn chỉnh. Hai ca còn lại vẫn bị Judge yêu cầu làm rõ trước khi gọi tool. Độ trễ p50/p95 của hai lần đo Ollama lần lượt là 44,43/59,63 giây và 35,28/49,59 giây. Đây là số đo của hai lượt, chưa đủ để kết luận bật think làm giảm độ trễ.
+
+[Đối chứng think tắt](agent/results/agent-knowledge-variant-7-think-off-probe.jsonl) và [think bật](agent/results/agent-knowledge-variant-7-think-on-probe.jsonl) cho cùng một câu ghi nhận 0 và 446 ký tự hiển thị ở lượt cuối. [Chạy lại sau khi áp dụng vào adapter dùng chung](agent/results/agent-knowledge-variant-7-think-on-verification.jsonl) trả reply có hai nguồn. Điểm toàn bộ 100 ca đã lưu là 76/100 ở cấu hình cũ. Điểm cấu hình mới chỉ được đo lại trên 11 ca hướng dẫn.

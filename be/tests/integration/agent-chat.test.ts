@@ -135,6 +135,8 @@ test('Ollama accepts a tool call with empty text and forwards the named tool res
   })
   assert.deepEqual(await model.next([], []), { role: 'assistant', content: 'Visible', tool_calls: [knowledge] })
   await model.next([{ role: 'tool', tool_name: 'searchKnowledge', content: '[]' }], [])
+  assert.equal(bodies[0]?.think, true)
+  assert.equal(bodies[1]?.think, true)
   assert.deepEqual(bodies[1]?.messages, [{ role: 'tool', tool_name: 'searchKnowledge', content: '[]' }])
 })
 

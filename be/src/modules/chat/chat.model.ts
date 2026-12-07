@@ -42,7 +42,7 @@ export function createOllamaAgent(baseUrl: string, model: string, fetchImpl: typ
       try {
         const response = await withAbort(signal, () => fetchImpl(`${baseUrl}/api/chat`, {
           method: 'POST', headers: { 'content-type': 'application/json' }, signal,
-          body: JSON.stringify({ model, messages, ...(tools.length?{tools}:{}), ...(allowedReplies?{format:{type:'string',enum:allowedReplies}}:{}), stream: false, think: false, options: { temperature: 0 } }),
+          body: JSON.stringify({ model, messages, ...(tools.length?{tools}:{}), ...(allowedReplies?{format:{type:'string',enum:allowedReplies}}:{}), stream: false, think: true, options: { temperature: 0 } }),
         }))
         if (!response.ok) throw unavailable
         const payload = await readProviderJson(response, signal) as { message?: unknown } | null

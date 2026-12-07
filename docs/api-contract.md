@@ -1124,3 +1124,7 @@ Chi tiết Agent theo interactionId và requestId dùng route hiện có và b�
 Cursor giữ mốc khoảng đo giữa các trang. Danh sách đọc hoạt động hiện có nên yêu cầu vừa cập nhật có thể chuyển vị trí. Tải lại trang đầu để thấy cập nhật mới.
 
 Migration `0038_admin_ai_activity` đã áp trên Supabase ngày 07/12/2026. Kết nối mới xác nhận journal 39/39. Phát hành ứng dụng còn chờ.
+
+### Nguồn của tin Agent trong lịch sử
+
+`HistoryEvent.sources?` là mảng `{id,title,url,citation}` của tin Agent khi còn nội dung. Backend kiểm URL và quyền công khai hiện tại của dự án trước khi trả link. Tin cũ thiếu snapshot nguồn và tin hết hạn không cung cấp link. Các trường nguồn này dùng để hiển thị trích dẫn trong widget sau khi tải lại.

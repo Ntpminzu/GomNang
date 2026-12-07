@@ -222,7 +222,7 @@ export function ChatWidget() {
         {personal && archiveError && <button type="button" onClick={() => refresh(n => n + 1)}>{archiveError} · Tải lại lịch sử</button>}
         {personal && older && <button type="button" onClick={loadOlder}>Xem tin cũ hơn</button>}
         {personal && archive.map(item => <div key={item.id} className={cn('max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap', item.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted')}>{item.text}
-          {messages.find(turn => turn.eventId === item.id)?.sources?.map(source => <a className="block underline" key={source.id} href={source.url}>{source.citation} {source.title}</a>)}
+          {(item.sources ?? messages.find(turn => turn.eventId === item.id)?.sources)?.map(source => <a className="block underline" key={source.id} href={source.url}>{source.citation} {source.title}</a>)}
           {item.resolution?.choices.filter(choice => waiting.some(job => job.interactionId === choice.id)).map(choice => <Button key={choice.id} disabled={busy} variant="outline" size="sm"
             onClick={() => void sendMessage(item.resolution!.message, undefined, choice.id, item.resolution!.requestId)}>{waiting.find(job => job.interactionId === choice.id)?.prompt ?? choice.label}</Button>)}</div>)}
         {messages.length === 0 && !archive.length && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">Xin chào! Bạn có thể hỏi cách tạo dự án, đóng góp hoặc tìm dự án công khai.</p>}

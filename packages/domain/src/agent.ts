@@ -89,6 +89,7 @@ export type AdminAgentRequestDetail = Omit<AdminAgentRequestSummary, 'toolCount'
 export const INTERACTION_STATUSES = ['running', 'awaiting_input', 'awaiting_confirmation', 'completed', 'refused', 'partial', 'failed', 'cancelled', 'expired'] as const
 export type InteractionStatus = typeof INTERACTION_STATUSES[number]
 export type HistoryEvent = {
+  sources?: Omit<ChatSource, 'excerpt'>[]
   id: string; occurredAt: string; expiresAt?: string; role: 'user' | 'assistant' | 'system'; kind: 'message' | 'draft' | 'action'
   text: string; interactionId: string | null; draftId?: string
   resolution?: { requestId: string; message: string; choices: { id: string; label: string }[] }
