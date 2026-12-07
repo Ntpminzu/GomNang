@@ -491,7 +491,7 @@ test('US-6 việc của tôi đổi theo tài khoản; hồ sơ công khai khôn
 
   await loginAs(page, 'mai@gomnang.test')
   await page.goto('/me')
-  await expect(mine.getByRole('listitem').filter({ hasText: hoaMai }).getByText('Bạn phụ trách tài chính')).toBeVisible()
+  await expect(mine.getByRole('listitem').filter({ hasText: hoaMai }).getByText('Vai trò trong hồ sơ cũ')).toBeVisible()
 
   await loginAs(page, 'an@gomnang.test')
   await page.goto('/me')

@@ -331,7 +331,7 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
         <Section
           step={3}
           title="Người phụ trách và nhận tiền"
-          description="Người tạo dự án là chủ dự án kiêm thủ quỹ: tự xác nhận đóng góp, ghi chi và công khai chứng từ."
+          description="Người tạo dự án là chủ dự án và trực tiếp quản lý thu chi: xác nhận đóng góp, ghi chi và công khai chứng từ."
         >
           <div className="space-y-1">
             <p className="text-sm font-medium">Chủ dự án</p>

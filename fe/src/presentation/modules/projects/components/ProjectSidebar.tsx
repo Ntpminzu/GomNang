@@ -100,7 +100,7 @@ export function ProjectSidebar({ project, guest, onJoin }: { project: ProjectDet
             <Person
               id={project.treasurer.id}
               name={project.treasurer.name}
-              role="Phụ trách tài chính trong hồ sơ cũ"
+              role="Vai trò trong hồ sơ cũ"
             />
           )}
         </ul>

@@ -177,7 +177,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p className="text-muted-foreground sm:text-right">
             {isMockMode ? 'Bản trải nghiệm · dữ liệu mẫu trong trình duyệt.' : 'Đồ án môn New Technologies in Software Engineering · HCMUTE.'}
             <br />
-            Nền tảng không giữ tiền: đóng góp chuyển thẳng cho người phụ trách tài chính đã xác minh.
+            Nền tảng không giữ tiền: đóng góp chuyển thẳng cho chủ dự án theo tài khoản trong hồ sơ đã xác minh.
           </p>
         </div>
       </footer>
