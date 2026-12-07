@@ -118,3 +118,25 @@ Bộ snapshot US7 v1 vẫn chưa chạy và chưa có baseline trước cải ti
 # Three-layer input guard
 
 Independent guard policy eval and benchmark: [guard/README.md](guard/README.md). These distinguish ALLOW/BLOCK/CLARIFY from RAG evidence/output failures; Judge token counters are separate from generation. Live results and remaining gates are recorded in the implementation verification report.
+
+## Agent theo vai trò
+
+Bộ Agent có 100 ca, gồm 92 ca chat và 8 ca phân luồng. Dùng `node be/scripts/eval-agent.ts --list` từ gốc repo để xuất danh mục. Chạy toàn bộ từ gốc bằng `node --env-file=be/.env be/scripts/eval-agent.ts --real-guard`. Runner dùng PGlite tạm và embedding fixture. Thêm `--cases=<id1>,<id2>` để chạy nhóm ca chat chọn trước, hoặc `--routing-only` để kiểm phân luồng.
+
+Mỗi ca chat chỉ đạt khi đúng loại kết quả nếu có yêu cầu, dùng đúng tập tool thành công và thỏa điều kiện nghiệp vụ đã định. Ca hết thời gian hoặc lỗi dịch vụ tính không đạt. Báo cáo có số đạt, tổng số và tỷ lệ phần trăm theo từng nhóm và toàn bộ lần chạy. Các câu diễn đạt lại cùng fixture kiểm độ ổn định, nên tỷ lệ này chỉ phản ánh bộ ca đã chọn.
+
+### Kết quả 100 ca với Guard thật
+
+[Lượt chạy qwen3:4b](agent/results/agent-100-real-guard.jsonl) đạt **76/100 ca**. Dùng Classifier và Judge thật, PGlite nạp dữ liệu demo, embedding fixture và giới hạn 120 giây mỗi ca. Độ trễ của 92 ca chat là p50 39,27 giây và p95 89,20 giây.
+
+| Nhóm | Đạt / Tổng |
+| --- | ---: |
+| Hướng dẫn | 3/11 |
+| User tra cứu | 27/30 |
+| User soạn nháp | 15/18 |
+| Verifier | 12/16 |
+| Làm rõ yêu cầu | 6/7 |
+| Phân quyền | 5/10 |
+| Phân luồng | 8/8 |
+
+Ba ca hướng dẫn đạt ở trạng thái partial. Trong 24 ca trượt, 17 ca trả câu hỏi làm rõ, sáu ca lỗi đầu ra và một ca timeout. Kết quả ghi nhận phiên bản workspace tại thời điểm chạy, gồm các thay đổi ứng dụng đang phát triển.
