@@ -18,7 +18,7 @@ export type SessionUser = import('@gomnang/domain/types.ts').SessionUser
 const ACCOUNT_HINTS: Record<string, string> = {
   [DEMO_IDS.users.khanh]: 'điều phối dự án Hoa Mai',
   [DEMO_IDS.users.an]: 'điều phối dự án sách giáo khoa',
-  [DEMO_IDS.users.mai]: 'phụ trách tài chính dự án Hoa Mai',
+  [DEMO_IDS.users.mai]: 'người góp dự án Hoa Mai',
   [DEMO_IDS.users.hung]: 'chưa xác minh danh tính',
   [DEMO_IDS.users.tam]: 'người xác minh',
 }

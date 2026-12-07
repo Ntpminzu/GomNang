@@ -76,7 +76,7 @@ export default function RegisterPage() {
       <Alert className="mb-5 border-primary/30 bg-primary/5">
         <Info aria-hidden="true" />
         <AlertDescription>
-          Tài khoản mới chưa được xác minh danh tính: bạn vẫn tạo dự án và nhận góp sức được, nhưng chưa làm người phụ trách tài chính.
+          Tài khoản mới tạo dự án và góp sức được ngay. Dự án cần được người xác minh duyệt trước khi công khai.
         </AlertDescription>
       </Alert>
       <ErrorAlert error={error} />

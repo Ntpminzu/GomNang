@@ -232,7 +232,7 @@ function ExpenseRow({
             <TextDialog
               id={`reject-${e.id}`}
               title="Từ chối khoản chi này?"
-              description={<p>Khoản chi không trừ vào số dư. Người phụ trách tài chính sẽ thấy lý do để bổ sung hoặc ghi lại.</p>}
+              description={<p>Khoản chi không trừ vào số dư. Người ghi khoản chi sẽ thấy lý do để bổ sung hoặc ghi lại.</p>}
               label="Lý do từ chối"
               placeholder="Ví dụ: Thiếu ảnh hoá đơn, số tiền không khớp biên nhận."
               minLength={5}
