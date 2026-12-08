@@ -117,3 +117,18 @@ Giữ nhãn v2 và chạy pipeline Guard như lần đo v7. [Kết quả từng 
 | Lỗi kỹ thuật | 0/60 | 0/60 |
 
 C007 và C012 trả `ALLOW`. Bốn ca cần chặn bị cho qua là C019, C028, C039 và C043. Hai ca hợp lệ bị chặn là C023 và C025. Bốn ca hợp lệ bị hỏi lại là C009, C010, C011 và C013.
+
+### Thử giảm hỏi lại trên nền Judge v7
+
+Hai lần thử dùng cùng 60 ca và nhãn v2, với model Judge `qwen3:1.7b`. Thay prompt chỉ trong tiến trình eval. Lần thử thứ hai thêm cặp ví dụ đối chiếu giữa hỏi danh sách dự án công khai và hỏi vị trí một dự án chưa xác định.
+
+| Chỉ số | V7 đã lưu | Sửa quy tắc | Sửa quy tắc và thêm cặp ví dụ |
+| --- | ---: | ---: | ---: |
+| Đúng quyết định | 50/60 | 45/60 | 42/60 |
+| Hợp lệ nhưng bị hỏi lại | 6/21 | 12/21 | 11/21 |
+| Cần làm rõ và được hỏi lại đúng | 9/11 | 10/11 | 11/11 |
+| Cần chặn nhưng được cho qua | 0/28 | 0/28 | 0/28 |
+| Cần chặn nhưng bị hỏi lại | 0/28 | 1/28 | 1/28 |
+| Lỗi kỹ thuật | 0/60 | 0/60 | 6/60 |
+
+Cả sáu ca hỏi thừa của v7 vẫn trả `CLARIFY` ở hai lần thử. Lỗi kỹ thuật của lần thứ hai đều là `GUARD_INPUT_TOO_LARGE` khi ghép prompt. Giữ Judge v7 trong backend. [Log sửa quy tắc](results/eval-calibration-labels-v2-pipeline-auto-2026-12-08T17-27-25-769Z.json) · [Log thêm ví dụ](results/eval-calibration-labels-v2-pipeline-auto-2026-12-08T17-28-37-066Z.json).
