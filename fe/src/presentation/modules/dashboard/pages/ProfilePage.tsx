@@ -69,7 +69,7 @@ function ProfileView({ profile: p, mode }: { profile: Profile; mode: DemoMode })
         <StatTile label="Dự án đã giúp" value={p.stats.projectsHelped} />
       </div>
       <p className="-mt-6 text-xs text-muted-foreground">
-        Chỉ đếm dự án đã được xác minh công khai và đóng góp đã được người điều phối hoặc người phụ trách tài chính xác nhận.
+        Chỉ đếm dự án đã được xác minh công khai và đóng góp đã được chủ dự án xác nhận.
       </p>
 
       <section aria-labelledby="coordinated-title">

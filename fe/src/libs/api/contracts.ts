@@ -51,7 +51,7 @@ export interface ApiAdapter {
   postUpdate(projectId: string, input: UpdateInput, mode?: DemoMode): Promise<ProjectUpdate>
   recordExpense(projectId: string, input: NewExpenseInput, mode?: DemoMode): Promise<Expense>
   reviewExpense(id: string, input: ExpenseReviewInput, mode?: DemoMode): Promise<Expense>
-  /** Người phụ trách tài chính tải chứng từ (ảnh/PDF ≤ 3 MB) trước khi ghi khoản chi. */
+  /** Chủ dự án tải chứng từ (ảnh/PDF ≤ 3 MB) trước khi ghi khoản chi. */
   uploadReceipt(projectId: string, file: Blob, name: string, mode?: DemoMode): Promise<FileMeta>
   /** Nội dung chứng từ theo quyền xem; dùng để xem trước trong trang. */
   getFile(id: string, mode?: DemoMode): Promise<Blob>

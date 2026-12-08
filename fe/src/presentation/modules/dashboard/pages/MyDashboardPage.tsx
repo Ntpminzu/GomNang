@@ -147,7 +147,7 @@ function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
               <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {state.data.projects.map((p) => (
                   <li key={p.id} className="space-y-1.5">
-                    <p className="text-xs font-medium text-muted-foreground">{p.role === 'coordinator' ? 'Bạn điều phối' : 'Bạn phụ trách tài chính'}</p>
+                    <p className="text-xs font-medium text-muted-foreground">{p.role === 'coordinator' ? 'Bạn điều phối' : 'Vai trò trong hồ sơ cũ'}</p>
                     <ProjectCard project={p} mode={mode} />
                   </li>
                 ))}

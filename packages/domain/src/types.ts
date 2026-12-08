@@ -24,7 +24,7 @@ export type ContributionStatus = (typeof CONTRIBUTION_STATUSES)[number]
 export const VERDICTS = ['PASS', 'NEEDS_INFO', 'FLAG'] as const
 export type Verdict = (typeof VERDICTS)[number]
 
-/** Khoản chi trong sổ thu chi: người phụ trách tài chính ghi, người điều phối duyệt. */
+/** Khoản chi trong sổ thu chi: chủ dự án ghi và có hiệu lực ngay; khoản cũ còn chờ do người điều phối duyệt. */
 export const EXPENSE_STATUSES = ['pending', 'approved', 'rejected'] as const
 export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number]
 

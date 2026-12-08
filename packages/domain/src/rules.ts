@@ -450,6 +450,6 @@ export function canReviewExpense(
     return fail('forbidden', 'SELF_APPROVAL', 'Người ghi khoản chi không được tự duyệt khoản chi của mình.')
   if (expense.status !== 'pending') return fail('conflict', 'EXPENSE_NOT_PENDING', 'Khoản chi này đã được xử lý.')
   if (input.decision === 'reject' && !input.reason?.trim())
-    return fail('invalid', 'REASON_REQUIRED', 'Từ chối khoản chi thì ghi lý do để người phụ trách tài chính biết cần bổ sung gì.')
+    return fail('invalid', 'REASON_REQUIRED', 'Từ chối khoản chi thì ghi lý do để người ghi khoản chi biết cần bổ sung gì.')
   return OK
 }
