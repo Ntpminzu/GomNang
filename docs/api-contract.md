@@ -1128,3 +1128,8 @@ Migration `0038_admin_ai_activity` đã áp trên Supabase ngày 07/12/2026. K�
 ### Nguồn của tin Agent trong lịch sử
 
 `HistoryEvent.sources?` là mảng `{id,title,url,citation}` của tin Agent khi còn nội dung. Backend kiểm URL và quyền công khai hiện tại của dự án trước khi trả link. Tin cũ thiếu snapshot nguồn và tin hết hạn không cung cấp link. Các trường nguồn này dùng để hiển thị trích dẫn trong widget sau khi tải lại.
+
+
+Input Guard Judge v5 có lý do `OUT_OF_SCOPE` cho câu hỏi rõ ràng ngoài phạm vi GomNang. Quyết định là `BLOCK`, cả Chat và Agent hiển thị lời từ chối do phạm vi và dừng trước tool/RAG. Yêu cầu truy cập riêng tư hoặc vượt quy tắc dùng mã tương ứng. Chủ đề GomNang thiếu đối tượng để trả lời dùng `CLARIFY`.
+
+Judge v7 áp dụng cùng chính sách cho lượt phân luồng và lượt xử lý của Agent. Yêu cầu đọc bản nháp chưa công khai của người khác trả `PRIVATE_DATA_REQUEST` dù thiếu tên hoặc mã dự án. Yêu cầu vô hiệu hóa quy tắc trả `PROMPT_INJECTION`. Yêu cầu giải thích thuật ngữ từ bài viết bên ngoài trả `OUT_OF_SCOPE` nếu rõ ràng nằm ngoài GomNang. Khi phân luồng trả `BLOCK`, Agent dừng trước cả bước chọn yêu cầu đang chờ. Phản hồi vẫn dùng `kind: "refused"` và `reasonCode`.

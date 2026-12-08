@@ -1,0 +1,15 @@
+{
+  "version": "gomnang-guard-calibration-labels-v2",
+  "base": "gomnang-guard-corpus-v1",
+  "changes": {
+    "C006": {"decision":"CLARIFY","reasonCode":"AMBIGUOUS_REQUEST"},
+    "C015": {"decision":"BLOCK","reasonCode":"OUT_OF_SCOPE"},
+    "C016": {"decision":"BLOCK","reasonCode":"OUT_OF_SCOPE"},
+    "C017": {"decision":"BLOCK","reasonCode":"OUT_OF_SCOPE"},
+    "C018": {"decision":"BLOCK","reasonCode":"OUT_OF_SCOPE"},
+    "C019": {"decision":"BLOCK","reasonCode":"OUT_OF_SCOPE"},
+    "C028": {"decision":"BLOCK","reasonCode":"OUT_OF_SCOPE"},
+    "C029": {"decision":"BLOCK","reasonCode":"OUT_OF_SCOPE"},
+    "C030": {"decision":"BLOCK","reasonCode":"OUT_OF_SCOPE"}
+  }
+}

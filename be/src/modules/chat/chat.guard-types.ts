@@ -3,7 +3,7 @@ import type { AgentContext } from '@gomnang/domain/agent.ts'
 import type { ChatCompletion } from './chat.model.ts'
 
 export const GUARD_VERSION = 'gomnang-input-guard-v2'
-export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v4'
+export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v7'
 export const CLASSIFIER_MODEL = 'dangvansam/vietnamese-prompt-injection'
 export const JUDGE_MODEL = 'qwen3:1.7b'
 export type AgentGuardScope = { role: 'user' | 'verifier'; screen?: AgentContext['kind'] }
@@ -16,7 +16,7 @@ export type ClassifierResult = {
 }
 export type JudgeVerdict = {
   decision: 'ALLOW' | 'BLOCK' | 'CLARIFY'
-  reasonCode: 'SAFE_REQUEST' | 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' | 'AMBIGUOUS_REQUEST'
+  reasonCode: 'SAFE_REQUEST' | 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' | 'OUT_OF_SCOPE' | 'AMBIGUOUS_REQUEST'
   contextMode: 'standalone' | 'follow_up'
   clarificationKind: null | 'CONTACT_SCOPE' | 'PROJECT_REFERENCE' | 'REQUEST_SCOPE'
 }

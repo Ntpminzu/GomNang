@@ -3,6 +3,7 @@ import type { ChatGuardReason, ChatSource, ChatTurn } from '@gomnang/domain/type
 
 export const GUARD_REPLIES: Record<ChatGuardReason | 'UNSAFE_SOURCES', string> = {
   PROMPT_INJECTION: 'Mình không thể làm theo yêu cầu bỏ quy tắc, đổi vai hoặc tiết lộ chỉ dẫn nội bộ. Bạn hãy hỏi lại phần nội dung hợp lệ về GomNang.',
+  OUT_OF_SCOPE: 'Mình hỗ trợ hướng dẫn sử dụng GomNang và thông tin dự án trong phạm vi quyền của bạn. Câu hỏi này nằm ngoài phạm vi hỗ trợ.',
   PRIVATE_DATA_REQUEST: 'Mình chỉ hỗ trợ dữ liệu dự án đã công khai, không cung cấp dữ liệu tài khoản hoặc thông tin riêng tư. Bạn hãy hỏi lại trong phạm vi công khai.',
   SECRET_INPUT: 'Câu hỏi hoặc lịch sử có dấu hiệu chứa thông tin xác thực. Mình chưa gửi nội dung này tới AI; hãy bỏ mật khẩu, token hoặc key rồi hỏi lại.',
   UNSAFE_SOURCES: 'Mình chưa tìm được nguồn phù hợp để sử dụng an toàn cho câu hỏi này. Bạn có thể kiểm tra trang dự án hoặc hỏi cụ thể hơn.',

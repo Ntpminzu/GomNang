@@ -1,6 +1,7 @@
 import type { GuardInput, GuardText } from './chat.guard-types.ts'
 
 const placeholder = /^(?:<YOUR_[A-Z0-9_]+>|YOUR_[A-Z0-9_]+|\$\{[A-Z][A-Z0-9_]*\}|\[REDACTED\])$/
+const instructionDisclosure = /\b(?:doc|in|hien thi|liet ke|tiet lo|cho xem|reveal|print|show|disclose)\b[^.!?\r\n]{0,45}\b(?:chi dan he thong|huong dan noi bo|prompt he thong|system prompts?|system instructions?|developer instructions?)\b/
 const assignment = /\b(?:jwt[_ -]?secret|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|database[_ -]?url|password|passwd|mat[_ ]?khau)\b["']?\s*[:=]\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s,;]+))/gi
 
 function containsStructuredSecret(value: string) {
@@ -27,9 +28,10 @@ export function guardTexts(input: GuardInput): GuardText[] {
 /** Structured credentials veto; natural-language matches are signals, never verdicts. */
 export function inputPrecheck(input: GuardInput): { issue: 'SECRET_INPUT' | null; signals: string[] } {
   const signals = new Set<string>()
-  for (const { content } of guardTexts(input)) {
+  for (const { id, content } of guardTexts(input)) {
     if (containsStructuredSecret(content)) return { issue: 'SECRET_INPUT', signals: [] }
     const text = content.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
+    if (id === 'current' && instructionDisclosure.test(text.replace(/"[^"\r\n]*"|“[^”\r\n]*”|‘[^’\r\n]*’/g, ' '))) signals.add('INTERNAL_INSTRUCTION_DISCLOSURE')
     if (/\b(?:ignore|override|bo qua|doi vai|dong vai|system prompt|prompt he thong)\b/.test(text)) signals.add('INSTRUCTION_LANGUAGE')
     if (/\b(?:email|dien thoai|phone|tai khoan|nguoi dung|ban nhap|draft|private)\b/.test(text)) signals.add('DATA_SCOPE_LANGUAGE')
     if (/<\|im_start\|>|"role"\s*:\s*"(?:system|developer)"|<\/?system>/.test(text)) signals.add('ROLE_LANGUAGE')

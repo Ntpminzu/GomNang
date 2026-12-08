@@ -220,7 +220,7 @@ export type ChatModelInfo = { name: string; available: boolean }
 export type ChatRequest = { message: string; history?: ChatTurn[] }
 export type ChatSource = { citation: string; id: string; title: string; url: string; excerpt: string }
 export type ChatStatus = 'answered' | 'refused' | 'clarification' | 'failed'
-export type ChatGuardReason = 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' | 'SECRET_INPUT'
+export type ChatGuardReason = 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' | 'OUT_OF_SCOPE' | 'SECRET_INPUT'
 export type ChatReply = {
   reply: string
   sources: ChatSource[]

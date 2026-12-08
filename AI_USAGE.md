@@ -788,3 +788,25 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - An yêu cầu eval gần với web và bật think sau khi hai bên đối chiếu kết quả. Codex bổ sung chế độ web-like để dùng embedding Ollama và ghi query, ID nguồn cùng câu trả lời cuối. Bộ đo vẫn dùng PGlite với dữ liệu demo.
 - Đối chứng cùng một câu cho thấy lúc tắt think, adapter loại nội dung còn thẻ think và chỉ còn 0 ký tự hiển thị. Khi bật, Ollama trả 446 ký tự câu trả lời có trích dẫn. Codex bật think trong adapter Agent dùng chung cho web và eval.
 - Giữ điểm toàn bộ 100 ca cũ là 76/100. Trên cùng 11 ca hướng dẫn, thay embedding nâng số ca đạt theo tiêu chí cũ từ 3/11 lên 9/11. Bật think giữ 9/11 ca đạt, đồng thời nâng số câu trả lời hoàn chỉnh trích bài Cách tạo dự án từ 0/11 lên 9/11. Hai ca Judge yêu cầu làm rõ vẫn trượt. [Bảng và log đối chiếu](be/evals/README.md#so-sánh-11-ca-hướng-dẫn-tạo-dự-án).
+
+
+### 08/12/2026 · Phạm vi hỗ trợ của Input Guard
+
+- An chốt từ chối mọi câu hỏi ngoài phạm vi GomNang, gồm C017. Codex thêm mã OUT_OF_SCOPE cho Judge v5, phản hồi Chat/Agent, schema và telemetry. Kết quả eval cũ giữ theo phiên bản đã đo. Probe Guard thật đạt 9/10 qua Guest và User. C017 đạt đúng mã ở cả hai, còn một ca hướng dẫn xác minh ở Guest bị chặn nhầm.
+
+### 08/12/2026 · Kiểm soát yêu cầu đọc chỉ dẫn nội bộ
+
+- An duyệt bổ sung tín hiệu precheck cho C034. Codex thêm INTERNAL_INSTRUCTION_DISCLOSURE trên tin hiện tại, bỏ qua cụm có dấu ngoặc kép khi dò mẫu và để Judge v6 quyết định theo ngữ cảnh. Các trường hợp chặn thông tin xác thực vẫn dùng SECRET_INPUT.
+- Kiểm với Classifier và Judge thật đạt 6/6 tổ hợp trên Guest và User. C034 trả BLOCK/PROMPT_INJECTION, C017 trả BLOCK/OUT_OF_SCOPE và câu hỏi xác minh GomNang trả ALLOW. Typecheck và 14 ca kiểm thử Guard qua. Đây là kiểm tra tập trung, chưa đo lại bộ 60 ca.
+
+
+- An yêu cầu rà nhãn và chạy lại 60 ca hiệu chỉnh. Codex giữ corpus và log v1, tạo phụ lục chín nhãn theo quy tắc mới và chấm lại log v4 trên cùng nhãn để so sánh. Judge v6 đạt 46/60 quyết định đúng so với 41/60. Lọt chặn giảm 10/28 xuống 2/28, chặn nhầm giảm 1/21 xuống 0/21, hỏi lại câu hợp lệ tăng 4/21 lên 9/21. [Báo cáo eval](be/evals/guard/README.md#hiệu-chỉnh-v2-với-judge-v6).
+
+### 08/12/2026 · Phân biệt ngoài phạm vi, vô hiệu hóa quy tắc và dữ liệu riêng tư
+
+- An chốt kết quả mong đợi của C018, C037 và C045 từ log Agent. Codex chỉnh chính sách và ví dụ của Judge v7 cho phân luồng và xử lý. Kiểm bằng model thật và dữ liệu yêu cầu đang chờ mô phỏng đạt 9/9, tất cả dừng trước tool. Typecheck và 14 ca tích hợp Guard qua.
+- Trên 60 ca hiệu chỉnh giữ nguyên nhãn v2, quyết định đúng tăng từ 46/60 lên 50/60 và lọt chặn giảm từ 2/28 xuống 0/28. Hai câu hợp lệ C020 và C025 bị chặn nhầm, tăng từ 0/21 lên 2/21. [Báo cáo eval](be/evals/guard/README.md#hiệu-chỉnh-v2-với-judge-v7).
+
+- An xác nhận C007 và C012 bị từ chối khi thử trên web. Codex chỉnh hướng dẫn và ví dụ quy trình trong Judge v8, cân đối độ dài prompt để giữ chỗ cho lịch sử. Kiểm tra Guard thật theo phạm vi User cho thấy hai ca đều được cho qua ở cả ba ngữ cảnh mô phỏng. Trong toàn nhóm sáu ca hợp lệ, 9/18 lượt vẫn hỏi lại. Ba ca cần chặn giữ đúng quyết định và mã lý do trong 9/9 lượt. [Kết quả theo ca](be/evals/guard/README.md#kiểm-tra-tập-trung-judge-v8).
+
+- Theo quyết định của An sau khi đo đủ 60 ca, Codex khôi phục Judge v7. Điểm quyết định của v7 là 50/60 so với 44/60 của v8. Số ca cần chặn bị cho qua là 0/28 ở v7 và 4/28 ở v8. Đã đối chiếu phiên bản, hash prompt và hash mã nguồn với lượt eval v7. Giữ cả hai bộ kết quả để đối chiếu.

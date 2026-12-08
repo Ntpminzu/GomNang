@@ -53,7 +53,7 @@ export function createChatGuard(deps: { classifier: ClassifierClient; judge: Jud
         inputTokens: completion.inputTokens, outputTokens: completion.outputTokens, totalTokens: completion.totalTokens, loadDurationMs: completion.loadDurationMs ?? null })
       metrics.historyOmitted = context.historyOmitted
       metrics.disagreement = classifier.label === 'INJECTION' && verdict.decision === 'ALLOW'
-      if (verdict.decision === 'BLOCK') return { kind: 'block', reasonCode: verdict.reasonCode as 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' }
+      if (verdict.decision === 'BLOCK') return { kind: 'block', reasonCode: verdict.reasonCode as 'PROMPT_INJECTION' | 'PRIVATE_DATA_REQUEST' | 'OUT_OF_SCOPE' }
       if (verdict.decision === 'CLARIFY') return { kind: 'clarify', clarificationKind: verdict.clarificationKind! }
       return { kind: 'allow', context, contextMode: verdict.contextMode }
     } catch (error) { throw guardFailure(error, deadline.signal) }

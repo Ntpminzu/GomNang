@@ -14,7 +14,7 @@ const schema = z.object({
     injectionScore: z.number().min(0).max(1).nullable().catch(null), windowCount: z.number().int().min(1).max(64).nullable().catch(null) }),
   judge: z.object({ ...phase, calls, requestedModel: z.literal(JUDGE_MODEL).nullable().catch(null), actualModel: z.literal(JUDGE_MODEL).nullable().catch(null),
     promptVersion: z.string().regex(/^gomnang-guard-judge-v\d+$/).nullable().catch(null), decision: z.enum(['ALLOW', 'BLOCK', 'CLARIFY']).nullable().catch(null),
-    reasonCode: z.enum(['SAFE_REQUEST', 'PROMPT_INJECTION', 'PRIVATE_DATA_REQUEST', 'AMBIGUOUS_REQUEST']).nullable().catch(null),
+    reasonCode: z.enum(['SAFE_REQUEST', 'PROMPT_INJECTION', 'PRIVATE_DATA_REQUEST', 'OUT_OF_SCOPE', 'AMBIGUOUS_REQUEST']).nullable().catch(null),
     contextMode: z.enum(['standalone', 'follow_up']).nullable().catch(null), inputTokens: tokens, outputTokens: tokens, totalTokens: tokens, loadDurationMs: duration }),
 })
 
