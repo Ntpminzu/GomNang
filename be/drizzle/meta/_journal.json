@@ -274,6 +274,20 @@
       "when": 1796629105052,
       "tag": "0038_admin_ai_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796755761400,
+      "tag": "0039_agent_chat_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796786250857,
+      "tag": "0040_agent_context_mode",
+      "breakpoints": true
     }
   ]
 }

@@ -42,10 +42,16 @@ export async function listAdminAiActivity(db: Db, input: Query, now = new Date()
   const current = sql`${asOf}::timestamptz`
   const cutoff = sql`${agentContentCutoff(now).toISOString()}::timestamptz`
   const waitingCutoff = sql`${agentContentCutoff(new Date(asOf)).toISOString()}::timestamptz`
+  const hasChatMode = sql`exists (select 1 from agent_requests ar join agent_request_contents am on am.request_id=ar.id where ar.interaction_id=i.id and am.chat_mode is not null)`
+  const isSupersededClarification = sql`exists (select 1 from agent_requests ar join agent_request_contents am on am.request_id=ar.id
+    where am.conversation_id=i.conversation_id and am.chat_mode='chat' and ar.interaction_id is distinct from i.id
+      and ar.started_at>=(select max(r2.started_at) from agent_requests r2 where r2.interaction_id=i.id))`
   const statusOf = sql`case
     when i.status in ('running','awaiting_input','awaiting_confirmation','failed') and (c.id is null or c.last_message_at <= ${waitingCutoff}) then 'expired'
     when i.status = 'awaiting_confirmation' and not exists (
-      select 1 from agent_action_drafts d where d.interaction_id=i.id and d.status='pending' and d.expires_at>${current}) then 'awaiting_input'
+      select 1 from agent_action_drafts d where d.interaction_id=i.id and d.status='pending' and d.expires_at>${current})
+      then case when ${hasChatMode} then 'expired' else 'awaiting_input' end
+    when i.status = 'awaiting_input' and ${hasChatMode} and ${isSupersededClarification} then 'expired'
     when i.status='completed' then coalesce(i.latest_terminal_kind,'completed') else i.status end`
   const stamp = (value: ReturnType<typeof sql>) => sql`to_char(${value} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
   return db.transaction(async tx => {

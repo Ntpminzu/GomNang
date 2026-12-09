@@ -57,7 +57,7 @@ export type AgentToolResult = {
 }
 export type AgentToolHandlers = {
   [K in AgentTool]?: (
-    args: z.output<(typeof definitions)[K]['schema']>, input: AgentChatRequest, actor: UserRow | null, signal?: AbortSignal,
+    args: z.output<(typeof definitions)[K]['schema']>, input: AgentChatRequest & { runId?: string }, actor: UserRow | null, signal?: AbortSignal,
   ) => Promise<AgentToolResult>
 }
 
@@ -83,7 +83,7 @@ export function resolveAgentTool(handlers: AgentToolHandlers, actor: UserRow | n
   return {
     name, read,
     // Schema and handler are selected by the same discriminant.
-    run: (input: AgentChatRequest, signal?: AbortSignal) => handler(parsed.data as never, input, actor, signal),
+    run: (input: AgentChatRequest & { runId?: string }, signal?: AbortSignal) => handler(parsed.data as never, input, actor, signal),
   }
 }
 

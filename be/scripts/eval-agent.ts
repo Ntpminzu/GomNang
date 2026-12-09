@@ -5,8 +5,6 @@ import { openDb } from '../src/infrastructure/database/client.ts'
 import { seedIfEmpty } from '../src/infrastructure/database/seed.ts'
 import { createOllamaEmbedder } from '../src/modules/chat/chat.embedding.ts'
 import { createOllamaAgent } from '../src/modules/chat/chat.model.ts'
-import { beginAgentRequest, finishAgentRequest } from '../src/modules/chat/agent-telemetry.repository.ts'
-import { resolveInteraction } from '../src/modules/chat/agent-interactions.repository.ts'
 import { runAgent } from '../src/modules/chat/chat.agent.ts'
 import { createActionTools } from '../src/modules/chat/agent-actions.service.ts'
 import { agentGuardScope, createReadTools } from '../src/modules/chat/chat.tools.ts'
@@ -152,16 +150,8 @@ for (const [base, prompts] of Object.entries(morePrompts)) {
   const seed = cases.find(item => item.name === base)!
   cases.push(...prompts.map((message, index) => ({ ...seed, name: base + '-variant-' + (index + 1), message })))
 }
-const routingCases = [
-  ['continue', 'Hoa Mai'],
-  ['continue', 'Dự án Hoa Mai nhé.'],
-  ['continue', 'Cho Hoa Mai ạ.'],
-  ['continue', 'Ý tôi là dự án Hoa Mai.'],
-  ['new', 'Cho tôi xem các khoản góp của chính tôi.'],
-  ['new', 'Xem tiến độ dự án.'],
-  ['new', 'Tra cứu các khoản đóng góp của mình.'],
-  ['new', 'Liệt kê dự án đang mở.'],
-] as const
+// Nhóm `routing` (Phân luồng) đã bỏ cùng lượt guard/model chọn việc; kết quả cũ vẫn giữ trong evals/agent/results.
+// Đo thời gian trước/sau bằng scripts/benchmark-agent-routing.ts.
 function category(test: Case) {
   if (test.name.startsWith('permission-')) return 'permissions'
   if (test.name.startsWith('compound')) return 'clarification'
@@ -171,15 +161,13 @@ function category(test: Case) {
 }
 if (process.argv.includes('--list')) {
   console.log(JSON.stringify({ cases: cases.map(test => ({ id: test.name, group: category(test), role: test.actor?.role ?? 'guest', message: test.message })),
-    routing: routingCases.map(([expected, message]) => ({ expected, message })), total: cases.length + routingCases.length }, null, 2))
+    total: cases.length }, null, 2))
   process.exit(0)
 }
-const routingOnly = process.argv.includes('--routing-only')
 const requestedGroup = process.argv.find(arg => arg.startsWith('--group='))?.slice('--group='.length)
-if (requestedGroup !== undefined && (routingOnly || requestedCases)) throw new Error('Chỉ chọn một kiểu lọc eval.')
-const runRouting = !requestedCases && requestedGroup === undefined
-const selectedCases = routingOnly ? [] : cases.filter(item => requestedCases ? requestedCases.includes(item.name) : requestedGroup === undefined || category(item) === requestedGroup)
-if ((!selectedCases.length && !routingOnly) || (requestedCases && selectedCases.length !== requestedCases.length)) {
+if (requestedGroup !== undefined && requestedCases) throw new Error('Chỉ chọn một kiểu lọc eval.')
+const selectedCases = cases.filter(item => requestedCases ? requestedCases.includes(item.name) : requestedGroup === undefined || category(item) === requestedGroup)
+if (!selectedCases.length || (requestedCases && selectedCases.length !== requestedCases.length)) {
   throw new Error('Tên ca trong --cases không hợp lệ.')
 }
 const { db, close } = await openDb(null)
@@ -254,35 +242,13 @@ try {
       latencies.push(Math.round(performance.now() - start))
     }
   }
-  let routingPassed=0
-  if (runRouting) {
-    const started = await beginAgentRequest(db, { actor: user, rawMessage: 'Tôi muốn góp phần cơm', group: true })
-    const prompt = 'Bạn muốn góp phần cơm cho dự án nào?'
-    await finishAgentRequest(db, started, 'completed', prompt, [], new Date(), {
-      runId: started.requestId, kind: 'clarification', message: prompt, steps: [], sources: [], interactionStatus: 'awaiting_input',
-    })
-    for (const [route, message] of routingCases) {
-      const expected = route === 'continue' ? started.interactionId : undefined
-      try {
-      const picked = await resolveInteraction(db, user, { message, history: [] }, { tools, model: client, guard,guardScope:(input,actor)=>agentGuardScope(db,input,actor) }, AbortSignal.timeout(deadlineMs))
-      const ok = picked.id === expected && !picked.choices && !picked.guardReply
-      console.log(JSON.stringify({ case: 'interaction-routing', expected: route, message, ok, guard: picked.guardReply?.kind, selected: picked.id ? 'continue' : picked.choices ? 'ask' : 'new' }))
-      if (!ok) process.exitCode = 1
-      else routingPassed++
-      } catch (error) {
-        console.log(JSON.stringify({ case: 'interaction-routing', expected: route, message, ok: false, error: error instanceof HttpError ? error.code : 'AGENT_EVAL_ERROR' }))
-        process.exitCode = 1
-      }
-    }
-  }
   latencies.sort((a, b) => a - b)
   const percentile = (p: number) => latencies[Math.ceil(p * latencies.length) - 1]
-  if (runRouting) groups.routing = { passed: routingPassed, count: routingCases.length }
   const withAccuracy = ({ passed, count }: { passed: number; count: number }) =>
     ({ passed, count, accuracyPct: count ? Math.round(10000 * passed / count) / 100 : null })
   const breakdown = Object.fromEntries(Object.entries(groups).map(([key, score]) => [key, withAccuracy(score)]))
-  const overall = withAccuracy({ passed: passed + routingPassed, count: selectedCases.length + (runRouting ? routingCases.length : 0) })
-  console.log(JSON.stringify({ model, embedding: { mode: webLike ? 'ollama' : 'fixture', model: embedder.model }, database: 'seeded-pglite', overall, groups: breakdown, routing:runRouting?{passed:routingPassed,count:routingCases.length}:undefined, guard: realGuard ? 'classifier+judge' : 'fixture', deadlineMs, passed, count: selectedCases.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95) }))
+  const overall = withAccuracy({ passed, count: selectedCases.length })
+  console.log(JSON.stringify({ model, embedding: { mode: webLike ? 'ollama' : 'fixture', model: embedder.model }, database: 'seeded-pglite', overall, groups: breakdown, guard: realGuard ? 'classifier+judge' : 'fixture', deadlineMs, passed, count: selectedCases.length, p50Ms: percentile(0.5), p95Ms: percentile(0.95) }))
   if (passed !== selectedCases.length) process.exitCode = 1
 } finally {
   await close()

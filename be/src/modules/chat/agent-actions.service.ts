@@ -1,4 +1,4 @@
-import { draftEvent } from './agent-interactions.repository.ts'
+import { draftEvent, linkRequestToInteraction, openDraftInteraction } from './agent-interactions.repository.ts'
 import { randomUUID } from 'node:crypto'
 import type { AgentActionDraft, AgentActionReceipt, AgentChatRequest, AgentDraftUpdate } from '@gomnang/domain/agent.ts'
 import { canCommit, canTransitionContribution, canViewProject, validateReviewReason } from '@gomnang/domain/rules.ts'
@@ -123,12 +123,14 @@ function sameTarget(previous: AgentActionDraft, next: DraftData) {
 }
 
 export async function storeDraft(
-  deps: { db: Db; now?: () => Date }, data: DraftData, input: AgentChatRequest, actor: UserRow, signal?: AbortSignal,
+  deps: { db: Db; now?: () => Date }, data: DraftData, input: AgentChatRequest & { runId?: string }, actor: UserRow, signal?: AbortSignal,
 ) {
   return deps.db.transaction(async tx => {
     const time = now(deps)
     let selected = input.selectedDraft
     if (!selected && editsDraft(input.message)) {
+      // User phải chọn rõ nháp bằng nút Sửa bằng chat; backend không tự dò.
+      if (actor.role === 'user') throw new HttpError(409, 'AGENT_TARGET_CONFLICT', 'Mở bản nháp cần sửa trong mục Bản nháp chờ xác nhận và bấm Sửa bằng chat.')
       const rows = await draftRepository.activeDrafts(tx, actor.id, data.type, time)
       const matches = rows.filter(row => (!input.interactionId || row.interactionId === input.interactionId) && row.payload && sameTarget(row.payload, data))
       if (matches.length !== 1) {
@@ -137,26 +139,35 @@ export async function storeDraft(
       }
       selected = { id: matches[0].id, version: matches[0].version }
     }
+    let interactionId = input.interactionId
     if (selected) {
       const { id, version } = selected
       const selectedRow = await ownDraft(tx, id, version, actor)
       if (selectedRow.interactionId && input.interactionId && selectedRow.interactionId !== input.interactionId) throw targetConflict()
       const previous = pendingDraft(selectedRow, time)
+      // Lượt sửa nháp của User chưa thuộc việc nào; việc được xác định khi lưu nháp thành công.
+      const chatEdit = actor.role === 'user' && !!input.runId && !input.interactionId
       if (sameTarget(previous, data)) {
         const changes = data.type === 'create_contribution' ? { quantity: data.input.quantity }
           : data.type === 'report_handover' ? { note: data.input.note ?? '' } : { reason: data.input.reason ?? '' }
         const updated = editedDraft(previous, changes)
         signal?.throwIfAborted()
         await draftRepository.updateDraft(tx, id, updated)
+        if (chatEdit && selectedRow.interactionId) {
+          await linkRequestToInteraction(tx, input.runId!, selectedRow.interactionId)
+          await draftEvent(tx, selectedRow.interactionId, id, updated.version, 'edit', time, 'Đã cập nhật bản nháp.')
+        }
         signal?.throwIfAborted()
         return updated
       }
       signal?.throwIfAborted()
-      await draftRepository.cancelDraft(tx, id)
+      // Đổi đối tượng: User giữ nháp cũ và tạo nháp mới với việc riêng. Verifier giữ quy tắc thay thế hiện hành.
+      if (actor.role !== 'user') await draftRepository.cancelDraft(tx, id)
+      else if (chatEdit) interactionId = await openDraftInteraction(tx, input.runId!, time)
     }
     const draft = agentActionDraft.parse({ ...data, id: randomUUID(), version: 1, expiresAt: new Date(time.getTime() + DRAFT_TTL).toISOString() })
     signal?.throwIfAborted()
-    await draftRepository.insertDraft(tx, actor.id, draft, time, input.interactionId)
+    await draftRepository.insertDraft(tx, actor.id, draft, time, interactionId)
     signal?.throwIfAborted()
     return draft
   })

@@ -9,7 +9,7 @@ import type { MoneyContributionStatus } from '@gomnang/domain/money-contribution
 import type { AiGuardRun } from '@gomnang/domain/ai-usage.ts'
 import type { GuardMetrics } from '../../modules/chat/chat.guard-types.ts'
 import type { ChatStageTimingsMs } from '@gomnang/domain/ai-usage.ts'
-import type { AgentChatResult, AgentContext, InteractionStatus, AdminAgentRequestDetail, AdminAgentRequestSummary, AgentActionDraft, AgentActionReceipt } from '@gomnang/domain/agent.ts'
+import type { AgentChatMode, AgentChatResult, AgentContext, InteractionStatus, AdminAgentRequestDetail, AdminAgentRequestSummary, AgentActionDraft, AgentActionReceipt } from '@gomnang/domain/agent.ts'
 import {
   CONTRIBUTION_STATUSES,
   EXPENSE_STATUSES,
@@ -120,7 +120,11 @@ export const agentRequestContents = pgTable('agent_request_contents', {
   actorId: uuid('actor_id').references(() => users.id, { onDelete: 'cascade' }),
   clientMessageId: uuid('client_message_id'),
   inputHash: text('input_hash'),
-}, t => [uniqueIndex('agent_user_message_key').on(t.actorId, t.clientMessageId), index('agent_request_contents_conversation_idx').on(t.conversationId)]).enableRLS()
+  chatMode: text('chat_mode').$type<AgentChatMode>(),
+  contextMode: text('context_mode').$type<'standalone' | 'follow_up'>(),
+}, t => [uniqueIndex('agent_user_message_key').on(t.actorId, t.clientMessageId), index('agent_request_contents_conversation_idx').on(t.conversationId),
+  check('agent_request_chat_mode_valid', sql`${t.chatMode} is null or ${t.chatMode} in ('chat','draft_edit')`),
+  check('agent_request_context_mode_valid', sql`${t.contextMode} is null or ${t.contextMode} in ('standalone','follow_up')`)]).enableRLS()
 
 export const agentHistoryEvents = pgTable('agent_history_events', {
   id: uuid('id').primaryKey().defaultRandom(),

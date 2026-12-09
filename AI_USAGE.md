@@ -816,3 +816,36 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - An chốt bỏ bước che, áp dụng cho khoản cũ, chọn bill lần nộp cuối và mở bill chủ tự góp sau khi ghi nhận. Codex đối chiếu source và API trên nhánh `An_PublicTransferProof`, rồi soạn [kế hoạch triển khai](docs/superpowers/plans/2026-12-09-public-transfer-proof.md) gồm luồng dữ liệu, quyền đọc ảnh, DTO và ca kiểm chứng. Codex triển khai quyền đọc ảnh gốc từ dữ liệu hiện có, thay luồng xác nhận và nối màn đối soát, nộp lại và lịch sử vào HTTP. An quyết định phạm vi công khai và cách hiển thị. Kiểm chứng đạt 435/435 test, typecheck, build production và hai ca Playwright Chrome trên PGlite cô lập. Chưa phát hành lên môi trường sử dụng.
 
 - An chọn SRS cập nhật gần nhất làm bản nền và yêu cầu lưu phiên bản mới trong `docs/SRS`. Codex đồng bộ 27 đoạn về nghiệp vụ bill gốc, quyền đọc, lưu tệp và tiêu chí nghiệm thu trong [SRS 2.1](docs/SRS/GomNang_SRS_v2.1_2026-12-09.docx). Đã kiểm ZIP/XML và đối chiếu phần ngoài nội dung chữ với bản nền. Chưa xác nhận dàn trang qua bản render.
+
+### 09/12/2026 · Bỏ tự Phân luồng của Agent, nối ngữ cảnh theo phiên và sửa nháp rõ đích
+
+- Theo kế hoạch đã chốt các quyết định 1A, 2A, 3A, 4B, 5A, 6A, 7A và 8A của An ([2026-12-09-agent-bo-tu-phan-luong.md](docs/superpowers/plans/2026-12-09-agent-bo-tu-phan-luong.md)), Antigravity (Claude Opus & Gemini) cập nhật `docs/api-contract.md`, DTO/schema (`projectChoice`, `AgentHistoryPage`, `AgentChatMode`), sinh migration `0039_agent_chat_mode` và bỏ lượt guard/model tự Phân luồng trên đường gửi chat của User.
+- Backend đọc tối đa 3 cặp hỏi–đáp của chính phiên (`chat_mode = 'chat'`), loại đoạn làm rõ đã đóng và lượt từ chối, lọc qua `safeHistoryText` + `selectHistory` trước Guard, kiểm nút `projectChoice` trên câu hỏi hiện hành, thêm `GET /api/agent/drafts/pending` (gồm cả nháp legacy không có `interactionId`), giữ tương thích caller/dữ liệu cũ và telemetry `routing` cũ trên Admin. Sửa nháp yêu cầu `selectedDraft` rõ đích, đổi đối tượng tạo nháp + việc mới và giữ nguyên nháp cũ. `ChatWidget` khôi phục phiên theo tab chỉ khi `Navigation Timing` là `reload` (loại trừ `window.open` và Duplicate Tab trên Chromium), thu gọn mặc định mục **Bản nháp chờ xác nhận** và tách xem thẻ với chế độ **Sửa bằng chat**.
+- Kiểm chứng tự động (dùng PGlite/fixture tách khỏi số đo model thật): `npm.cmd test` đạt **441/441** (`@gomnang/domain` 85/85, `gomnang-api` 309/309, `gomnang-web` 47/47), `typecheck`, `next build` (21/21 route) và Playwright `e2e/agent-flow.spec.ts` đạt **4/4**. Đường cơ sở trên model thật tại `058adab` (`be/evals/agent/results/routing-benchmark-baseline.jsonl`) ghi nhận nhóm có nháp chờ phải qua 2 lượt guard (`median 106.632 ms` so với `84.810 ms` đối chứng) và câu trả lời ngắn `"Hoa Mai"` trượt 0/10 ở guard `routing` cũ do thiếu cặp `user` trong lịch sử tạm; người dùng quyết định để lượt đo `after` chạy riêng sau qua `be/scripts/benchmark-agent-routing.ts --runs=10 --label=after`. Migration `0039_agent_chat_mode` chờ áp lên Supabase cùng đợt phát hành BE.
+
+### 09/12/2026 · Kế hoạch sửa ranh giới ngữ cảnh và Widget Agent
+
+- **AI Tool và Prompt key.** Codex dùng code review, grilling và writing-plans để làm rõ và lập kế hoạch sửa ranh giới ngữ cảnh cùng ba lỗi trạng thái trong Widget Agent.
+- **AI Output và Modifications.** Truy dấu `contextMode` của Judge Xử lý đến nơi lưu kết quả, snapshot phiên và cách FE quản lý nháp, retry, lựa chọn. Soạn contract dự kiến và checklist hồi quy trong [kế hoạch sửa Agent](docs/superpowers/plans/2026-12-09-agent-ranh-gioi-ngu-canh-va-widget.md).
+- **Human review.** An chốt phạm vi 1B, giữ chữ đang gõ khi phiên hết hạn, đóng thẻ nháp vắng khỏi pending, dùng backend làm nguồn trạng thái nút chọn, mở mạch mới với `standalone`, đóng câu hỏi sau `BLOCK` và bắt đầu ngữ cảnh mới sau cập nhật. Kế hoạch chi tiết chờ duyệt.
+- **Verification.** Đối chiếu route, DTO, migration, fixture BE/FE và test hiện có bằng Graphify và đọc source. Các test hồi quy và số đo của bản sửa thuộc đợt triển khai.
+
+### 09/12/2026 · Triển khai sửa ngữ cảnh và Widget Agent
+
+- **AI Tool và Prompt key.** Codex triển khai kế hoạch đã duyệt theo từng bước, chạy TDD và rà độc lập các lỗi trạng thái, retry và dữ liệu cũ.
+- **AI Output và Modifications.** Thêm migration 0040 để lưu mode từ Judge Xử lý, giới hạn lịch sử theo mạch, mở rộng snapshot phiên, tách hết hạn lịch sử khỏi hết hạn phiên và đồng bộ thẻ nháp, lựa chọn theo API. Rà soát phát hiện nguy cơ sinh khóa gửi mới khi chưa rõ kết quả. Widget giữ khóa và payload cho Thử lại, còn server áp cửa sổ 330 giây hiện hành khi replay lượt treo.
+- **Human review.** An duyệt phạm vi sửa, hướng xử lý tin bị chặn, lỗi gửi, nháp biến mất và việc ngắt ngữ cảnh của dữ liệu cũ.
+- **Verification.** Tái hiện lỗi trước sửa bằng test BE và Playwright. Sau sửa, test domain/BE/FE đạt 442/442, ca BE bổ sung đạt 3/3, Playwright Agent đạt 5/5, typecheck và production build qua. Migration nâng cấp trên PGlite có dữ liệu cũ. HTTP xác nhận chỉ có một lần guard Xử lý. Chưa đo Ollama thật và chưa áp migration lên DB dùng chung. [Kế hoạch và checklist](docs/superpowers/plans/2026-12-09-agent-ranh-gioi-ngu-canh-va-widget.md)
+
+### 09/12/2026 · Áp migration Agent lên Supabase dùng chung
+
+- **AI Tool và Prompt key.** Theo yêu cầu của An, Codex kiểm migration còn thiếu và áp thay đổi schema Agent lên DB dùng chung.
+- **AI Output và Modifications.** Tái sử dụng kết nối TLS và bộ đối chiếu journal của BE. Áp `0039_agent_chat_mode` và `0040_agent_context_mode` cùng journal trong một giao dịch có khóa và timeout.
+- **Human review.** An duyệt áp migration lên DB dùng chung. Phát hành dịch vụ BE/FE thuộc bước riêng.
+- **Verification.** Preview xác nhận DB ở `0038`. Sau commit, kết nối mới xác nhận journal 41/41 và hai cột nullable cùng constraint đã validate. Trong giao dịch, số dòng nội dung Agent giữ ở 39 và cấu hình RLS/quyền bảng giữ nguyên.
+
+### 09/12/2026 · Đo Input Guard và Agent sau khi bỏ tự Phân luồng
+
+- Codex chạy 60 ca nhãn v2 trên Classifier và Judge v7 local theo yêu cầu của An. So với log v7 ngày 08/12 có cùng hash prompt, quyết định vẫn đúng 50/60, ca cần chặn đều chặn đúng 28/28. Guard p50/p95 từ 413/588 ms xuống 381/427 ms. Đây là độ trễ một lượt Guard, đo riêng với Agent.
+- Benchmark Agent dùng PGlite thử nghiệm và Qwen3 4B thật. Codex cập nhật fixture để dữ liệu seed có mode của phiên mới. Bản sau đạt 40/40, mỗi request có một mẫu execution và không có routing. Nhóm có nháp chờ giảm từ 20 xuống 10 lần chạy Guard trên 10 request. p50/p95 toàn request ở nhóm này từ 106,632/112,458 s thành 110,500/118,234 s.
+- Câu trả lời ngắn đạt 10/10 theo tiêu chí runner, từ 0/10 ở baseline. Các lượt baseline dừng ở guard nên chênh thời gian của nhóm này bao gồm việc Agent chạy tiếp. Nhóm sửa nháp baseline có 7 mẫu, bản sau có 10. [Eval Guard](be/evals/guard/results/eval-calibration-labels-v2-pipeline-auto-2026-12-09T03-40-19-916Z.json) · [Benchmark trước](be/evals/agent/results/routing-benchmark-baseline.jsonl) · [Benchmark sau](be/evals/agent/results/routing-benchmark-after-20261209-104020.jsonl)

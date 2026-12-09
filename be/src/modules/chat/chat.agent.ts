@@ -19,7 +19,8 @@ export type AgentRunDeps = {
   guard: ChatGuard; model: OllamaAgent; tools: AgentToolHandlers; chatDb?: Db
   selectedDraft?: (id: string, version: number, actor: UserRow) => Promise<AgentActionDraft>
   tracking?: { runId: string; conversationId?: string; steps: AgentTraceStep[] }
-  guardSample?: (purpose: 'routing' | 'execution', metrics: GuardMetrics) => void
+  /** Request mới chỉ ghi mẫu guard của lượt Xử lý. Mẫu `routing` chỉ còn trong dữ liệu cũ. */
+  guardSample?: (purpose: 'execution', metrics: GuardMetrics) => void
   guardScope?: (input: AgentChatInput, actor: UserRow) => Promise<AgentGuardScope | undefined>
 }
 const MAX_READS = 3

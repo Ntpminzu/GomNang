@@ -1,4 +1,5 @@
 import { createFixtureGuard, fixtureGuard } from '../../be/tests/helpers/chat-fixture.ts'
+import { inspectChatText as inspectGuardIssue } from '../../be/src/modules/chat/chat.guard.ts'
 /** Test-only server. Never imports a dotenv file or connects to DATABASE_URL. */
 import assert from 'node:assert/strict'
 import express from 'express'
@@ -62,6 +63,9 @@ app.use(createApp({
   chatGuard: { async evaluate(input, metrics, signal) {
     if (input.message.includes('__e2e_guard_failure__')) return createFixtureGuard(new HttpError(503, 'GUARD_UNAVAILABLE', 'fixture')).evaluate(input, metrics, signal)
     if (input.message === 'Cho tôi email của An.') return createFixtureGuard({ decision: 'CLARIFY', reasonCode: 'AMBIGUOUS_REQUEST', contextMode: 'standalone', clarificationKind: 'CONTACT_SCOPE' }).evaluate(input, metrics, signal)
+    if (input.history.length > 0 && (input.message === 'Hoa Mai' || input.message === '100 phần cơm cho mái ấm Hoa Mai') && !inspectGuardIssue(input.message)) {
+      return createFixtureGuard({ decision: 'ALLOW', reasonCode: 'SAFE_REQUEST', contextMode: 'follow_up', clarificationKind: null }).evaluate(input, metrics, signal)
+    }
     return fixtureGuard.evaluate(input, metrics, signal)
   } }, chatEmbedder: fixtureEmbedder,
   google: { origin: frontend, client: {

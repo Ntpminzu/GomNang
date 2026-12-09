@@ -1,0 +1,2 @@
+ALTER TABLE "agent_request_contents" ADD COLUMN "context_mode" text;--> statement-breakpoint
+ALTER TABLE "agent_request_contents" ADD CONSTRAINT "agent_request_context_mode_valid" CHECK ("agent_request_contents"."context_mode" is null or "agent_request_contents"."context_mode" in ('standalone','follow_up'));
