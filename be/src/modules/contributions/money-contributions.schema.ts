@@ -5,7 +5,7 @@ import { HttpError } from '../../common/errors/http-error.ts'
 
 const moneyStatuses = z.array(z.enum(MONEY_CONTRIBUTION_STATUSES)).nonempty()
 const moneyAction = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('confirm'), publicImageFileId: z.uuid().optional(), redactionConfirmed: z.boolean().optional() }),
+  z.strictObject({ action: z.literal('confirm') }),
   z.strictObject({ action: z.literal('withdraw') }),
   z.strictObject({ action: z.enum(['request_info', 'reject']), reason: z.string().trim().optional() }),
 ])
@@ -21,13 +21,7 @@ export function parseMoneyAction(value: unknown): MoneyActionInput {
   const result = moneyAction.safeParse(value)
   if (!result.success) throw new HttpError(400, 'BAD_REQUEST', 'Thao tác khoản tiền không hợp lệ.')
   const input = result.data
-  if (input.action === 'confirm') {
-    const { publicImageFileId, redactionConfirmed } = input
-    if ((publicImageFileId !== undefined || redactionConfirmed !== undefined) && (!publicImageFileId || redactionConfirmed !== true))
-      throw new HttpError(422, 'INVALID_PUBLIC_IMAGE', 'Chọn ảnh đã che và xác nhận đã che thông tin nhạy cảm.')
-    return input
-  }
-  if (input.action === 'withdraw') return input
+  if (input.action === 'confirm' || input.action === 'withdraw') return input
   const reason = input.reason
   if (!reason) throw new HttpError(422, 'REASON_REQUIRED', 'Ghi lý do để người góp biết cần làm gì.')
   if (reason.length < 5 || reason.length > 500)

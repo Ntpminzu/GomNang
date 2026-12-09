@@ -112,7 +112,7 @@ export async function getFile(id: string, mode: DemoMode = 'normal'): Promise<Bl
     throw new ApiError(404, 'FILE_NOT_FOUND', 'Không tìm thấy file, hoặc bạn không có quyền xem.')
   }
   // Ảnh giao dịch của mock khoản tiền (chỉ trong phiên trình duyệt này).
-  const money = mockMoneyFile(id)
+  const money = mockMoneyFile(id, readStore())
   if (money) return money
   throw new ApiError(404, 'FILE_NOT_FOUND', 'Không tìm thấy file, hoặc bạn không có quyền xem.')
 }

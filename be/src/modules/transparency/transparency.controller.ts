@@ -1,3 +1,4 @@
+import { sendInlineFile } from '../../common/send-inline-file.ts'
 import type { RequestHandler } from 'express'
 import type { NewExpenseInput, ExpenseReviewInput, UpdateInput } from '@gomnang/domain/types.ts'
 import { idOf, inputOf } from '../../common/middleware/validation.ts'
@@ -38,13 +39,5 @@ function fileNameHeader(value: string | undefined) {
 
 export const readFile = (deps: TransparencyDeps): RequestHandler => async (_req, res) => {
   const file = await service.readReceipt(deps, idOf(res), maybeUser(res))
-  res.set({
-    'content-type': file.mime,
-    'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-    'cache-control': 'private, no-store',
-    'x-content-type-options': 'nosniff',
-    // File người dùng tải lên được phục vụ cùng origin với API: chặn mọi script nếu ai đó mở thẳng link.
-    'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
-  })
-  res.end(Buffer.from(file.data))
+  sendInlineFile(res, file)
 }

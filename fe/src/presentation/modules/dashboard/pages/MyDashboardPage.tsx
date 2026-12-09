@@ -20,7 +20,6 @@ import type { TaskKind } from '@gomnang/domain/dashboard.ts'
 import { HIDDEN_PARTICIPATION_NOTICE } from '@gomnang/domain/money-transfer.ts'
 import { MONEY_CONTRIBUTION_LABEL } from '@gomnang/domain/money-contributions.ts'
 import { getMyDashboard, withDemoMode } from '@/libs/api/index.ts'
-import { moneyFeatureAvailability } from '@/libs/config/env.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader, SectionHeading, StatTile, linkClass } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -67,7 +66,7 @@ function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
     return () => window.removeEventListener(AGENT_CONFIRMED, reload)
   }, [reload])
   const tasks = state.status === 'ok'
-    ? state.data.tasks.filter((task) => task.kind !== 'reconcile_money' || moneyFeatureAvailability.reconciliation)
+    ? state.data.tasks
     : []
 
   return (
@@ -155,7 +154,7 @@ function Dashboard({ name, canCreate }: { name: string; canCreate: boolean }) {
             )}
           </section>
 
-          {moneyFeatureAvailability.myMoneyManagement && <MyMoneyList mode={mode} />}
+          <MyMoneyList mode={mode} />
 
           <section aria-labelledby="my-contributions-title">
             <SectionHeading id="my-contributions-title">Đóng góp của tôi</SectionHeading>

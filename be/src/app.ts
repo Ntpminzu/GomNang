@@ -44,7 +44,7 @@ export function createApp(deps: AppDeps) {
   app.use(requestLog)
   app.use(express.json({ limit: '100kb' }))
   // Các nguồn phụ thuộc quyền dự án phải kiểm lại mỗi lần đọc sau ẩn/khôi phục.
-  app.use(['/api/projects', '/api/files', '/api/users', '/api/me', '/api/verification-queue'], (_req, res, next) => {
+  app.use(['/api/projects', '/api/files', '/api/owner-contributions', '/api/users', '/api/me', '/api/verification-queue'], (_req, res, next) => {
     res.set('Cache-Control', 'no-store'); next()
   })
   app.use(healthRoutes(deps))

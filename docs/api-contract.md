@@ -311,15 +311,15 @@ Request và response mẫu.
 
 Trả 201 `{id, needItemId, amountVnd, anonymous, status:"submitted", submissionNo:1, submittedAt}`. Retry cùng key và dữ liệu nhận cùng biên nhận. Cùng key khác dữ liệu trả 409 `IDEMPOTENCY_KEY_REUSED`. Bill hoặc mã giao dịch trùng vẫn nhận và chỉ chủ thấy cảnh báo. Khoản vừa gửi xuất hiện trong dữ liệu riêng của người góp và hàng chờ chủ. Tiến độ, tổng thu và lịch sử công khai cập nhật khi chủ xác nhận.
 
-Lỗi `400 BAD_REQUEST` khi sai part/header, `400 EMPTY_FILE`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `422 VALIDATION_FAILED` khi số tiền không hợp lệ, `409 PROJECT_NOT_ACCEPTING` nếu đã ẩn/dừng nhận, `403 SELF_PLEDGE` nếu chủ nộp cho mình. GET ảnh gốc chỉ người góp và chủ dự án, ngoài quyền trả 404. Tạo cam kết tiền mới qua route cũ trả 409 `MONEY_PROOF_REQUIRED`. Các khoản cũ vẫn đi theo vòng đời cam kết. [DTO và kiểm thử](superpowers/plans/2026-12-01-scrum-45.md)
+Lỗi `400 BAD_REQUEST` khi sai part/header, `400 EMPTY_FILE`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `422 VALIDATION_FAILED` khi số tiền không hợp lệ, `409 PROJECT_NOT_ACCEPTING` nếu đã ẩn/dừng nhận, `403 SELF_PLEDGE` nếu chủ nộp cho mình. Bill gốc của khoản chờ chỉ người góp và chủ dự án xem được. Quyền sau xác nhận theo SCRUM-51. Tạo cam kết tiền mới qua route cũ trả 409 `MONEY_PROOF_REQUIRED`. Các khoản cũ vẫn đi theo vòng đời cam kết. [DTO và kiểm thử](superpowers/plans/2026-12-01-scrum-45.md)
 
 Theo kết quả rà tích hợp, GET chi tiết của chủ có `pendingMoneyContributionCount` khi còn bill phải đối soát. `POST /api/projects/{id}/complete` kiểm dưới khóa dự án và trả 409 `PENDING_MONEY_CONTRIBUTIONS`. Đếm các trạng thái `submitted` hoặc `needs_info`. Các lượt đọc công khai tiếp tục dựa trên tiền đã xác nhận. [Ghi chú rà soát năm ticket](evidence/scrum-38-32-39-43-45-review.md)
 
-FE ở chế độ HTTP mở gửi bill và hiển thị trạng thái khoản đã gửi tại `GET /api/me/dashboard`. Cờ màn đối soát, quản lý khoản tiền và lịch sử của FE vẫn chỉ bật trong mock. API BE bên dưới dùng khi tích hợp các màn tương ứng.
+FE ở chế độ HTTP mở gửi bill, đối soát và lịch sử công khai. Trạng thái khoản đã gửi vẫn có tại `GET /api/me/dashboard`. Người góp có thể xem, nộp lại hoặc rút bill theo trạng thái tại mục Khoản tiền tôi đã góp.
 
 | Màn trong đợt tích hợp FE | Route BE |
 |---|---|
-| Ảnh đã che khi đối soát | `POST /api/money-contributions/{id}/public-image` và các field ảnh tương ứng khi xác nhận (SCRUM-51) |
+| Bill công khai | `GET /api/projects/{id}/money-history`, `GET /api/files/{id}` và `GET /api/owner-contributions/{id}/proof` (SCRUM-51) |
 | Khoản tiền của tôi | `GET /api/me/money-contributions`, `POST /api/money-contributions/{id}/proofs`, dùng chung `PATCH /api/money-contributions/{id}` để rút |
 | Lịch sử tiền | `GET /api/projects/{id}/money-history` |
 
@@ -350,12 +350,11 @@ Mẫu DTO của một dòng GET trước xác nhận. PATCH trả cùng cấu tr
   "proofs":[{"submissionNo":1,"submittedAt":"2026-12-02T02:00:00.000Z","transactionCode":"000125","transferTime":null,"image":{"id":"b6000000-0000-4000-8000-000000000005","name":"bill.png","mime":"image/png","size":6400}}],
   "createdAt":"2026-12-02T02:00:00.000Z",
   "decidedAt":null,
-  "duplicate":{"image":false,"transactionCode":false},
-  "publicImage":null
+  "duplicate":{"image":false,"transactionCode":false}
 }
 ```
 
-Các field của DTO luôn có mặt. ID là UUID, thời điểm là ISO 8601, `amountVnd` là số nguyên VND dương, `anonymous` là boolean. `reason`, `transactionCode`, `transferTime`, `decidedAt` có thể là null. `proofs` theo `submissionNo` tăng dần, ảnh gốc dùng `proofs[n].image.id` gọi `GET /api/files/{id}` theo quyền chủ và người gửi. `duplicate` dùng hai cờ boolean của lần nộp mới nhất (null nếu thiếu proof hoặc người xem là người góp). `publicImage` trả null nếu chưa có ảnh đã che liên kết theo SCRUM-51. Dữ liệu công khai chiếu các field riêng của lịch sử và không nhận DTO bill hoặc audit riêng.
+Các field của DTO luôn có mặt. ID là UUID, thời điểm là ISO 8601, `amountVnd` là số nguyên VND dương, `anonymous` là boolean. `reason`, `transactionCode`, `transferTime`, `decidedAt` có thể là null. `proofs` theo `submissionNo` tăng dần, ảnh gốc dùng `proofs[n].image.id` gọi `GET /api/files/{id}` theo quyền chủ và người gửi. `duplicate` dùng hai cờ boolean của lần nộp mới nhất (null nếu thiếu proof hoặc người xem là người góp). Dữ liệu công khai chiếu các field riêng của lịch sử và không nhận DTO bill hoặc audit riêng.
 
 | HTTP | Lỗi PATCH |
 |---|---|
@@ -385,19 +384,21 @@ FE dùng `projectId` mở dự án và tab đối soát, và lấy ID khoản t�
 
 `GET /api/me/money-contributions` trả `200 MoneyContribution[]` mới nhất trước của người góp, gồm cả khoản ở dự án bị ẩn, hoặc `[]`. Giữ toàn bộ metadata ảnh theo thứ tự lần nộp, `duplicate: null` cho người góp. API riêng dùng `Cache-Control: private, no-store`. Thiếu phiên trả `401 AUTH_REQUIRED`. Ngoài phạm vi khoản trả `404 MONEY_CONTRIBUTION_NOT_FOUND`. Staff có quan hệ lịch sử gọi thao tác User trả `403 USER_ROLE_REQUIRED`. Người góp gọi `request_info` hoặc `reject` cho khoản mình trả `403 NOT_COORDINATOR`. Các thao tác 49 ghi audit riêng và giữ nguyên tổng thu. SSE làm mới hàng chờ của chủ, thông báo công khai tiếp tục phát khi xác nhận làm thay đổi tổng. Payload quyết định của chủ giữ nguyên, vì vậy tab cũ có thể tác động lên khoản đã quay lại `submitted`.
 
-### SCRUM-51 / FE-52 — lịch sử công khai và ảnh đã che
+### SCRUM-51 / FE-52 — lịch sử công khai và bill gốc
 
-`POST /api/money-contributions/{id}/public-image` nhận byte JPEG/PNG/WebP tối đa 3 MiB và tương thích header `x-file-name` của FE. Chỉ User là chủ tải bản riêng cho khoản `submitted` của người khác trong phạm vi xác nhận. Trả `201 FileMeta` gồm `id` UUID, `name`, `mime`, `size` theo byte. BE chuẩn hóa thành JPEG, bỏ metadata và dùng tên tệp chung `chung-tu-da-che.jpg` để tên upload không xuất hiện công khai. Bản mới thay bản dự thảo trước. Bên ngoài chưa đọc được ảnh dự thảo. Ảnh gốc trùng bytes hoặc pixels chuẩn hóa bị từ chối.
+Chủ xác nhận bằng `PATCH /api/money-contributions/{id}` với `{"action":"confirm"}`. Trả `200 MoneyContribution` với `status: "confirmed"`. Body có field ảnh che cũ trả `400 BAD_REQUEST`. Route upload bản che trả `404 NOT_FOUND`. DTO đối soát dùng `proofs[].image` và không còn field `publicImage`.
 
-Khi xác nhận, gửi `{"action":"confirm"}` để ghi nhận tiền chưa kèm ảnh, hoặc `{"action":"confirm","publicImageFileId":"6c2e6b6e-e11b-4b50-9f35-28484f9bbd61","redactionConfirmed":true}`. BE kiểm đúng bản dự thảo của khoản và của chủ. Sai tệp, thiếu cặp trường xác nhận che hoặc dùng ảnh gốc trả `422 INVALID_PUBLIC_IMAGE`. Sai shape trả `400 BAD_REQUEST`, trạng thái khoản và quyền theo SCRUM-47. Ảnh chỉ được công khai đồng thời với xác nhận khoản. Nếu khoản rời `submitted` qua thao tác khác, bản dự thảo tương ứng được dọn. BE kiểm tệp và quyền, còn chủ chịu trách nhiệm chọn vùng đã che.
-
-`GET /api/projects/{id}/money-history` trả mảng `200 MoneyHistoryItem[]` mới nhất trước, hoặc `[]`. Khách cũng xem được dự án công khai. Dự án ẩn/xóa hoặc ngoài vòng đời công khai trả `404 PROJECT_NOT_FOUND`. Mỗi dòng là khoản đã xác nhận có thời điểm xác nhận, chỉ gồm ID, tên hiển thị hoặc `Nhà hảo tâm ẩn danh`, số VND, nhãn hạng mục, thời điểm ISO và `publicImage` (`FileMeta` hoặc null). Khoản chủ tự góp tiền trả thêm `source: "owner_declared"`, giữ ảnh gốc riêng. Khoản cũ thiếu thời điểm chỉ dùng thời điểm audit xác nhận đã lưu, hoặc tiếp tục nằm trong tổng thu khi thiếu cả hai.
+`GET /api/projects/{id}/money-history` dành cho khách và người đăng nhập trên dự án công khai. UUID sai, dự án ẩn/xóa hoặc ngoài vòng đời công khai trả `404 PROJECT_NOT_FOUND`. Trả `200 MoneyHistoryItem[]`, kể cả `[]`. Mỗi dòng có ID UUID, tên hiển thị hoặc nhãn ẩn danh, số nguyên dương VND, hạng mục, thời điểm xác nhận ISO 8601 hoặc null, và `publicImage` bắt buộc kiểu `FileMeta | null`. Khoản chủ tự góp có `source: "owner_declared"`. Với khoản thiếu thời điểm, BE tra audit xác nhận, rồi xếp cuối nếu vẫn không có ngày.
 
 ```json
-[{"id":"c95e71d5-a9fe-45d5-8a6f-19cb81d890b4","donorName":"Nhà hảo tâm ẩn danh","amountVnd":125000,"needLabel":"Mua sách","confirmedAt":"2026-12-02T08:20:00.000Z","publicImage":null}]
+[{"id":"c95e71d5-a9fe-45d5-8a6f-19cb81d890b4","donorName":"Nhà hảo tâm ẩn danh","amountVnd":125000,"needLabel":"Mua sách","confirmedAt":"2026-12-02T08:20:00.000Z","publicImage":{"id":"19a15dfb-2ff2-454b-9392-81becef443ef","name":"bill-chuyen-khoan.png","mime":"image/png","size":6400}}]
 ```
 
-`GET /api/files/{id}` chỉ cho người góp và chủ đọc ảnh gốc. Ảnh đã che sau khi gắn chỉ công khai nếu dự án đang công khai; chủ có thể đọc bản đã che của dữ liệu mình quản lý. Ngoài quyền trả `404 FILE_NOT_FOUND`. Response giữ `nosniff`, CSP `sandbox` và `private, no-store`. Khi thiếu bản đã che, `publicImage: null` để FE hiển thị đang chuẩn bị.
+- Với khoản người khác góp, FE gọi `GET /api/files/{publicImage.id}`. Khách chỉ đọc được bill gốc của lần nộp cuối khi khoản `confirmed` và dự án công khai. Áp dụng cả khoản cũ và khoản ẩn danh. Người góp và chủ vẫn có quyền đọc bill riêng. Link bản che cũ giới hạn cho chủ theo quyền riêng.
+- Với khoản chủ tự góp, FE gọi `GET /api/owner-contributions/{publicImage.id}/proof`. ID là ID khoản chủ tự khai. Ảnh mở ngay khi khoản tự khai tiền VND được ghi nhận và dự án công khai.
+- Cả hai route đọc trả byte với `Content-Type` tương ứng, `nosniff`, CSP `sandbox` và `private, no-store`. Thiếu file, sai UUID hoặc ngoài quyền trả `404 FILE_NOT_FOUND`. `FileMeta` gồm ID UUID, tên string, MIME JPEG/PNG/WebP và kích thước theo byte. Dòng thiếu ảnh có `publicImage: null` và không hiện nút.
+
+**Giai đoạn 2.** BE/FE đã tích hợp trên `An_PublicTransferProof` và kiểm bằng HTTP, mock và Playwright Chrome với PGlite. Chờ phát hành đồng thời BE/FE để chuyển route và payload. Không cần migration. Hóa đơn chi tiếp tục dùng chính sách SCRUM-55. [Kết quả kiểm chứng](superpowers/plans/2026-12-09-public-transfer-proof.md#kết-quả-kiểm-chứng)
 
 ### SCRUM-53 / FE-54 — ghi chi có hiệu lực ngay
 
@@ -584,7 +585,7 @@ data: {"projectId":"<UUID>"}
 
 Ví dụ lỗi trước headers: HTTP404 `{"error":{"code":"PROJECT_NOT_FOUND","message":"Không tìm thấy dự án."}}`. Nếu transport đã đóng/backpressure thì chỉ cleanup, không bảo đảm frame terminal đã tới client.
 
-Giới hạn một BE instance như US10/69; không thêm broker, replay hoặc migration. FE42 do Khanh xử lý xóa snapshot/banner/nút về danh sách và không logout do access-lost. Snapshot hiện vẫn dùng GET project; chưa có money-history/publicImage của51. Không thêm ảnh gốc fallback hoặc field giả; tiêu chí chỉ ảnh đã che được đối chiếu cùng51, không đánh dấu DoD41 đạt đầy đủ bằng test SSE.
+Giới hạn một BE instance như US10/69; không thêm broker, replay hoặc migration. FE42 do Khanh xử lý xóa snapshot/banner/nút về danh sách và không logout do access-lost. Snapshot vẫn dùng GET project. Quyền đọc bill công khai áp dụng theo SCRUM-51 và được kiểm lại ở endpoint file.
 
 ### SCRUM-18/15 và FE-19 — BE đã triển khai, kiểm chứng local
 
@@ -862,9 +863,9 @@ Mọi trường mới trên `ProjectDetail` là **optional**: `undefined` nghĩa
 | Phiếu | API đề xuất | Response / lỗi |
 | --- | --- | --- |
 | 47/48 | `GET /projects/{id}/money-contributions?status=submitted,needs_info` (chủ) | `MoneyContribution[]` cũ nhất trước, có `duplicate {image, transactionCode}` chỉ cho chủ. Người khác 404. |
-| 47/49/50 | `PATCH /money-contributions/{id}` `{action:'confirm', publicImageFileId?, redactionConfirmed?}` \| `{action:'request_info'\|'reject', reason}` \| `{action:'withdraw'}` | `MoneyContribution`. Lặp/sai trạng thái 409 `INVALID_TRANSITION` (UPDATE có điều kiện). Người góp tự xác nhận 403 `SELF_CONFIRMATION`. Thiếu lý do 422 `REASON_REQUIRED`. Confirm cộng đúng một lần vào `confirmedQty`. |
+| 47/49/50 | `PATCH /money-contributions/{id}` `{action:'confirm'}` \| `{action:'request_info'\|'reject', reason}` \| `{action:'withdraw'}` | `MoneyContribution`. Lặp/sai trạng thái 409 `INVALID_TRANSITION` (UPDATE có điều kiện). Người góp tự xác nhận 403 `SELF_CONFIRMATION`. Thiếu lý do 422 `REASON_REQUIRED`. Confirm cộng đúng một lần vào `confirmedQty`. |
 | 49/50 | `POST /money-contributions/{id}/proofs` multipart `metadata {transactionCode?, transferTime?}` + `image` | Về `submitted`; lần nộp lại thứ 4 → `rejected`, `reason = "Quá số lần nộp lại"` (vẫn 200). |
-| 51/52 | `POST /money-contributions/{id}/public-image` (ảnh đã che, chủ, nội dung file + `x-file-name`) → `FileMeta`; `GET /projects/{id}/money-history` → `MoneyHistoryItem {id, donorName, amountVnd, needLabel, confirmedAt, publicImage \| null}` | Chỉ `confirmed`; ẩn danh "Nhà hảo tâm ẩn danh"; `publicImage` chỉ có khi đã tích đã che, không bao giờ thay bằng ảnh gốc. |
+| 51/52 | `GET /projects/{id}/money-history` → `MoneyHistoryItem[]`. Đọc ảnh qua `GET /files/{id}` hoặc `GET /owner-contributions/{id}/proof`. | Bill gốc lần cuối của khoản xác nhận, gồm khoản cũ và ẩn danh. Khoản chủ tự khai hiện bill khi ghi nhận. |
 | 50 | `GET /me/money-contributions` | `MoneyContribution[]` của chính mình, `duplicate: null`. |
 | 16/17 | `GET /me/dashboard` | `tasks` thêm loại `reconcile_money`, FE mở `/projects/{id}?tab=reconcile`. |
 | 28/29 | `POST /projects/{id}/complete` (không đổi) | Còn khoản tiền chờ → 409 kèm message nêu nguyên nhân; FE giữ báo cáo đã gõ. |
@@ -940,9 +941,9 @@ GET /api/banks trả 200 với { items: [{ code, name }] }, request nhận payou
 | [SCRUM-41](https://phaman0301.atlassian.net/browse/SCRUM-41) [SCRUM-42](https://phaman0301.atlassian.net/browse/SCRUM-42) | `GET /api/projects/{id}/contributions/events` | Quyền đọc20/69; phần SSE đã triển khai theo1A/2A, kiểm290/290 và typecheck. | Giữ frameUS10; người ngoài gặp hide phải access-lost/đóng dù restore nhanh; mở mới404 khi ẩn, chủ/admin giữ stream theo phiên mới nhất. | FE42 xử lý cache/UI; Postman/human acceptance chờ. Ảnh đã che chờ51; chưa hoàn tất DoD41. |
 | [SCRUM-43](https://phaman0301.atlassian.net/browse/SCRUM-43) [SCRUM-44](https://phaman0301.atlassian.net/browse/SCRUM-44) | `GET /api/projects/{id}` | Theo quyền chi tiết dự án và điều kiện đang nhận tiền. | Khối ngân hàng, chủ tài khoản, số tài khoản đã được verifier xem, kèm gợi ý nội dung chuyển. Nếu ngừng nhận hoặc bị ẩn thì bỏ khối này trong response được phép đọc và kèm lý do. | Đã chốt trong mục SCRUM-43. |
 | [SCRUM-45](https://phaman0301.atlassian.net/browse/SCRUM-45) [SCRUM-46](https://phaman0301.atlassian.net/browse/SCRUM-46) | `POST /api/projects/{id}/money-contributions` | Người góp đăng nhập, khác chủ dự án. FE lấy ID hạng mục từ nút “Tôi đã góp tiền”. Người góp nhập số tiền nguyên dương VND và gửi ảnh JPEG/PNG/WebP ≤ 3 MiB. Có thể bỏ qua lựa chọn ẩn danh. Form không yêu cầu thông tin tài khoản, mã giao dịch hay thời điểm chuyển. | Tạo khoản chờ xác nhận và lần nộp đầu. Chủ tự đối chiếu bill với giao dịch thực nhận trước khi xác nhận ở 47. Trùng ảnh/mã giao dịch chỉ cảnh báo chủ dự án. Không tăng tổng thu khi nộp. Lỗi `400 EMPTY_FILE`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `409 PROJECT_NOT_ACCEPTING`, `403 SELF_PLEDGE`. | Đã chốt trong mục SCRUM-45. |
-| [SCRUM-47](https://phaman0301.atlassian.net/browse/SCRUM-47) [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | `GET /api/projects/{id}/money-contributions?status=`, `PATCH /api/money-contributions/{id}` | Chủ dự án có role User đọc `MoneyContribution[]` theo thứ tự cũ nhất. Dùng `{"action":"confirm"}` cho khoản `submitted` của người khác. | PATCH trả `MoneyContribution` đã xác nhận, cộng đủ tiền một lần và phát SSE sau commit. Xác nhận lặp trả `409 MONEY_CONTRIBUTION_NOT_SUBMITTED`. | Yêu cầu bổ sung/từ chối ở 49 và ảnh đã che ở 51. Kiểm luồng FE khi bật màn đối soát. |
+| [SCRUM-47](https://phaman0301.atlassian.net/browse/SCRUM-47) [SCRUM-48](https://phaman0301.atlassian.net/browse/SCRUM-48) | `GET /api/projects/{id}/money-contributions?status=`, `PATCH /api/money-contributions/{id}` | Chủ dự án có role User đọc `MoneyContribution[]` theo thứ tự cũ nhất. Dùng `{"action":"confirm"}` cho khoản `submitted` của người khác. | PATCH trả `MoneyContribution` đã xác nhận, cộng đủ tiền một lần và phát SSE sau commit. Xác nhận lặp trả `409 MONEY_CONTRIBUTION_NOT_SUBMITTED`. | Yêu cầu bổ sung/từ chối ở 49 và công khai bill gốc ở 51. Kiểm luồng FE khi bật màn đối soát. |
 | [SCRUM-49](https://phaman0301.atlassian.net/browse/SCRUM-49) [SCRUM-50](https://phaman0301.atlassian.net/browse/SCRUM-50) | `PATCH /api/money-contributions/{id}`, `POST /api/money-contributions/{id}/proofs`, `GET /api/me/money-contributions` | Chủ yêu cầu bổ sung hoặc từ chối. Người góp nộp lại ảnh khi dự án đang mở và hiển thị hoặc rút khoản còn chờ của mình. | Trả `MoneyContribution`. Lần thử nộp lại thứ tư trả `200` với trạng thái `rejected`. Sai trạng thái trả `409`. | FE xử lý UI ở giới hạn nộp lại và kiểm luồng sau khi bật chế độ HTTP. |
-| [SCRUM-51](https://phaman0301.atlassian.net/browse/SCRUM-51) [SCRUM-52](https://phaman0301.atlassian.net/browse/SCRUM-52) | `POST /api/money-contributions/{id}/public-image`, `GET /api/projects/{id}/money-history`, `GET /api/files/{id}` | Upload và gắn bản che chỉ dành cho chủ. Lịch sử dành cho người xem dự án công khai. Ảnh gốc chỉ người góp và chủ đọc. | Lịch sử chỉ nhận khoản đã xác nhận, hỗ trợ ẩn danh và `publicImage: null`. Khoản tiền chủ tự góp có `source: "owner_declared"`. | FE hiển thị nhãn khoản chủ tự góp và kiểm luồng ảnh đã che sau khi bật chế độ HTTP. |
+| [SCRUM-51](https://phaman0301.atlassian.net/browse/SCRUM-51) [SCRUM-52](https://phaman0301.atlassian.net/browse/SCRUM-52) | `GET /api/projects/{id}/money-history`, `GET /api/files/{id}`, `GET /api/owner-contributions/{id}/proof` | Khách đọc bill gốc theo trạng thái khoản và dự án. | FE hiển thị “Xem bill chuyển khoản” khi có ảnh. | Cập nhật theo contract công khai bill gốc. |
 | [SCRUM-53](https://phaman0301.atlassian.net/browse/SCRUM-53) [SCRUM-54](https://phaman0301.atlassian.net/browse/SCRUM-54) | `POST /api/projects/{id}/expenses`, `POST /api/projects/{id}/receipts` | Chủ dự án ghi chi theo hạng mục VND và nộp kèm `receiptFileId`. | Trả `201 Expense` trạng thái `approved`, `reviewedBy: null`. Ghi chi trả `409 PENDING_LEGACY_EXPENSES` riêng ở dự án còn khoản cũ chờ. Endpoint review xử lý các khoản cũ. | FE/mock đã dùng trạng thái có hiệu lực ngay; mock chỉ giữ bytes chứng từ trong phiên trang, không thay thế kho file BE. |
 | [SCRUM-55](https://phaman0301.atlassian.net/browse/SCRUM-55) | `GET /api/files/{id}` | File chưa gắn chỉ người tải xem. Chứng từ khoản chi cũ chờ hoặc bị từ chối chỉ chủ dự án xem. | Chứng từ khoản chi có hiệu lực của dự án công khai đọc được ngay. Dự án bị ẩn trả `404` cho tất cả. Chi tiết dự án ẩn cả metadata/link ngoài quyền. | FE chỉ hiện nút xem khi có metadata hoặc link hợp lệ theo projection của BE; kiểm thử quyền đọc riêng tại SCRUM-55. |
 

@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { ExpenseRow, FileMeta } from '@gomnang/domain/types.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { contributionProofs, expenses, files, moneyContributions, moneyPublicImages, projectUpdates } from '../../infrastructure/database/schema.ts'
+import { latestProofFileId } from '../contributions/money-contributions.repository.ts'
 import { toExpenseRow } from './transparency.mapper.ts'
 
 export async function insertUpdate(exec: Exec, values: { projectId: string; authorId: string; body: string }): Promise<string> {
@@ -45,16 +46,17 @@ export async function findFile(exec: Exec, id: string) {
       mime: files.mime,
       size: files.size,
       purpose: files.purpose,
+      proofStatus: moneyContributions.status,
+      latestProofFileId: latestProofFileId(exec),
       proofContributorId: moneyContributions.contributorId,
       redactedStatus: redactedContribution.status,
-      redactedPublishedAt: moneyPublicImages.publishedAt,
       expenseStatus: expenses.status,
       expenseProjectId: expenses.projectId,
     })
     .from(files)
     .leftJoin(expenses, eq(expenses.receiptFileId, files.id))
-    .leftJoin(contributionProofs, eq(contributionProofs.originalFileId, files.id))
-    .leftJoin(moneyContributions, eq(moneyContributions.id, contributionProofs.contributionId))
+    .leftJoin(contributionProofs, and(eq(contributionProofs.originalFileId, files.id), eq(contributionProofs.projectId, files.projectId)))
+    .leftJoin(moneyContributions, and(eq(moneyContributions.id, contributionProofs.contributionId), eq(moneyContributions.projectId, files.projectId)))
     .leftJoin(moneyPublicImages, eq(moneyPublicImages.fileId, files.id))
     .leftJoin(redactedContribution, eq(redactedContribution.id, moneyPublicImages.contributionId))
     .where(eq(files.id, id))

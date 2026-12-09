@@ -4,13 +4,17 @@ import express, { type RequestHandler } from 'express'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { RECEIPT_MAX_BYTES, sniffReceiptType } from '@gomnang/domain/files.ts'
+import { publicBillName } from '@gomnang/domain/money.ts'
+import { isPublicProject } from '@gomnang/domain/public-projects.ts'
 import { canRecordOwnContribution, canViewProject, requireProjectUser } from '@gomnang/domain/rules.ts'
 import type { ProjectRow, UserRow } from '@gomnang/domain/types.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
+import { sendInlineFile } from '../../common/send-inline-file.ts'
 import { idOf, parseBody } from '../../common/middleware/validation.ts'
 import { contributions, ownerContributionProofs } from '../../infrastructure/database/schema.ts'
 import { currentUser } from '../auth/auth.middleware.ts'
 import { moneyTotalOutOfRange, projectNotFound } from './contributions.service.ts'
+import { findOwnerMoneyProof, ownerMoneyProofBytes } from './money-history.repository.ts'
 import { fitsMoneyConfirmationTotal } from './money-contributions.repository.ts'
 import type { ContributionsDeps } from './contributions.types.ts'
 
@@ -81,4 +85,18 @@ export const recordOwnContribution = (deps: ContributionsDeps): RequestHandler =
   if (result.created) deps.events?.publish(projectId)
   const detail = await deps.projects.loadDetail(deps.db, projectId)
   res.status(result.created ? 201 : 200).json(detail?.contributions.find((row) => row.id === result.id))
+}
+
+export const readPublicOwnerProof = (deps: ContributionsDeps): RequestHandler => async (_req, res) => {
+  const id = idOf(res)
+  const file = await deps.db.transaction(async (tx) => {
+    const proof = await findOwnerMoneyProof(tx, id)
+    if (!proof) return null
+    const project = await deps.projects.findProject(tx, proof.projectId)
+    if (!project || !isPublicProject(project)) return null
+    const data = await ownerMoneyProofBytes(tx, id)
+    return data && { mime: proof.mime, name: publicBillName(proof.mime), data }
+  }, { isolationLevel: 'repeatable read' })
+  if (!file) throw new HttpError(404, 'FILE_NOT_FOUND', 'Không tìm thấy file, hoặc bạn không có quyền xem.')
+  sendInlineFile(res, file)
 }

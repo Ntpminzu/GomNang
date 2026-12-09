@@ -27,7 +27,7 @@ export const MAX_RESUBMITS = 3
 export const OVER_RESUBMIT_REASON = 'Quá số lần nộp lại'
 export const ANONYMOUS_DONOR = 'Nhà hảo tâm ẩn danh'
 
-/** Một lần nộp ảnh. Ảnh gốc chỉ người góp và chủ dự án đọc được. */
+/** Một lần nộp ảnh. Bill cuối của khoản đã xác nhận được đọc công khai khi dự án công khai. */
 export type MoneyProof = { submissionNo: number; submittedAt: string; transactionCode: string | null; transferTime: string | null; image: FileMeta }
 
 export type MoneyContribution = {
@@ -49,8 +49,6 @@ export type MoneyContribution = {
   decidedAt: string | null
   /** Chỉ chủ dự án nhận: ảnh hoặc mã giao dịch trùng khoản khác của cùng dự án (C2). Người góp luôn nhận null. */
   duplicate: { image: boolean; transactionCode: boolean } | null
-  /** Bản ảnh đã che do chủ dự án lưu khi xác nhận (C3); chưa có thì null — không bao giờ thay bằng ảnh gốc. */
-  publicImage: FileMeta | null
 }
 
 /**
@@ -75,15 +73,20 @@ export type MoneyResubmitMetadata = { transactionCode?: string; transferTime?: s
 /** Request được BE hỗ trợ ở SCRUM-47. Số tiền xác nhận lấy từ khoản đã gửi. */
 export type ConfirmMoneyInput = { action: 'confirm' }
 
-/** PATCH /api/money-contributions/{id}. Các field ảnh đã che và thao tác khác thuộc các ticket sau. */
+/** PATCH /api/money-contributions/{id}. */
 export type MoneyActionInput =
-  | (ConfirmMoneyInput & { publicImageFileId?: string; redactionConfirmed?: boolean })
+  | ConfirmMoneyInput
   | { action: 'request_info' | 'reject'; reason: string }
   | { action: 'withdraw' }
 
 /** GET /api/projects/{id}/money-history — chỉ khoản Đã xác nhận, mới nhất trước. */
-export type MoneyHistoryItem = { id: string; donorName: string; amountVnd: number; needLabel: string; confirmedAt: string;
+export type MoneyHistoryItem = { id: string; donorName: string; amountVnd: number; needLabel: string; confirmedAt: string | null;
   publicImage: FileMeta | null; source?: 'owner_declared' }
+
+export function publicBillName(mime: string): string {
+  const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'
+  return `bill-chuyen-khoan.${extension}`
+}
 
 /** Khối hướng dẫn chuyển khoản trong chi tiết dự án (SCRUM-43, kế hoạch của An). */
 export type TransferInstructions = {

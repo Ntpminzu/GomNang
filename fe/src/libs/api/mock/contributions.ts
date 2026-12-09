@@ -1,3 +1,4 @@
+import { storeMockOwnerProof } from './money.ts'
 import { assessProject } from '@gomnang/domain/assess.ts'
 import { isProjectOpenForMoney } from '@gomnang/domain/money-transfer.ts'
 import { RECEIPT_MAX_BYTES, sniffReceiptType } from '@gomnang/domain/files.ts'
@@ -80,6 +81,7 @@ export async function recordOwnContribution(projectId: string, input: OwnerContr
   declarations.push({ projectId, actorId: user.id, key: input.idempotencyKey, contributionId: id, digest })
   appendAudit(store, { projectId, entityId: id, entityType: 'contribution', actorId: user.id, fromState: null, toState: 'confirmed', reason: 'Chủ dự án tự đóng góp' })
   writeStore(store)
+  if (proof && mime) storeMockOwnerProof(id, proof, mime)
   return detailOf(store, project).contributions.find((row) => row.id === id)!
 }
 

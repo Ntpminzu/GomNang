@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isPublicProject } from '@gomnang/domain/public-projects.ts'
 import { canPledgeForProject, canViewProject, requireProjectUser } from '@gomnang/domain/rules.ts'
 import { canWithdrawMoney, isMoneyReconciliationStatus, MAX_RESUBMITS, OVER_RESUBMIT_REASON } from '@gomnang/domain/money.ts'
 import type { MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
@@ -10,8 +11,8 @@ import { insertFile } from '../transparency/transparency.repository.ts'
 import type { ContributionsDeps } from './contributions.types.ts'
 import { moneyTotalOutOfRange, projectNotFound } from './contributions.service.ts'
 import { parseMoneyAction, parseMoneyQueueStatuses, type parseMoneyMetadata, type parseResubmitMetadata } from './money-contributions.schema.ts'
-import { imagePixels, invalidPublicImage, type MoneyProofUpload, type preparePublicImage } from './money-contributions.upload.ts'
-import { discardMoneyDraft, originalImages, publishMoneyDraft, readMoneyHistory, recordMoneyDraft } from './money-history.repository.ts'
+import type { MoneyProofUpload } from './money-contributions.upload.ts'
+import { readMoneyHistory } from './money-history.repository.ts'
 import { findExistingDeclaration, findMoneyContribution, firstReceipt, fitsMoneyConfirmationTotal, insertDeclaration, insertProof, latestProofNumber, listMoneyForDonor, listMoneyForOwner, setMoneyAction, setMoneyConfirmed } from './money-contributions.repository.ts'
 
 const acceptingError = () => new HttpError(409, 'PROJECT_NOT_ACCEPTING', 'Hiện không thể tiếp nhận khoản khai báo.')
@@ -38,7 +39,7 @@ export function listMyMoney(deps: ContributionsDeps, actor: UserRow) {
 export function listMoneyHistory(deps: ContributionsDeps, projectId: string) {
   return deps.db.transaction(async (tx) => {
     const project = await deps.projects.findProject(tx, projectId)
-    if (!project || project.hiddenAt || !PUBLIC_PROJECT_STATUSES.includes(project.status)) throw projectNotFound()
+    if (!project || !isPublicProject(project)) throw projectNotFound()
     return readMoneyHistory(tx, project.id)
   }, { isolationLevel: 'repeatable read' })
 }
@@ -58,31 +59,6 @@ function assertOwnerCanConfirm(project: ProjectRow, row: MoneyRow, actor: UserRo
   if (actor.id === row.contributorId) throw new HttpError(403, 'SELF_CONFIRMATION', 'Bạn không thể tự xác nhận khoản mình gửi.')
   if (row.status !== 'submitted') throw notSubmitted()
   if (!isMoneyReconciliationStatus(project.status)) throw notReconciliable()
-}
-
-export async function authorizePublicImage(deps: ContributionsDeps, id: string, actor: UserRow) {
-  const { project, row } = await loadMoney(deps, deps.db, id)
-  assertOwnerCanConfirm(project, row, actor)
-}
-
-export async function storePublicImage(deps: ContributionsDeps, id: string, actor: UserRow,
-  image: Awaited<ReturnType<typeof preparePublicImage>>) {
-  return deps.db.transaction(async (tx) => {
-    const { project, row } = await loadMoney(deps, tx, id, true)
-    assertOwnerCanConfirm(project, row, actor)
-    for (const original of await originalImages(tx, row.id)) {
-      if (image.source.equals(original.bytes)) throw invalidPublicImage()
-      // Some old uploads passed MIME sniffing but cannot be decoded as pixels.
-      const pixels = await imagePixels(original.bytes).catch(() => null)
-      if (pixels && pixels.info.width === image.pixels.info.width && pixels.info.height === image.pixels.info.height &&
-        pixels.data.equals(image.pixels.data)) throw invalidPublicImage()
-    }
-    await discardMoneyDraft(tx, row.id)
-    const file = await insertFile(tx, { projectId: project.id, uploadedBy: actor.id, name: 'chung-tu-da-che.jpg', mime: 'image/jpeg',
-      size: image.bytes.length, data: image.bytes, purpose: 'money_proof_redacted' })
-    await recordMoneyDraft(tx, { contributionId: row.id, projectId: project.id, fileId: file.id })
-    return file
-  })
 }
 
 function assertResubmit(project: ProjectRow, row: MoneyRow, actor: UserRow) {
@@ -133,7 +109,6 @@ export async function actOnMoney(deps: ContributionsDeps, id: string, actor: Use
       const locked = await deps.contributions.lockNeedWithTotals(tx, row.needItemId, project.id)
       if (!locked || locked.need.kind !== 'money' || locked.need.unit !== 'VND') throw notReconciliable()
       if (!(await fitsMoneyConfirmationTotal(tx, row))) throw moneyTotalOutOfRange()
-      if (action.publicImageFileId && !(await publishMoneyDraft(tx, row.id, action.publicImageFileId, actor.id))) throw invalidPublicImage()
       return changeMoney(deps, tx, row, actor, 'confirmed', null, true)
     }
     if (!ownsProject || ownsContribution)
@@ -155,7 +130,6 @@ async function changeMoney(deps: ContributionsDeps, tx: Exec, row: MoneyRow, act
   const changed = status === 'confirmed' ? await setMoneyConfirmed(tx, row.id, row.projectId, actor.id)
     : await setMoneyAction(tx, row, status, reason)
   if (!changed) throw status === 'confirmed' ? notSubmitted() : invalidTransition()
-  if (row.status === 'submitted') await discardMoneyDraft(tx, row.id)
   await deps.audit.appendAudit(tx, { projectId: row.projectId, entityType: 'contribution', entityId: row.id,
     fromState: row.status, toState: status, actorId: actor.id, reason })
   const [item] = ownerView ? await listMoneyForOwner(tx, row.projectId, [status], row.id)

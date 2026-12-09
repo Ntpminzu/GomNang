@@ -32,6 +32,8 @@ import {
   listProjectMoney,
   listMyMoney,
   getMoneyHistory,
+  getOwnerContributionProof,
+  recordOwnContribution,
   submitChangeRequest,
   getChangeRequest,
   withdrawChangeRequest,
@@ -309,7 +311,7 @@ test('khoản tiền: chặn chủ dự án tự khai, cảnh báo trùng chỉ 
   gasNeed.unit = 'VND'
   gasNeed.targetQty = 5_000_000
   writeStore(store)
-  const png = (name = 'a.png') => ({ blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' }), name })
+  const png = (name = 'a.png') => ({ blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])], { type: 'image/png' }), name })
   const key = () => crypto.randomUUID()
 
   setSessionUser(U.khanh)
@@ -333,7 +335,18 @@ test('khoản tiền: chặn chủ dự án tự khai, cảnh báo trùng chỉ 
   await actOnMoney(first.id, { action: 'confirm' })
   await rejectsWith(actOnMoney(first.id, { action: 'confirm' }), 409, 'INVALID_TRANSITION')
   assert.equal((await getProject(P.hoaMai)).needs.find((n) => n.id === gas)!.confirmedQty, before + 100_000, 'tổng thu tăng đúng một lần')
-  assert.equal((await getMoneyHistory(P.hoaMai))[0].donorName, 'Nhà hảo tâm ẩn danh')
+  const firstBill = queue.find((m) => m.id === first.id)!.proofs[0].image
+  const waitingBill = queue.find((m) => m.id === second.id)!.proofs[0].image
+  const own = await recordOwnContribution(P.hoaMai, { needItemId: gas, quantity: 1, idempotencyKey: key() }, png().blob)
+  setSessionUser(null)
+  const history = await getMoneyHistory(P.hoaMai)
+  assert.equal(history.find((row) => row.id === first.id)?.donorName, 'Nhà hảo tâm ẩn danh')
+  assert.equal(history.find((row) => row.id === first.id)?.publicImage?.id, firstBill.id)
+  assert.equal(history.find((row) => row.id === own.id)?.publicImage?.id, own.id)
+  assert.deepEqual(await (await getFile(firstBill.id)).arrayBuffer(), await png().blob.arrayBuffer())
+  assert.deepEqual(await (await getOwnerContributionProof(own.id)).arrayBuffer(), await png().blob.arrayBuffer())
+  await rejectsWith(getFile(waitingBill.id), 404, 'FILE_NOT_FOUND')
+  setSessionUser(U.khanh)
 
   await rejectsWith(actOnMoney(second.id, { action: 'request_info', reason: ' ' }), 422, 'REASON_REQUIRED')
   await actOnMoney(second.id, { action: 'request_info', reason: 'Ảnh mờ' })

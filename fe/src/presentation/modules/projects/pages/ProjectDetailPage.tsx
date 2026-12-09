@@ -6,7 +6,6 @@ import { CalendarDays, MapPin, Users } from 'lucide-react'
 import type { ProjectDetail } from '@gomnang/domain/types.ts'
 import type { VerificationProjectDetail } from '@gomnang/domain/verification.ts'
 import { getProject, getVerificationProject, withDemoMode } from '@/libs/api/index.ts'
-import { moneyFeatureAvailability } from '@/libs/config/env.ts'
 import { formatDate } from '@/libs/utils/project.ts'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
 import { ApiErrorState, BackLink, DemoSwitch, LoadingState } from '@/presentation/components/index.ts'
@@ -79,7 +78,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
   // Tab và khối riêng theo quyền máy chủ trả về (SCRUM-20/21); link ?tab=… tới tab không được mở thì rơi về Nhu cầu.
   const shown = {
     ...project.permissions.tabs,
-    reconcile: moneyFeatureAvailability.reconciliation && props.user?.role === 'user'
+    reconcile: props.user?.role === 'user'
       && props.user.id === project.coordinator.id && project.permissions.tabs.ledger,
   }
   const [tab, setTab] = useState<Tab>(tabFromUrl)
@@ -193,7 +192,7 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
             {shown.ledger && (
               <TabsContent value="ledger" className="space-y-8">
                 <Ledger {...props} />
-                {moneyFeatureAvailability.history && <MoneyHistory projectId={project.id} mode={props.mode} />}
+                <MoneyHistory key={project.id} project={project} mode={props.mode} />
               </TabsContent>
             )}
             {shown.history && (

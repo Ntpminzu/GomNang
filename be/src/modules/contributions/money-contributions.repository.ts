@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { OPEN_MONEY_CONTRIBUTION_STATUSES, type MoneyContributionReceipt, type MoneyContributionStatus, type PrivateMoneyContribution } from '@gomnang/domain/money-contributions.ts'
 import type { MoneyContribution } from '@gomnang/domain/money.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { contributionProofs, contributions, files, moneyContributions, moneyPublicImages, needItems, projects, users } from '../../infrastructure/database/schema.ts'
+import { contributionProofs, contributions, files, moneyContributions, needItems, projects, users } from '../../infrastructure/database/schema.ts'
 
 type MoneyRow = typeof moneyContributions.$inferSelect
 
@@ -87,14 +88,10 @@ async function listMoney(exec: Exec, scope: { projectId: string; statuses: Money
     : eq(moneyContributions.contributorId, scope.contributorId)
   const rows = await exec.select({ money: moneyContributions, projectName: projects.name,
     needLabel: needItems.label, contributorName: users.displayName,
-    publicImage: { id: files.id, name: files.name, mime: files.mime, size: files.size },
   }).from(moneyContributions)
     .innerJoin(projects, eq(projects.id, moneyContributions.projectId))
     .innerJoin(needItems, eq(needItems.id, moneyContributions.needItemId))
     .innerJoin(users, eq(users.id, moneyContributions.contributorId))
-    .leftJoin(moneyPublicImages, and(eq(moneyPublicImages.contributionId, moneyContributions.id),
-      isNotNull(moneyPublicImages.publishedAt), eq(moneyContributions.status, 'confirmed')))
-    .leftJoin(files, and(eq(files.id, moneyPublicImages.fileId), eq(files.purpose, 'money_proof_redacted')))
     .where(and(isNull(projects.deletedAt), scopeFilter,
       contributionId ? eq(moneyContributions.id, contributionId) : undefined))
     .orderBy(ownerView ? asc(moneyContributions.submittedAt) : desc(moneyContributions.submittedAt), asc(moneyContributions.id))
@@ -113,7 +110,7 @@ async function listMoney(exec: Exec, scope: { projectId: string; statuses: Money
     else proofsByContribution.set(id, [entry])
   }
 
-  return rows.map(({ money, projectName, needLabel, contributorName, publicImage }) => {
+  return rows.map(({ money, projectName, needLabel, contributorName }) => {
     const entries = proofsByContribution.get(money.id) ?? []
     const lastProof = entries.at(-1)?.proof
     return {
@@ -126,7 +123,6 @@ async function listMoney(exec: Exec, scope: { projectId: string; statuses: Money
       })),
       createdAt: money.submittedAt.toISOString(), decidedAt: (money.lastActionAt ?? money.confirmedAt)?.toISOString() ?? null,
       duplicate: ownerView && lastProof ? { image: lastProof.duplicateImage, transactionCode: lastProof.duplicateTransactionCode } : null,
-      publicImage,
     }
   })
 }
@@ -145,6 +141,15 @@ export async function setMoneyAction(exec: Exec, row: MoneyRow, status: Exclude<
     .where(and(eq(moneyContributions.id, row.id), eq(moneyContributions.projectId, row.projectId), eq(moneyContributions.status, row.status)))
     .returning({ id: moneyContributions.id })
   return !!changed
+}
+
+/** Correlated with the money_contributions row joined by the caller. */
+export function latestProofFileId(exec: Exec) {
+  const proof = alias(contributionProofs, 'latest_proof')
+  const latest = exec.select({ id: proof.originalFileId }).from(proof)
+    .where(and(eq(proof.projectId, moneyContributions.projectId), eq(proof.contributionId, moneyContributions.id)))
+    .orderBy(desc(proof.submissionNo)).limit(1)
+  return sql<string | null>`(${latest})`
 }
 
 export async function latestProofNumber(exec: Exec, contributionId: string) {

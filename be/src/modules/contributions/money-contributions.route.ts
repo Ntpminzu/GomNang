@@ -8,8 +8,8 @@ import { ensure } from '../../common/errors/http-error.ts'
 import { projectNotFound } from './contributions.service.ts'
 import type { ContributionsDeps } from './contributions.types.ts'
 import { parseMoneyMetadata, parseResubmitMetadata } from './money-contributions.schema.ts'
-import { actOnMoney, authorizePublicImage, authorizeResubmit, declareMoneyContribution, listMoneyHistory, listMyMoney, listProjectMoney, resubmitMoney, storePublicImage } from './money-contributions.service.ts'
-import { preparePublicImage, readMoneyForm, readPublicImage } from './money-contributions.upload.ts'
+import { actOnMoney, authorizeResubmit, declareMoneyContribution, listMoneyHistory, listMyMoney, listProjectMoney, resubmitMoney } from './money-contributions.service.ts'
+import { readMoneyForm } from './money-contributions.upload.ts'
 
 export function moneyContributionRoutes(deps: ContributionsDeps, auth: RequestHandler) {
   const router = Router()
@@ -19,15 +19,6 @@ export function moneyContributionRoutes(deps: ContributionsDeps, auth: RequestHa
     res.set('Cache-Control', 'no-store')
     res.json(await listMoneyHistory(deps, idOf(res)))
   })
-  router.post('/api/money-contributions/:id/public-image', auth, moneyId,
-    async (_req, res, next) => {
-      await authorizePublicImage(deps, idOf(res), currentUser(res))
-      next()
-    }, readPublicImage, async (req, res) => {
-      const image = await preparePublicImage(req)
-      res.set('Cache-Control', 'private, no-store')
-      res.status(201).json(await storePublicImage(deps, idOf(res), currentUser(res), image))
-    })
   router.get('/api/projects/:id/money-contributions', auth, projectId, async (req, res) => {
     res.set('Cache-Control', 'private, no-store')
     res.json(await listProjectMoney(deps, idOf(res), currentUser(res), req.query.status))

@@ -35,7 +35,7 @@ export interface ApiAdapter {
   submitMoney(projectId: string, metadata: MoneySubmitMetadata, image: { blob: Blob; name: string }, idempotencyKey: string, mode?: DemoMode): Promise<MoneyReceipt>
   resubmitMoney(id: string, metadata: MoneyResubmitMetadata, image: { blob: Blob; name: string }, mode?: DemoMode): Promise<MoneyContribution>
   /** Chủ dự án lưu bản ảnh đã che trước khi xác nhận (C3). */
-  uploadPublicImage(id: string, file: Blob, name: string, mode?: DemoMode): Promise<FileMeta>
+  getOwnerContributionProof(id: string, mode?: DemoMode): Promise<Blob>
   actOnMoney(id: string, input: MoneyActionInput, mode?: DemoMode): Promise<MoneyContribution>
   /** Hàng chờ đối soát của chủ dự án: Chờ xác nhận + Cần bổ sung, cũ nhất trước. */
   listProjectMoney(projectId: string, mode?: DemoMode): Promise<MoneyContribution[]>

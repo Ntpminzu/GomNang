@@ -1,6 +1,8 @@
+import { publicBillName } from '@gomnang/domain/money.ts'
+import { isPublicProject } from '@gomnang/domain/public-projects.ts'
 import { RECEIPT_MAX_BYTES, safeFileName, sniffReceiptType } from '@gomnang/domain/files.ts'
 import { canPostUpdate, canRecordExpense, canRecordExpenseState, canReviewExpense, canUploadReceipt, canViewProject, canViewReceipt } from '@gomnang/domain/rules.ts'
-import { PUBLIC_PROJECT_STATUSES, type NewExpenseInput, type ExpenseReviewInput, type UpdateInput, type UserRow } from '@gomnang/domain/types.ts'
+import { type NewExpenseInput, type ExpenseReviewInput, type UpdateInput, type UserRow } from '@gomnang/domain/types.ts'
 import { ledgerLines, toNeedItems } from '@gomnang/domain/views.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
@@ -104,17 +106,20 @@ export async function readReceipt(deps: TransparencyDeps, id: string, user: User
     if (!file) throw fileNotFound()
     const project = await deps.projects.findProject(tx, file.projectId)
     if (!project) throw fileNotFound()
+    let name = file.name
     if (file.purpose === 'money_proof_original' || file.proofContributorId) {
-      if (!user || !file.proofContributorId || (user.id !== project.coordinatorId && user.id !== file.proofContributorId)) throw fileNotFound()
+      const hasPrivateAccess = !!user && !!file.proofContributorId &&
+        (user.id === project.coordinatorId || user.id === file.proofContributorId)
+      const isPublic = file.purpose === 'money_proof_original' && file.proofStatus === 'confirmed' &&
+        file.latestProofFileId === file.id && isPublicProject(project)
+      if (!hasPrivateAccess && !isPublic) throw fileNotFound()
+      if (!hasPrivateAccess) name = publicBillName(file.mime)
     } else if (file.purpose === 'money_proof_redacted') {
-      const isPublic = file.redactedStatus === 'confirmed' && !!file.redactedPublishedAt &&
-        !project.hiddenAt && PUBLIC_PROJECT_STATUSES.includes(project.status)
-      const isOwner = !!file.redactedStatus && user?.role === 'user' && user.id === project.coordinatorId
-      if (!isPublic && !isOwner) throw fileNotFound()
+      if (!file.redactedStatus || user?.role !== 'user' || user.id !== project.coordinatorId) throw fileNotFound()
     } else if ((file.expenseProjectId && file.expenseProjectId !== project.id) || !canViewReceipt(file, project, user)) {
       throw fileNotFound()
     }
-    return { ...file, data: await deps.transparency.fileData(tx, id) }
+    return { ...file, name, data: await deps.transparency.fileData(tx, id) }
   }, { isolationLevel: 'repeatable read' })
 }
 

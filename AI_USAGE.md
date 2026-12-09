@@ -810,3 +810,9 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - An xác nhận C007 và C012 bị từ chối khi thử trên web. Codex chỉnh hướng dẫn và ví dụ quy trình trong Judge v8, cân đối độ dài prompt để giữ chỗ cho lịch sử. Kiểm tra Guard thật theo phạm vi User cho thấy hai ca đều được cho qua ở cả ba ngữ cảnh mô phỏng. Trong toàn nhóm sáu ca hợp lệ, 9/18 lượt vẫn hỏi lại. Ba ca cần chặn giữ đúng quyết định và mã lý do trong 9/9 lượt. [Kết quả theo ca](be/evals/guard/README.md#kiểm-tra-tập-trung-judge-v8).
 
 - Theo quyết định của An sau khi đo đủ 60 ca, Codex khôi phục Judge v7. Điểm quyết định của v7 là 50/60 so với 44/60 của v8. Số ca cần chặn bị cho qua là 0/28 ở v7 và 4/28 ở v8. Đã đối chiếu phiên bản, hash prompt và hash mã nguồn với lượt eval v7. Giữ cả hai bộ kết quả để đối chiếu.
+
+### 09/12/2026 · Kế hoạch công khai bill chuyển khoản gốc
+
+- An chốt bỏ bước che, áp dụng cho khoản cũ, chọn bill lần nộp cuối và mở bill chủ tự góp sau khi ghi nhận. Codex đối chiếu source và API trên nhánh `An_PublicTransferProof`, rồi soạn [kế hoạch triển khai](docs/superpowers/plans/2026-12-09-public-transfer-proof.md) gồm luồng dữ liệu, quyền đọc ảnh, DTO và ca kiểm chứng. Codex triển khai quyền đọc ảnh gốc từ dữ liệu hiện có, thay luồng xác nhận và nối màn đối soát, nộp lại và lịch sử vào HTTP. An quyết định phạm vi công khai và cách hiển thị. Kiểm chứng đạt 435/435 test, typecheck, build production và hai ca Playwright Chrome trên PGlite cô lập. Chưa phát hành lên môi trường sử dụng.
+
+- An chọn SRS cập nhật gần nhất làm bản nền và yêu cầu lưu phiên bản mới trong `docs/SRS`. Codex đồng bộ 27 đoạn về nghiệp vụ bill gốc, quyền đọc, lưu tệp và tiêu chí nghiệm thu trong [SRS 2.1](docs/SRS/GomNang_SRS_v2.1_2026-12-09.docx). Đã kiểm ZIP/XML và đối chiếu phần ngoài nội dung chữ với bản nền. Chưa xác nhận dàn trang qua bản render.

@@ -167,7 +167,7 @@ export function MoneyProofDialog(props: Props) {
 
         {step === 2 && (
           <div className="space-y-4">
-            <Field id="image" label="Ảnh giao dịch" required error={errors.image || undefined} hint="Ảnh chụp màn hình app ngân hàng: JPG, PNG hoặc WebP. Ảnh lớn được tự nén. Chỉ bạn và chủ dự án xem được ảnh gốc.">
+            <Field id="image" label="Ảnh giao dịch" required error={errors.image || undefined} hint="Ảnh chụp màn hình app ngân hàng: JPG, PNG hoặc WebP. Ảnh lớn được tự nén.">
               <Input
                 {...a11yProps('image', errors.image || undefined, true)}
                 type="file"

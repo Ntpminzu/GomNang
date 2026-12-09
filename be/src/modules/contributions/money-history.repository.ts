@@ -1,34 +1,29 @@
-import { and, eq, isNotNull, isNull, notExists, sql } from 'drizzle-orm'
-import { ANONYMOUS_DONOR, type MoneyHistoryItem } from '@gomnang/domain/money.ts'
+import { and, eq, isNotNull, notExists, sql } from 'drizzle-orm'
+import { ANONYMOUS_DONOR, publicBillName, type MoneyHistoryItem } from '@gomnang/domain/money.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
-import { auditLog, contributionProofs, contributions, files, moneyContributions, moneyPublicImages, needItems, users } from '../../infrastructure/database/schema.ts'
+import { auditLog, contributions, files, moneyContributions, needItems, ownerContributionProofs, users } from '../../infrastructure/database/schema.ts'
+import { latestProofFileId } from './money-contributions.repository.ts'
 
-export async function originalImages(exec: Exec, contributionId: string) {
-  return exec.select({ bytes: files.data }).from(contributionProofs)
-    .innerJoin(files, eq(files.id, contributionProofs.originalFileId))
-    .where(eq(contributionProofs.contributionId, contributionId))
+function recordedOwnerMoney(exec: Exec) {
+  return and(eq(contributions.status, 'confirmed'), isNotNull(contributions.ownerDeclarationKey),
+    eq(needItems.projectId, contributions.projectId), eq(needItems.kind, 'money'), eq(needItems.unit, 'VND'),
+    notExists(exec.select({ id: moneyContributions.id }).from(moneyContributions)
+      .where(and(eq(moneyContributions.id, contributions.id), eq(moneyContributions.projectId, contributions.projectId),
+        eq(moneyContributions.status, 'confirmed')))))
 }
 
-export async function discardMoneyDraft(exec: Exec, contributionId: string) {
-  const [draft] = await exec.delete(moneyPublicImages)
-    .where(and(eq(moneyPublicImages.contributionId, contributionId), isNull(moneyPublicImages.publishedAt)))
-    .returning({ id: moneyPublicImages.fileId })
-  if (draft) await exec.delete(files).where(and(eq(files.id, draft.id), eq(files.purpose, 'money_proof_redacted')))
+export async function findOwnerMoneyProof(exec: Exec, id: string) {
+  const [proof] = await exec.select({ projectId: contributions.projectId, mime: ownerContributionProofs.mime })
+    .from(contributions).innerJoin(needItems, eq(needItems.id, contributions.needItemId))
+    .innerJoin(ownerContributionProofs, eq(ownerContributionProofs.contributionId, contributions.id))
+    .where(and(eq(contributions.id, id), recordedOwnerMoney(exec)))
+  return proof ?? null
 }
 
-export async function recordMoneyDraft(exec: Exec, values: typeof moneyPublicImages.$inferInsert) {
-  await exec.insert(moneyPublicImages).values(values)
-}
-
-export async function publishMoneyDraft(exec: Exec, contributionId: string, fileId: string, ownerId: string) {
-  const [file] = await exec.select({ id: files.id }).from(files)
-    .where(and(eq(files.id, fileId), eq(files.uploadedBy, ownerId), eq(files.purpose, 'money_proof_redacted')))
-  if (!file) return false
-  const [published] = await exec.update(moneyPublicImages).set({ publishedAt: sql`clock_timestamp()` })
-    .where(and(eq(moneyPublicImages.contributionId, contributionId), eq(moneyPublicImages.fileId, fileId),
-      isNull(moneyPublicImages.publishedAt)))
-    .returning({ id: moneyPublicImages.fileId })
-  return !!published
+export async function ownerMoneyProofBytes(exec: Exec, id: string) {
+  const [proof] = await exec.select({ data: ownerContributionProofs.data }).from(ownerContributionProofs)
+    .where(eq(ownerContributionProofs.contributionId, id))
+  return proof?.data ?? null
 }
 
 export async function readMoneyHistory(exec: Exec, projectId: string): Promise<MoneyHistoryItem[]> {
@@ -46,26 +41,27 @@ export async function readMoneyHistory(exec: Exec, projectId: string): Promise<M
   }).from(moneyContributions)
     .innerJoin(needItems, eq(needItems.id, moneyContributions.needItemId))
     .innerJoin(users, eq(users.id, moneyContributions.contributorId))
-    .leftJoin(moneyPublicImages, and(eq(moneyPublicImages.contributionId, moneyContributions.id), isNotNull(moneyPublicImages.publishedAt)))
-    .leftJoin(files, and(eq(files.id, moneyPublicImages.fileId), eq(files.purpose, 'money_proof_redacted')))
+    .leftJoin(files, and(eq(files.id, latestProofFileId(exec)), eq(files.projectId, moneyContributions.projectId),
+      eq(files.purpose, 'money_proof_original')))
     .where(and(eq(moneyContributions.projectId, projectId), eq(moneyContributions.status, 'confirmed')))
 
   const selfDeclared = await exec.select({ id: contributions.id, donorName: users.displayName,
     amountVnd: contributions.quantity, needLabel: needItems.label, at: contributions.createdAt,
+    mime: ownerContributionProofs.mime, size: sql<number | null>`octet_length(${ownerContributionProofs.data})`,
   }).from(contributions)
     .innerJoin(needItems, eq(needItems.id, contributions.needItemId))
     .innerJoin(users, eq(users.id, contributions.contributorId))
-    .where(and(eq(contributions.projectId, projectId), eq(contributions.status, 'confirmed'), isNotNull(contributions.ownerDeclarationKey),
-      eq(needItems.kind, 'money'), eq(needItems.unit, 'VND'),
-      notExists(exec.select({ id: moneyContributions.id }).from(moneyContributions)
-        .where(and(eq(moneyContributions.id, contributions.id), eq(moneyContributions.projectId, projectId),
-          eq(moneyContributions.status, 'confirmed'))))))
+    .leftJoin(ownerContributionProofs, eq(ownerContributionProofs.contributionId, contributions.id))
+    .where(and(eq(contributions.projectId, projectId), recordedOwnerMoney(exec)))
 
-  const result: MoneyHistoryItem[] = bills.flatMap((row) => row.confirmedAt ? [{
+  const result: MoneyHistoryItem[] = bills.map((row) => ({
     id: row.id, donorName: row.anonymous ? ANONYMOUS_DONOR : row.donorName, amountVnd: row.amountVnd,
-    needLabel: row.needLabel, confirmedAt: row.confirmedAt.toISOString(), publicImage: row.publicImage,
-  }] : [])
-  for (const { at, ...row } of selfDeclared)
-    result.push({ ...row, source: 'owner_declared', confirmedAt: at.toISOString(), publicImage: null })
-  return result.sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt) || a.id.localeCompare(b.id))
+    needLabel: row.needLabel, confirmedAt: row.confirmedAt?.toISOString() ?? null,
+    publicImage: row.publicImage && { ...row.publicImage, name: publicBillName(row.publicImage.mime) },
+  }))
+  for (const { at, mime, size, ...row } of selfDeclared) {
+    result.push({ ...row, source: 'owner_declared', confirmedAt: at.toISOString(),
+      publicImage: mime && size ? { id: row.id, name: publicBillName(mime), mime, size } : null })
+  }
+  return result.sort((a, b) => (b.confirmedAt ?? '').localeCompare(a.confirmedAt ?? '') || a.id.localeCompare(b.id))
 }

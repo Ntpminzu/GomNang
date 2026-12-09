@@ -140,7 +140,7 @@ test('owners reconcile money once and see their actionable bills on the dashboar
     assert.equal(items[0].contributor.id, donor.id)
     assert.equal(items[0].proofs[0].transactionCode, '000125')
     assert.equal(items[0].decidedAt, null)
-    assert.equal(items[0].publicImage, null)
+    assert.equal('publicImage' in items[0], false)
     assert.deepEqual(await (await get(queue + '?status=confirmed', owner)).json(), [])
     const file = `/api/files/${items[0].proofs[0].image.id}`
     for (const actor of [owner, donor]) assert.equal((await get(file, actor)).status, 200)
@@ -169,7 +169,7 @@ test('owners reconcile money once and see their actionable bills on the dashboar
     assert.equal(changed.status, 'confirmed')
     assert.equal(changed.amountVnd, 125_000)
     assert.ok(changed.decidedAt)
-    assert.equal(changed.publicImage, null)
+    assert.equal('publicImage' in changed, false)
     await waitForEvent('event: contributions-changed')
     assert.equal(changeEvents(), 1)
     const [stored] = await db.select().from(moneyContributions).where(eq(moneyContributions.id, first.id))

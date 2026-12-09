@@ -5,6 +5,7 @@ import {
   PROOF_MAX_BYTES,
   PROOF_TYPES,
   canWithdrawMoney,
+  publicBillName,
   type MoneyActionInput,
   type MoneyContribution,
   type MoneyHistoryItem,
@@ -14,6 +15,7 @@ import {
   type MoneyStatus,
   type MoneySubmitMetadata,
 } from '@gomnang/domain/money.ts'
+import { isPublicProject } from '@gomnang/domain/public-projects.ts'
 import { isMoneyNeedOpen, isProjectOpenForMoney } from '@gomnang/domain/money-transfer.ts'
 import type { FileMeta } from '@gomnang/domain/types.ts'
 import { canPledgeForProject, requireProjectUser } from '@gomnang/domain/rules.ts'
@@ -21,7 +23,7 @@ import { ensure } from './store.ts'
 import { toNeedItems, userRef } from '@gomnang/domain/views.ts'
 import { ApiError } from '../errors.ts'
 import type { DemoMode } from '../demo.ts'
-import { appendAudit, findVisibleProject, network, now, projectNotFound, readStore, requireUser, usersMap, writeStore, type Store } from './store.ts'
+import { appendAudit, currentUser, findVisibleProject, network, now, projectNotFound, readStore, requireUser, usersMap, writeStore, type Store } from './store.ts'
 
 /** Hàng lưu trong mock store; BE sẽ có bảng money_contributions + contribution_proofs (SCRUM-45). */
 export type MoneyRow = {
@@ -36,7 +38,6 @@ export type MoneyRow = {
   proofs: (MoneyProof & { sha256: string })[]
   createdAt: string
   decidedAt: string | null
-  publicImage: FileMeta | null
   idempotency?: { key: string; fingerprint: string; receipt: MoneyReceipt }
 }
 
@@ -45,7 +46,39 @@ export type MoneyRow = {
  * Đủ để demo luồng; bản thật lưu ở PostgreSQL như chứng từ chi.
  */
 const files = new Map<string, { meta: FileMeta; blob: Blob; sha256: string; ownerId: string }>()
-export const mockMoneyFile = (id: string) => files.get(id)?.blob
+const ownerProofs = new Map<string, { blob: Blob; mime: string }>()
+
+export function storeMockOwnerProof(id: string, blob: Blob, mime: string) {
+  ownerProofs.set(id, { blob, mime })
+}
+
+export function mockMoneyFile(id: string, store: Store) {
+  const row = rowsOf(store).find((entry) => entry.proofs.some((proof) => proof.image.id === id))
+  const project = row && store.projects.find((entry) => entry.id === row.projectId && !entry.deletedAt)
+  if (!row || !project) return undefined
+  const user = currentUser(store)
+  const hasPrivateAccess = user?.id === row.contributorId || user?.id === project.coordinatorId
+  const isPublic = isPublicProject(project) && row.status === 'confirmed' && row.proofs.at(-1)?.image.id === id
+  return hasPrivateAccess || isPublic ? files.get(id)?.blob : undefined
+}
+
+function ownerMoney(store: Store, projectId: string) {
+  return store.contributions.filter((row) => row.projectId === projectId && row.source === 'owner_declared' &&
+    row.status === 'confirmed' && store.needs.some((need) => need.id === row.needItemId && need.projectId === projectId &&
+      need.kind === 'money' && need.unit === 'VND') &&
+    !rowsOf(store).some((bill) => bill.id === row.id && bill.projectId === projectId && bill.status === 'confirmed'))
+}
+
+export async function getOwnerContributionProof(id: string, mode: DemoMode = 'normal'): Promise<Blob> {
+  await network(mode === 'empty' ? 'normal' : mode)
+  const store = readStore()
+  const row = store.contributions.find((entry) => entry.id === id)
+  const project = row && store.projects.find((entry) => entry.id === row.projectId)
+  const proof = ownerProofs.get(id)
+  if (!project || !isPublicProject(project) || !proof || !ownerMoney(store, project.id).some((entry) => entry.id === id))
+    throw new ApiError(404, 'FILE_NOT_FOUND', 'Không tìm thấy file, hoặc bạn không có quyền xem.')
+  return proof.blob
+}
 
 async function sha256(bytes: BufferSource) {
   const digest = await crypto.subtle.digest('SHA-256', bytes)
@@ -94,7 +127,6 @@ function toView(store: Store, row: MoneyRow, forOwner: boolean): MoneyContributi
           transactionCode: !!last.transactionCode && others.some((r) => r.proofs.some((p) => p.transactionCode === last.transactionCode)),
         }
       : null,
-    publicImage: row.publicImage,
   }
 }
 
@@ -153,7 +185,6 @@ export async function submitMoney(projectId: string, input: MoneySubmitMetadata,
     proofs: [{ submissionNo: 1, submittedAt: receipt.submittedAt, transactionCode, transferTime, image: file.meta, sha256: file.sha256 }],
     createdAt: receipt.submittedAt,
     decidedAt: null,
-    publicImage: null,
     idempotency: { key, fingerprint, receipt },
   }
   rows.push(row)
@@ -184,16 +215,6 @@ export async function resubmitMoney(id: string, input: MoneyResubmitMetadata, im
   return toView(store, row, false)
 }
 
-export async function uploadPublicImage(id: string, file: Blob, name: string, mode: DemoMode = 'normal'): Promise<FileMeta> {
-  await network(mode === 'empty' ? 'normal' : mode)
-  const store = readStore()
-  const user = requireUser(store)
-  const row = rowsOf(store).find((r) => r.id === id)
-  if (!row || store.projects.find((p) => p.id === row.projectId)?.coordinatorId !== user.id) throw notFound()
-  ensure(requireProjectUser(user))
-  return storeImage(file, name, user.id)
-}
-
 export async function actOnMoney(id: string, input: MoneyActionInput, mode: DemoMode = 'normal'): Promise<MoneyContribution> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
@@ -213,8 +234,9 @@ export async function actOnMoney(id: string, input: MoneyActionInput, mode: Demo
     ensure(requireProjectUser(user))
     if (row.status !== 'submitted') throw new ApiError(409, 'INVALID_TRANSITION', 'Khoản này đã được xử lý. Tải lại hàng chờ.')
     if (input.action === 'confirm') {
+      if (Object.keys(input).some((key) => key !== 'action'))
+        throw new ApiError(400, 'BAD_REQUEST', 'Thao tác khoản tiền không hợp lệ.')
       row.status = 'confirmed'
-      if (input.publicImageFileId && input.redactionConfirmed) row.publicImage = files.get(input.publicImageFileId)?.meta ?? null
       // Tổng thu tăng đúng một lần: ghi một đóng góp đã xác nhận vào đúng hạng mục.
       store.contributions.push({ id: row.id, projectId: row.projectId, needItemId: row.needItemId, contributorId: row.contributorId, quantity: row.amountVnd, status: 'confirmed', createdAt: now() })
     } else {
@@ -257,25 +279,31 @@ export async function listMyMoney(mode: DemoMode = 'normal'): Promise<MoneyContr
 export async function getMoneyHistory(projectId: string, mode: DemoMode = 'normal'): Promise<MoneyHistoryItem[]> {
   await network(mode)
   const store = readStore()
-  const user = (() => {
-    try {
-      return requireUser(store)
-    } catch {
-      return null
-    }
-  })()
-  findVisibleProject(store, projectId, user)
+  const project = store.projects.find((row) => row.id === projectId)
+  if (!project || !isPublicProject(project)) throw projectNotFound()
   if (mode === 'empty') return []
   const users = usersMap(store)
-  return rowsOf(store)
+  const items: MoneyHistoryItem[] = rowsOf(store)
     .filter((r) => r.projectId === projectId && r.status === 'confirmed')
-    .sort((a, b) => (b.decidedAt ?? '').localeCompare(a.decidedAt ?? ''))
-    .map((r) => ({
-      id: r.id,
-      donorName: r.anonymous ? ANONYMOUS_DONOR : userRef(users, r.contributorId).name,
-      amountVnd: r.amountVnd,
-      needLabel: store.needs.find((n) => n.id === r.needItemId)?.label ?? '',
-      confirmedAt: r.decidedAt ?? r.createdAt,
-      publicImage: r.publicImage,
-    }))
+    .map((r) => {
+      const image = r.proofs.at(-1)?.image
+      return {
+        id: r.id,
+        donorName: r.anonymous ? ANONYMOUS_DONOR : userRef(users, r.contributorId).name,
+        amountVnd: r.amountVnd,
+        needLabel: store.needs.find((n) => n.id === r.needItemId)?.label ?? '',
+        confirmedAt: r.decidedAt,
+        publicImage: image && files.has(image.id) ? { ...image, name: publicBillName(image.mime) } : null,
+      }
+    })
+  for (const row of ownerMoney(store, projectId)) {
+    const proof = ownerProofs.get(row.id)
+    items.push({
+      id: row.id, source: 'owner_declared', donorName: userRef(users, row.contributorId).name,
+      amountVnd: row.quantity, needLabel: store.needs.find((need) => need.id === row.needItemId)?.label ?? '',
+      confirmedAt: row.createdAt,
+      publicImage: proof ? { id: row.id, name: publicBillName(proof.mime), mime: proof.mime, size: proof.blob.size } : null,
+    })
+  }
+  return items.sort((a, b) => (b.confirmedAt ?? '').localeCompare(a.confirmedAt ?? '') || a.id.localeCompare(b.id))
 }

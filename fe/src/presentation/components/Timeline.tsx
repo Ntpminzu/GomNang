@@ -4,7 +4,7 @@ import { cn } from '@/libs/utils/cn.ts'
 import { toneClass, type Tone } from './ui.tsx'
 
 /** Dòng thời gian dọc (design system 3.8, ref 13): mỗi mốc có icon theo tone, thời điểm, tiêu đề và mô tả. */
-export type TimelineItem = { id: string; at: string; title: React.ReactNode; description?: React.ReactNode; tone: Tone; icon: LucideIcon }
+export type TimelineItem = { id: string; at: string | null; title: React.ReactNode; description?: React.ReactNode; tone: Tone; icon: LucideIcon }
 
 export function Timeline({ items, label }: { items: TimelineItem[]; label: string }) {
   return (
@@ -17,9 +17,11 @@ export function Timeline({ items, label }: { items: TimelineItem[]; label: strin
           </span>
           <div className="min-w-0 flex-1 space-y-1 pt-1.5">
             <p className="text-sm font-medium">{title}</p>
-            <p className="text-xs text-muted-foreground">
-              <time dateTime={at}>{formatTime(at)}</time>
-            </p>
+            {at && (
+              <p className="text-xs text-muted-foreground">
+                <time dateTime={at}>{formatTime(at)}</time>
+              </p>
+            )}
             {description && <div className="text-sm break-words text-muted-foreground">{description}</div>}
           </div>
         </li>

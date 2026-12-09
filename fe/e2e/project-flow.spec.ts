@@ -11,7 +11,7 @@ type LoginResult = {
   user: { id: string; name: string; role: import('@gomnang/domain/types.ts').Role }
 }
 
-test('người góp gửi số tiền và bill trên màn 375 px, khoản mới chỉ hiện ở dashboard riêng', async ({ page }) => {
+test('người góp gửi số tiền và bill trên màn 375 px, khoản mới chỉ hiện ở dashboard riêng', async ({ page, browser }) => {
   const apiLogin = async (email: string) => {
     const result = await page.request.post('/api/auth/login', { data: { email, password: E2E_PASSWORD } })
     expect(result.status()).toBe(200)
@@ -38,14 +38,6 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
   } })).status()).toBe(200)
   await page.setViewportSize({ width: 375, height: 812 })
   await loginAs(page, 'an@gomnang.test')
-  const unsupportedMoneyRequests: string[] = []
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname
-    if (/^\/api\/(?:money-contributions\/|me\/money-contributions$)|\/money-history$/.test(path)
-      || (path.endsWith('/money-contributions') && request.method() === 'GET')) {
-      unsupportedMoneyRequests.push(path)
-    }
-  })
   await page.route('**' + url, async (route) => {
     const response = await route.fetch()
     const detail = await response.json()
@@ -80,15 +72,46 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
   expect((await page.request.post(url + '/start', { headers: owner })).status()).toBe(200)
   await loginAs(page, 'khanh@gomnang.test')
   await page.goto(url.replace('/api', '') + '?tab=reconcile')
-  await expect(page.getByRole('tab', { name: /^Nhu cầu/ })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('tab', { name: 'Đối soát' })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Đối soát' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByText(/Còn.*1.*khoản tiền cần đối soát/)).toBeVisible()
   const complete = await page.request.post(url + '/complete', { headers: owner, data: { report: 'Báo cáo dự án thu mua sách cho học sinh tại điểm trường.' } })
   expect(complete.status()).toBe(409)
   expect((await complete.json()).error.code).toBe('PENDING_MONEY_CONTRIBUTIONS')
-  await page.getByRole('tab', { name: 'Thu chi' }).click()
-  await expect(page.getByRole('tabpanel')).toBeVisible()
-  expect(unsupportedMoneyRequests).toEqual([])
+  await page.getByRole('button', { name: 'Yêu cầu bổ sung', exact: true }).click()
+  const requestInfo = page.getByRole('dialog', { name: 'Yêu cầu bổ sung' })
+  await requestInfo.getByLabel('Cần bổ sung gì').fill('Vui lòng gửi lại bill có thông tin đầy đủ.')
+  await requestInfo.getByRole('button', { name: 'Gửi yêu cầu' }).click()
+  await expect(requestInfo).toHaveCount(0)
+
+  await loginAs(page, 'an@gomnang.test')
+  await page.goto('/me')
+  const money = page.getByRole('region', { name: 'Khoản tiền tôi đã góp' })
+  await money.getByRole('button', { name: /Nộp lại ảnh/ }).click()
+  const resubmit = page.getByRole('dialog', { name: /Nộp lại ảnh/ })
+  const latestPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  await resubmit.getByLabel('Ảnh giao dịch').setInputFiles({ name: 'bill-moi.png', mimeType: 'image/png', buffer: latestPng })
+  await resubmit.getByRole('button', { name: 'Gửi cho chủ dự án' }).click()
+  await expect(resubmit).toHaveCount(0)
+
+  await loginAs(page, 'khanh@gomnang.test')
+  await page.goto(url.replace('/api', '') + '?tab=reconcile')
+  await expect(page.getByText(/lần nộp 2/)).toBeVisible()
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: /Xác nhận đã nhận/ })
+  await expect(confirm.getByRole('checkbox')).toHaveCount(0)
+  await confirm.getByRole('button', { name: 'Xác nhận đã nhận' }).click()
+  await expect(confirm).toHaveCount(0)
+
+  const guest = await browser.newPage()
+  try {
+    await guest.goto(url.replace('/api', '') + '?tab=ledger')
+    const loadedBill = guest.waitForResponse((response) => new URL(response.url()).pathname.startsWith('/api/files/') && response.ok())
+    await guest.getByRole('button', { name: 'Xem bill chuyển khoản' }).click()
+    expect(await (await loadedBill).body()).toEqual(latestPng)
+    await expect(guest.getByRole('dialog').getByRole('img', { name: 'Chứng từ bill-chuyen-khoan.png' })).toBeVisible()
+  } finally {
+    await guest.close()
+  }
 })
 
 async function loginAs(page: Page, email: string) {
@@ -450,6 +473,9 @@ test('SCRUM-54: chủ ghi chi có hiệu lực ngay, khách mở được chứn
 
   const guest = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await guest.goto(ledger)
+  await guest.getByRole('button', { name: 'Xem bill chuyển khoản' }).click()
+  await expect(guest.getByRole('dialog').getByRole('img', { name: 'Chứng từ bill-chuyen-khoan.png' })).toBeVisible()
+  await guest.keyboard.press('Escape')
   await guest.getByRole('listitem').filter({ hasText: description }).getByRole('button', { name: 'Xem chứng từ' }).click()
   await expect(guest.getByRole('dialog').getByRole('img', { name: 'Chứng từ hoa-don-gas.png' })).toBeVisible()
   await guest.close()
