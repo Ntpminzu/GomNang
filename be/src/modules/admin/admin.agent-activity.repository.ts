@@ -8,10 +8,17 @@ import { getAgentRequestDetail } from './admin.agent-requests.repository.ts'
 
 export async function listActivity(db: Db, page: PageInput & { from?: string; to?: string }) {
   const cursor = cursorBoundary(page.cursor)
+  const hasChatMode = sql`exists (select 1 from agent_requests ar join agent_request_contents am on am.request_id=ar.id where ar.interaction_id=i.id and am.chat_mode is not null)`
+  const hasPendingDraft = sql`exists (select 1 from agent_action_drafts d where d.interaction_id=i.id and d.status='pending' and d.expires_at>now())`
+  const isSupersededClarification = sql`exists (select 1 from agent_requests ar join agent_request_contents am on am.request_id=ar.id
+    where am.conversation_id=i.conversation_id and am.chat_mode='chat' and ar.interaction_id is distinct from i.id
+      and ar.started_at>=(select max(r2.started_at) from agent_requests r2 where r2.interaction_id=i.id))`
   const result = await db.execute(sql`
     with activity as (
-      select i.id,'interaction' kind,'user' role,i.started_at,i.updated_at,case when i.status='awaiting_confirmation' and not exists
-        (select 1 from agent_action_drafts d where d.interaction_id=i.id and d.status='pending' and d.expires_at>now()) then 'awaiting_input' else i.status end as status,
+      select i.id,'interaction' kind,'user' role,i.started_at,i.updated_at,case
+        when i.status='awaiting_confirmation' and not (${hasPendingDraft}) then case when ${hasChatMode} then 'expired' else 'awaiting_input' end
+        when i.status='awaiting_input' and ${hasChatMode} and ${isSupersededClarification} then 'expired'
+        else i.status end as status,
         count(r.id)::int as "requestCount",coalesce(sum(r.tool_count),0)::int as "toolCount"
       from agent_interactions i left join agent_requests r on r.interaction_id=i.id group by i.id
       union all

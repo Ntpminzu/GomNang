@@ -1,0 +1,2 @@
+ALTER TABLE "agent_request_contents" ADD COLUMN "chat_mode" text;--> statement-breakpoint
+ALTER TABLE "agent_request_contents" ADD CONSTRAINT "agent_request_chat_mode_valid" CHECK ("agent_request_contents"."chat_mode" is null or "agent_request_contents"."chat_mode" in ('chat','draft_edit'));

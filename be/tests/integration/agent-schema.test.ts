@@ -85,3 +85,19 @@ test('rejects invalid continuation keys and accepts legacy User requests',()=>{
   assert.equal(agentChatRequest.safeParse({message:'Hoa Mai',expectedInteractionVersion:0}).success,false)
   assert.equal(agentChatRequest.safeParse({message:'Hoa Mai',interactionId:'abc'}).success,false)
 })
+
+test('project choice is explicit, session-bound and exclusive with draft edits and context', () => {
+  const conversationId = '90000000-0000-4000-8000-000000000001'
+  const projectChoice = { requestId: '90000000-0000-4000-8000-000000000004', projectId: '90000000-0000-4000-8000-000000000005' }
+  const selectedDraft = { id, version: 1 }
+  assert.equal(agentChatRequest.safeParse({ message: 'Hoa Mai', conversationId, clientMessageId: id, projectChoice }).success, true)
+  assert.equal(agentChatRequest.safeParse({ message: 'Đổi thành 5 thùng', conversationId, selectedDraft }).success, true)
+  for (const extra of [
+    { projectChoice },
+    { conversationId, projectChoice, selectedDraft },
+    { conversationId, projectChoice, context: { kind: 'project', projectId: id } },
+    { conversationId, projectChoice, interactionId: id },
+    { conversationId, projectChoice: { requestId: 'abc', projectId: id } },
+    { conversationId, projectChoice: { ...projectChoice, label: 'Hoa Mai' } },
+  ]) assert.equal(agentChatRequest.safeParse({ message: 'Hoa Mai', ...extra }).success, false, JSON.stringify(extra))
+})

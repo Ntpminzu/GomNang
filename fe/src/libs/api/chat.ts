@@ -2,7 +2,7 @@ import { isMockMode } from '../config/env.ts'
 import { request } from './client.ts'
 import { ApiError } from './errors.ts'
 import type { ChatModelInfo, ChatReply, ChatRequest } from '@gomnang/domain/types.ts'
-import type { AgentPage, HistoryEvent, PendingInteraction, AgentActionDraft, AgentActionReceipt, AgentChatRequest, AgentChatResult, AgentDraftUpdate } from '@gomnang/domain/agent.ts'
+import type { AgentHistoryPage, AgentPage, PendingInteraction, AgentActionDraft, AgentActionReceipt, AgentChatRequest, AgentChatResult, AgentDraftUpdate } from '@gomnang/domain/agent.ts'
 
 export type { ChatTurn } from '@gomnang/domain/types.ts'
 
@@ -43,8 +43,26 @@ export function askChat(message: string, history: NonNullable<ChatRequest['histo
   })
 }
 
-export function getAgentHistory(cursor?: string, signal?: AbortSignal) {
-  return request<AgentPage<HistoryEvent>>('/api/agent/history' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''), { signal })
+export function getAgentHistory(options?: string | { before?: string; conversationId?: string }, signal?: AbortSignal) {
+  const params = new URLSearchParams()
+  const input = typeof options === 'string' ? { before: options } : options
+  if (input?.before) params.set('before', input.before)
+  if (input?.conversationId) params.set('conversationId', input.conversationId)
+  const query = params.toString()
+  return request<AgentHistoryPage>('/api/agent/history' + (query ? '?' + query : ''), { signal })
+}
+export function getPendingDraftsPage(cursor?: string, signal?: AbortSignal) {
+  return request<AgentPage<AgentActionDraft>>('/api/agent/drafts/pending' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), { signal })
+}
+export async function getPendingDrafts(signal?: AbortSignal) {
+  const items: AgentActionDraft[] = []
+  let cursor: string | undefined
+  do {
+    const page = await getPendingDraftsPage(cursor, signal)
+    items.push(...page.items)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return items
 }
 export async function getPendingInteractions(signal?: AbortSignal) {
   const items: PendingInteraction[] = []

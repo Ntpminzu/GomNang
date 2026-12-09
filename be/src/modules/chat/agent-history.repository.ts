@@ -1,11 +1,14 @@
 import { PUBLIC_PROJECT_STATUSES } from '@gomnang/domain/types.ts'
 import { sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import type { AgentPage, HistoryEvent, PendingInteraction } from '@gomnang/domain/agent.ts'
+import type { AgentActionDraft, AgentActiveClarification, AgentPage, HistoryEvent, PendingInteraction } from '@gomnang/domain/agent.ts'
+import type { ChatTurn } from '@gomnang/domain/types.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import { inspectChatText } from './chat.guard.ts'
 import { inputPrecheck } from './chat.input-guard.ts'
+import { selectHistory } from './chat.rag.ts'
+import { agentActionDraft } from './agent.schema.ts'
 
 export const retentionDays = 90
 export function agentContentCutoff(now: Date) { return new Date(+now - retentionDays * 86400000) }
@@ -85,24 +88,103 @@ export async function listUserHistory(db: Exec, actorId: string, page: PageInput
   return result
 }
 export async function pendingInteractions(db: Exec, actorId: string, page: PageInput, now = new Date()) {
+  // Endpoint tương thích: chỉ còn việc có nháp còn hạn. Việc chỉ chờ nhập và lượt lỗi đọc qua lịch sử.
   const cursor = cursorBoundary(page.cursor)
   const result = await db.execute(sql`
-    select i.id as "interactionId", i.version,
-      case when i.status='awaiting_confirmation' and d.payload is null then 'awaiting_input' else i.status end as status,
-      coalesce(m.assistant_message,m.user_message,'Tiếp tục yêu cầu') as prompt,
-      m.result->'choices' as choices,d.payload as draft,
+    select i.id as "interactionId", i.version, 'awaiting_confirmation' as status,
+      coalesce(m.assistant_message,m.user_message,'Tiếp tục yêu cầu') as prompt, d.payload as draft,
       to_char(i.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
     from agent_interactions i join agent_conversations c on c.id=i.conversation_id
+    join lateral (select payload from agent_action_drafts where interaction_id=i.id and status='pending'
+      and actor_id=c.actor_id and expires_at>${now.toISOString()}::timestamptz order by created_at desc limit 1) d on true
     left join lateral (select m.* from agent_requests r join agent_request_contents m on m.request_id=r.id
       join agent_conversations source on source.id=m.conversation_id
       where r.interaction_id=i.id and source.actor_id=c.actor_id and source.last_message_at>${agentContentCutoff(now).toISOString()}::timestamptz order by r.started_at desc,r.id desc limit 1) m on true
-    left join lateral (select payload from agent_action_drafts where interaction_id=i.id and status='pending'
-      and actor_id=c.actor_id and expires_at>${now.toISOString()}::timestamptz order by created_at desc limit 1) d on true
     where c.actor_id=${actorId} and c.last_message_at>${agentContentCutoff(now).toISOString()}::timestamptz
-      and i.status in ('awaiting_confirmation','awaiting_input','failed')
       ${cursor ? sql`and (i.updated_at,i.id::text)<(${cursor[0]}::timestamptz,${cursor[1]})` : sql``}
     order by i.updated_at desc,i.id desc limit ${page.limit + 1}`)
   const rows = (result as { rows: (PendingInteraction & { at: string })[] }).rows
   const resultPage = paginate(rows, page.limit, row => [row.at, row.interactionId])
-  return { ...resultPage, items: resultPage.items.map(({ at, draft, choices, ...item }) => ({ ...item, prompt: safeHistoryText(item.prompt), ...(draft ? { draft } : {}), ...(choices ? { choices } : {}) })) }
+  return { ...resultPage, items: resultPage.items.map(({ at, draft, ...item }) => ({ ...item, prompt: safeHistoryText(item.prompt), ...(draft ? { draft } : {}) })) }
+}
+
+/** Nháp còn hạn của tài khoản, đọc trực tiếp từ bảng draft nên gồm cả nháp legacy thiếu interactionId. */
+export async function pendingDrafts(db: Exec, actorId: string, page: PageInput, now = new Date()): Promise<AgentPage<AgentActionDraft>> {
+  const cursor = cursorBoundary(page.cursor)
+  const result = await db.execute(sql`
+    select d.id::text as id, d.payload,
+      to_char(d.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+    from agent_action_drafts d
+    where d.actor_id=${actorId}::uuid and d.status='pending' and d.payload is not null
+      and d.expires_at>${now.toISOString()}::timestamptz
+      ${cursor ? sql`and (d.created_at,d.id::text)<(${cursor[0]}::timestamptz,${cursor[1]})` : sql``}
+    order by d.created_at desc,d.id::text desc limit ${page.limit + 1}`)
+  const rows = (result as { rows: { id: string; payload: unknown; at: string }[] }).rows
+  const resultPage = paginate(rows, page.limit, row => [row.at, row.id])
+  return { nextCursor: resultPage.nextCursor, items: resultPage.items.flatMap(row => {
+    const parsed = agentActionDraft.safeParse(row.payload)
+    return parsed.success && parsed.data.id === row.id ? [parsed.data] : []
+  }) }
+}
+
+export const SESSION_CONTEXT_PAIRS = 3
+export type SessionRow = {
+  requestId: string; interactionId: string | null; question: string; answer: string | null
+  kind: string | null; choices: unknown; contextMode: 'standalone' | 'follow_up' | null
+}
+/** Các lượt chat thường mới nhất của đúng phiên và đúng chủ, xếp mới trước. Lượt sửa nháp và legacy (chat_mode NULL) bị loại. */
+export async function sessionRows(db: Exec, actorId: string, conversationId: string, now: Date, limit = 12): Promise<SessionRow[]> {
+  const result = await db.execute(sql`
+    select r.id::text as "requestId", r.interaction_id::text as "interactionId", m.user_message as question,
+      m.assistant_message as answer, m.result->>'kind' as kind, m.result->'choices' as choices, m.context_mode as "contextMode"
+    from agent_request_contents m join agent_requests r on r.id=m.request_id
+    join agent_conversations c on c.id=m.conversation_id
+    where m.conversation_id=${conversationId}::uuid and c.actor_id=${actorId}::uuid and m.chat_mode='chat'
+      and c.last_message_at>${agentContentCutoff(now).toISOString()}::timestamptz
+    order by r.started_at desc,r.id desc limit ${limit}`)
+  return (result as { rows: SessionRow[] }).rows
+}
+
+const choiceList = z.array(z.object({ id: z.uuid(), label: z.string().min(1) }))
+/**
+ * Câu hỏi còn hiệu lực: request chat thường mới nhất của phiên đã trả đáp `clarification`.
+ * Bất kỳ request chat thường nào được nhận sau đó (kể cả đang chạy hoặc lỗi) đóng câu hỏi.
+ */
+export function activeClarificationOf(rows: SessionRow[]): (AgentActiveClarification & { interactionId: string | null }) | null {
+  const latest = rows[0]
+  if (!latest || latest.answer === null || latest.contextMode === null || latest.kind !== 'clarification') return null
+  const choices = choiceList.safeParse(latest.choices ?? [])
+  return { requestId: latest.requestId, interactionId: latest.interactionId, choices: choices.success ? choices.data.map(({ id, label }) => ({ id, label })) : [] }
+}
+/**
+ * Tối đa 3 cặp hỏi–đáp gần nhất gửi Agent. Bỏ lượt chưa có đáp và lượt bị từ chối.
+ * Dừng tại đầu mạch hiện tại. Lượt bị từ chối hoặc lỗi làm mất hiệu lực câu hỏi cũ.
+ */
+export function sessionHistory(rows: SessionRow[]): ChatTurn[] {
+  const picked: SessionRow[] = []
+  let clarificationOpen = true
+  for (const row of rows) {
+    if (row.answer === null || row.kind === 'refused') {
+      clarificationOpen = false
+      continue
+    }
+    if (row.contextMode === null) break
+    if (row.kind !== 'clarification' || clarificationOpen) picked.push(row)
+    if (row.contextMode === 'standalone' || picked.length === SESSION_CONTEXT_PAIRS) break
+  }
+  return selectHistory(picked.reverse().flatMap(row => [
+    { role: 'user' as const, content: safeHistoryText(row.question) },
+    { role: 'assistant' as const, content: safeHistoryText(row.answer!) },
+  ]))
+}
+/** Kiểm phiên thuộc chủ và còn hạn trước khi trả snapshot cho GET history. */
+export async function conversationSnapshot(db: Exec, actorId: string, conversationId: string, now = new Date()) {
+  const owned = await db.execute(sql`select to_char((last_message_at + (${retentionDays}::int * interval '24 hours')) at time zone 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "conversationExpiresAt"
+    from agent_conversations where id=${conversationId}::uuid and actor_id=${actorId}::uuid
+    and last_message_at>${agentContentCutoff(now).toISOString()}::timestamptz`)
+  const [session] = (owned as { rows: { conversationExpiresAt: string }[] }).rows
+  if (!session) throw new HttpError(404, 'AGENT_CONVERSATION_NOT_FOUND', 'Hội thoại không khả dụng. Hãy bắt đầu một lượt mới.')
+  const active = activeClarificationOf(await sessionRows(db, actorId, conversationId, now, 1))
+  return { ...session, activeClarification: active ? { requestId: active.requestId, choices: active.choices } : null }
 }

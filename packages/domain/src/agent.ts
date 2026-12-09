@@ -11,9 +11,14 @@ export type AgentContext =
   | { kind: 'project'; projectId: string }
   | { kind: 'handover'; contributionId: string }
   | { kind: 'verification'; projectId: string; expectedSubmissionNo: number | null; decision?: AgentDecision }
+export type AgentProjectChoice = { requestId: string; projectId: string }
+export type AgentChatMode = 'chat' | 'draft_edit'
 export type AgentChatRequest = ChatRequest & {
   context?: AgentContext
   selectedDraft?: { id: string; version: number }
+  /** Nút chọn dự án dưới câu hỏi còn hiệu lực. Loại trừ selectedDraft và context, cần conversationId. */
+  projectChoice?: AgentProjectChoice
+  /** Legacy: caller cũ gửi đích rõ ràng. FE mới không gửi. */
   expectedInteractionVersion?: number
   resolvesRequestId?: string
   clientMessageId?: string
@@ -95,6 +100,11 @@ export type HistoryEvent = {
   resolution?: { requestId: string; message: string; choices: { id: string; label: string }[] }
 }
 export type AgentPage<T> = { items: T[]; nextCursor: string | null }
+export type AgentActiveClarification = { requestId: string; choices: { id: string; label: string }[] }
+export type AgentHistoryPage = AgentPage<HistoryEvent> & {
+  activeClarification?: AgentActiveClarification | null
+  conversationExpiresAt?: string
+}
 export type PendingInteraction = {
   interactionId: string; status: InteractionStatus; version: number; prompt: string
   choices?: { id: string; label: string }[]; draft?: AgentActionDraft

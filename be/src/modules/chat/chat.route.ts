@@ -2,10 +2,11 @@ import { summarizeGuardRun } from './chat.guard-metadata.ts'
 import type { GuardMetrics } from './chat.guard-types.ts'
 import { Router, type RequestHandler } from 'express'
 import { idOf, inputOf, validateBody, validateId } from '../../common/middleware/validation.ts'
-import { pendingInteractions, listUserHistory, pageQuery, type PageInput } from './agent-history.repository.ts'
-import { activeInteractionDraft, resolveInteraction, resultStatus, resumeContext } from './agent-interactions.repository.ts'
+import { pendingDrafts, pendingInteractions, listUserHistory, pageQuery, conversationSnapshot, type PageInput } from './agent-history.repository.ts'
+import { activeInteractionDraft, checkExplicitTarget, draftHistory, resultStatus, resumeContext } from './agent-interactions.repository.ts'
 import type { AgentChatResult } from '@gomnang/domain/agent.ts'
 import { validateQuery } from '../../common/middleware/validation.ts'
+import { z } from 'zod'
 import { chatBody } from './chat.schema.ts'
 import type { ChatDeps } from './chat.service.ts'
 import * as controller from './chat.controller.ts'
@@ -40,12 +41,23 @@ export function agentRoutes(
     res.json(config ? { name: config.name, available: true } : null)
   })
   const db = deps.chatDb ?? actions.db
-  for (const [path, list] of [['history', listUserHistory], ['interactions/pending', pendingInteractions]] as const) {
+  const userOnly = (actor: ReturnType<typeof currentUser>) => {
+    if (actor.role !== 'user') throw new HttpError(403, 'USER_REQUIRED', 'Lịch sử dành cho tài khoản User.')
+  }
+  router.get('/api/agent/history', auth, validateQuery(pageQuery.extend({ before: pageQuery.shape.cursor, conversationId: z.uuid().optional() })), async (_req, res) => {
+    const actor = currentUser(res)
+    userOnly(actor)
+    const page = inputOf<PageInput & { before?: string; conversationId?: string }>(res)
+    const history = await listUserHistory(db, actor.id, { limit: page.limit, cursor: page.before ?? page.cursor })
+    if (!page.conversationId) { res.json(history); return }
+    res.json({ ...history, ...await conversationSnapshot(db, actor.id, page.conversationId) })
+  })
+  for (const [path, list] of [['interactions/pending', pendingInteractions], ['drafts/pending', pendingDrafts]] as const) {
     router.get('/api/agent/' + path, auth, validateQuery(pageQuery.extend({ before: pageQuery.shape.cursor })), async (_req, res) => {
       const actor = currentUser(res)
-      if (actor.role !== 'user') throw new HttpError(403, 'USER_REQUIRED', 'Lịch sử dành cho tài khoản User.')
+      userOnly(actor)
       const page = inputOf<PageInput & { before?: string }>(res)
-      res.json(await list(db, actor.id, { ...page, cursor: page.before ?? page.cursor }))
+      res.json(await list(db, actor.id, { limit: page.limit, cursor: page.before ?? page.cursor }))
     })
   }
   const draftId = validateId('AGENT_DRAFT_NOT_FOUND', 'Không tìm thấy bản nháp.')
@@ -66,7 +78,7 @@ export function agentRoutes(
     res.once('close', close)
     const steps: AgentTraceStep[] = []
     const started = performance.now()
-    const guardSamples: { purpose: 'routing' | 'execution'; metrics: GuardMetrics }[] = []
+    const guardSamples: { purpose: 'execution'; metrics: GuardMetrics }[] = []
     const telemetry = (errorCode: string | null = null) => ({
       durationMs: Math.round(performance.now() - started), errorCode,
       guardRuns: guardSamples.map(({ purpose, metrics }) => summarizeGuardRun(purpose, metrics)),
@@ -76,43 +88,49 @@ export function agentRoutes(
       const input = inputOf<AgentChatInput>(res)
       const actor = maybeUser(res)
       const runtime: AgentRunDeps = { ...deps, model: config.model, guardSample: (purpose, metrics) => guardSamples.push({ purpose, metrics }) }
-      const group = actor?.role === 'user'
-      if (!group && input.interactionId) throw new HttpError(404, 'AGENT_CONVERSATION_NOT_FOUND', 'Yêu cầu không khả dụng.')
-      if (group) {
+      const user = actor?.role === 'user'
+      if (!user && (input.interactionId || input.projectChoice)) throw new HttpError(404, 'AGENT_CONVERSATION_NOT_FOUND', 'Yêu cầu không khả dụng.')
+      if (user) {
         const existing = await replayAgentMessage(db, actor.id, input)
         if (existing) { res.json(existing.replay); return }
+        await checkExplicitTarget(db, actor, input)
       }
-      const choice = group ? await resolveInteraction(db, actor, input, runtime, cancel.signal).catch(async error => {
-        if (!input.interactionId && !input.selectedDraft) {
-          tracked = await beginAgentRequest(db, { actor, rawMessage: input.message, conversationId: input.conversationId, chat: input, group: true })
-        }
-        throw error
-      }) : {}
-      const routed = { ...input, interactionId: choice.id, expectedInteractionVersion:input.expectedInteractionVersion??choice.version, history: group ? [] : input.history }
-      tracked = await beginAgentRequest(db, { actor, rawMessage: req.body.message, conversationId: input.conversationId, chat: routed, group: group && !choice.choices, fingerprint: input })
+      // Chế độ xác định từ dữ liệu khai báo: có selectedDraft là sửa nháp, còn lại là chat thường (kể cả nút chọn dự án).
+      const mode = input.selectedDraft ? 'draft_edit' as const : 'chat' as const
+      tracked = await beginAgentRequest(db, {
+        actor, rawMessage: req.body.message, conversationId: input.conversationId, chat: input, mode, fingerprint: input,
+        group: user && (mode === 'chat' || !!input.interactionId),
+      })
       if (tracked.replay) { res.json(tracked.replay); return }
-      if (choice.id && actor && tracked.previous === 'awaiting_confirmation' && !routed.selectedDraft) {
-        const pending = await activeInteractionDraft(db, actor.id, choice.id)
-        if (pending) routed.selectedDraft = { id: pending.id, version: pending.version }
+      const routed: AgentChatInput = {
+        ...input, history: user ? tracked.history ?? [] : input.history,
+        interactionId: tracked.interactionId, conversationId: tracked.conversationId, runId: tracked.requestId,
       }
-      if (choice.id && actor) {
-        const previous = await resumeContext(db, choice.id, actor.id)
+      if (tracked.choiceContext) routed.context = tracked.choiceContext
+      if (user && input.interactionId) {
+        // Caller cũ gửi đích tường minh: giữ cách đọc ngữ cảnh theo việc.
+        if (tracked.previous === 'awaiting_confirmation' && !routed.selectedDraft) {
+          const pending = await activeInteractionDraft(db, actor.id, input.interactionId)
+          if (pending) routed.selectedDraft = { id: pending.id, version: pending.version }
+        }
+        const previous = await resumeContext(db, input.interactionId, actor.id)
         routed.history = previous.history
         routed.context ??= previous.context
+      } else if (user && mode === 'draft_edit' && input.selectedDraft) {
+        routed.history = await draftHistory(db, actor.id, input.selectedDraft.id)
       }
-      routed.interactionId = tracked.interactionId
-      const result: AgentChatResult = choice.guardReply ? {
-        ...choice.guardReply, runId: tracked.requestId, conversationId: tracked.conversationId, steps: [], sources: []
-      } : choice.choices ? {
-        kind: 'clarification', message: 'Bạn muốn tiếp tục yêu cầu nào?', runId: tracked.requestId, conversationId: tracked.conversationId,
-        interactionChoices: choice.choices, sources: [], steps: []
-      } : await runAgent({
+      const result: AgentChatResult = await runAgent({
         ...runtime, tracking: { runId: tracked.requestId, conversationId: tracked.conversationId, steps },
         selectedDraft: (id, version, owner) => readSelectedDraft(actions, id, version, owner),
       }, routed, actor, cancel.signal)
       cancel.signal.throwIfAborted()
       if (tracked.interactionId) { result.interactionId = tracked.interactionId; result.interactionStatus = resultStatus(result) }
-      await finishAgentRequest(db, tracked, 'completed', result.message, steps, new Date(), result, telemetry())
+      const judge = guardSamples[0]?.metrics.judge
+      const contextMode = user && mode === 'chat' && !routed.selectedDraft && result.kind !== 'refused'
+        && (judge?.decision === 'ALLOW' || judge?.decision === 'CLARIFY')
+        ? (tracked.choiceContext ? 'follow_up' : judge.contextMode ?? undefined)
+        : undefined
+      await finishAgentRequest(db, tracked, 'completed', result.message, steps, new Date(), result, telemetry(), contextMode)
       res.json(result)
     } catch (err) {
       if (tracked) await finishAgentRequest(db, tracked, res.destroyed ? 'cancelled' : 'failed', null, steps, new Date(), undefined, telemetry(err instanceof HttpError ? err.code : 'AGENT_INTERNAL_ERROR')).catch(() => {

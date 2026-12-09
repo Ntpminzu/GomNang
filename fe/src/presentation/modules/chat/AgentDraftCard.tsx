@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AgentActionDraft, AgentActionReceipt, AgentDraftUpdate } from '@gomnang/domain/agent.ts'
 import { confirmAgentDraft, updateAgentDraft } from '@/libs/api/chat.ts'
 import { toApiError } from '@/libs/api/errors.ts'
@@ -9,12 +9,22 @@ import { Input } from '@/presentation/components/ui/input.tsx'
 import { Textarea } from '@/presentation/components/ui/textarea.tsx'
 
 const isUncertain = (code: string) => ['NETWORK_ERROR', 'TIMEOUT', 'INVALID_RESPONSE'].includes(code)
+const isTerminalDraftError = (code: string) => ['AGENT_DRAFT_EXPIRED', 'AGENT_DRAFT_CANCELLED', 'AGENT_DRAFT_NOT_FOUND'].includes(code)
 
-export function AgentDraftCard({ draft, onChange, onConfirmed, onUncertain, disabled }: {
+export function agentDraftTitle(draft: AgentActionDraft) {
+  return draft.type === 'create_contribution' ? `Góp ${draft.target.needLabel} cho ${draft.target.projectName}`
+    : draft.type === 'report_handover' ? `Bàn giao ${draft.target.quantity} ${draft.target.unit} · ${draft.target.label}`
+      : `${draft.input.decision === 'approve' ? 'Duyệt' : 'Trả hồ sơ'} · ${draft.target.projectName}`
+}
+
+export function AgentDraftCard({ draft, onChange, onConfirmed, onUncertain, onEditByChat, editingByChat, onStale, disabled }: {
   draft: AgentActionDraft
   onChange: (draft: AgentActionDraft | null) => void
   onConfirmed: (receipt: AgentActionReceipt) => void
   onUncertain: (value: boolean) => void
+  onEditByChat?: (draft: AgentActionDraft) => void
+  editingByChat?: boolean
+  onStale?: () => void
   disabled?: boolean
 }) {
   const initial = draft.type === 'create_contribution' ? String(draft.input.quantity)
@@ -25,15 +35,31 @@ export function AgentDraftCard({ draft, onChange, onConfirmed, onUncertain, disa
   const [error, setError] = useState('')
   const [closed, setClosed] = useState(false)
   const running = useRef(false)
+  const mounted = useRef(false)
+  const preserveInput = useRef(false)
+  const seenVersion = useRef(draft.version)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  useEffect(() => {
+    if (seenVersion.current === draft.version) return
+    seenVersion.current = draft.version
+    if (preserveInput.current) {
+      preserveInput.current = false
+      return
+    }
+    setValue(initial)
+    setError('')
+    setClosed(false)
+  }, [draft.version, initial])
   const quantity = Number(value)
   const valid = draft.type === 'create_contribution'
     ? Number.isInteger(quantity) && quantity > 0 && quantity <= 10_000_000
     : draft.type !== 'review_project' || draft.input.decision !== 'reject' || !!value.trim()
   const changed = value !== initial
   const locked = disabled || busy
-  const title = draft.type === 'create_contribution' ? `Góp ${draft.target.needLabel} cho ${draft.target.projectName}`
-    : draft.type === 'report_handover' ? `Bàn giao ${draft.target.quantity} ${draft.target.unit} · ${draft.target.label}`
-      : `${draft.input.decision === 'approve' ? 'Duyệt' : 'Trả hồ sơ'} · ${draft.target.projectName}`
+  const title = agentDraftTitle(draft)
   const confirmLabel = draft.type === 'create_contribution' ? 'Xác nhận góp'
     : draft.type === 'report_handover' ? 'Đã bàn giao' : draft.input.decision === 'approve' ? 'Xác nhận duyệt' : 'Xác nhận trả hồ sơ'
   const field = draft.type === 'create_contribution' ? `Số lượng (${draft.target.unit})`
@@ -46,26 +72,34 @@ export function AgentDraftCard({ draft, onChange, onConfirmed, onUncertain, disa
     setError('')
     try {
       if (kind === 'confirm') {
-        onConfirmed(await confirmAgentDraft(draft.id, draft.version))
+        const receipt = await confirmAgentDraft(draft.id, draft.version)
+        if (mounted.current) onConfirmed(receipt)
       } else {
         const body: AgentDraftUpdate = kind === 'cancel' ? { version: draft.version, cancel: true }
           : { version: draft.version, changes: draft.type === 'create_contribution' ? { quantity }
               : draft.type === 'report_handover' ? { note: value } : { reason: value } }
-        onChange(await updateAgentDraft(draft.id, body))
+        const next = await updateAgentDraft(draft.id, body)
+        if (mounted.current) onChange(next)
       }
     } catch (cause) {
+      if (!mounted.current) return
       const error = toApiError(cause)
       if (kind === 'confirm') {
         const unknown = isUncertain(error.code) || error.status >= 500
         setUncertain(unknown)
         onUncertain(unknown)
       }
-      if (['AGENT_DRAFT_EXPIRED', 'AGENT_DRAFT_CANCELLED', 'AGENT_DRAFT_NOT_FOUND', 'AGENT_DRAFT_VERSION_CHANGED'].includes(error.code))
+      if (error.code === 'AGENT_DRAFT_VERSION_CHANGED') {
+        preserveInput.current = true
+        onStale?.()
+      } else if (isTerminalDraftError(error.code)) {
         setClosed(true)
+        onStale?.()
+      }
       setError(error.message)
     } finally {
       running.current = false
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
 
@@ -83,6 +117,7 @@ export function AgentDraftCard({ draft, onChange, onConfirmed, onUncertain, disa
       {closed ? <Button type="button" size="sm" variant="outline" onClick={() => onChange(null)}>Bỏ thẻ</Button> : <>
         {changed && <Button type="button" size="sm" variant="outline" disabled={locked || !valid || uncertain} onClick={() => void act('save')}>Lưu chỉnh sửa</Button>}
         <Button type="button" size="sm" disabled={locked || !valid || changed} onClick={() => void act('confirm')}>{uncertain ? 'Kiểm tra lại kết quả' : confirmLabel}</Button>
+        {onEditByChat && <Button type="button" size="sm" variant="outline" disabled={locked || uncertain} onClick={() => onEditByChat(draft)}>{editingByChat ? 'Đang sửa bằng chat' : 'Sửa bằng chat'}</Button>}
         <Button type="button" size="sm" variant="ghost" disabled={locked || uncertain} onClick={() => void act('cancel')}>Hủy nháp</Button>
       </>}
     </div>

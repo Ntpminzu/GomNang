@@ -88,7 +88,7 @@ test('contribution drafts expire, can be cancelled, and competing confirms obey 
   assert.equal(stored.filter(r => r.status === 'confirmed').length, 1)
 })
 
-test('chat edit requires a unique draft and a failed replacement preserves the selected draft', async t => {
+test('chat edit needs an explicit draft, keeps parallel drafts and a target change keeps the old draft', async t => {
   const { db, close } = await openDb(null)
   t.after(close)
   await seedIfEmpty(db)
@@ -97,8 +97,13 @@ test('chat edit requires a unique draft and a failed replacement preserves the s
   const args = { projectId: DEMO_IDS.projects.hoaMai, needItemId: DEMO_IDS.needs.com, quantity: 2 }
   const first = (await tools.prepareContribution!(args, input, actor)).draft!
   const second = (await tools.prepareContribution!(args, input, actor)).draft!
+  // Thiếu selectedDraft: không tự dò nháp, hướng dẫn mở đúng nháp.
   await assert.rejects(tools.prepareContribution!({ ...args, quantity: 4 },
-    { ...input, message: 'Sửa số lượng thành 4' }, actor), { code: 'AGENT_TARGET_CONFLICT' })
+    { ...input, message: 'Sửa số lượng thành 4' }, actor), (error: { code: string; message: string }) => error.code === 'AGENT_TARGET_CONFLICT' && /Sửa bằng chat/.test(error.message))
+  assert.deepEqual((await db.select().from(agentActionDrafts).where(eq(agentActionDrafts.id, first.id)))[0]?.version, 1)
+  await assert.rejects(tools.prepareContribution!({ ...args, quantity: 4 }, {
+    ...input, message: 'Sửa số lượng thành 4', selectedDraft: { id: first.id, version: 2 },
+  }, actor), { code: 'AGENT_DRAFT_VERSION_CHANGED' })
   const changed = (await tools.prepareContribution!({ ...args, quantity: 4 }, {
     ...input, message: 'Sửa số lượng thành 4', selectedDraft: { id: first.id, version: 1 },
   }, actor)).draft!
@@ -111,10 +116,23 @@ test('chat edit requires a unique draft and a failed replacement preserves the s
   await assert.rejects(storeDraft(deps, { type: 'create_contribution', target: { ...first.target, needItemId: DEMO_IDS.needs.sua },
     input: { quantity: 0 } }, selection, actor))
   assert.equal((await db.select().from(agentActionDrafts).where(eq(agentActionDrafts.id, first.id)))[0]?.status, 'pending')
+  // Đổi đối tượng: tạo nháp mới, nháp cũ giữ version, trạng thái và hạn.
   const handover = (await tools.prepareHandover!({ contributionId: row.id }, selection, actor)).draft!
   assert.notEqual(handover.id, first.id)
-  await assert.rejects(confirmDraft(deps, first.id, 2, actor), { code: 'AGENT_DRAFT_CANCELLED' })
+  const [kept] = await db.select().from(agentActionDrafts).where(eq(agentActionDrafts.id, first.id))
+  assert.deepEqual([kept?.status, kept?.version, kept?.expiresAt.toISOString()], ['pending', 2, new Date(first.expiresAt).toISOString()])
   assert.equal((await db.select().from(agentActionDrafts).where(eq(agentActionDrafts.id, second.id)))[0]?.status, 'pending')
+  // Sửa và xác nhận cạnh tranh cùng version: đúng một bên thắng, không ghi nghiệp vụ hai lần.
+  const raced = await Promise.allSettled([
+    confirmDraft(deps, first.id, 2, actor),
+    tools.prepareContribution!({ ...args, quantity: 6 }, { ...input, message: 'Đổi thành 6', selectedDraft: { id: first.id, version: 2 } }, actor),
+  ])
+  assert.equal(raced.filter(result => result.status === 'fulfilled').length, 1)
+  const [afterRace] = await db.select().from(agentActionDrafts).where(eq(agentActionDrafts.id, first.id))
+  if (afterRace?.status === 'confirmed') {
+    assert.deepEqual(await confirmDraft(deps, first.id, 2, actor), await confirmDraft(deps, first.id, 2, actor))
+    assert.equal((await db.select().from(contributions).where(eq(contributions.contributorId, actor.id))).filter(item => item.needItemId === DEMO_IDS.needs.com && item.quantity === 4).length, 1)
+  } else assert.equal(afterRace?.version, 3)
 })
 
 test('authenticated HTTP confirm works for a shown draft with the Agent model disabled', async t => {
