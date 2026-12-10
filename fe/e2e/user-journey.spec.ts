@@ -266,7 +266,8 @@ test('Verifier: hàng chờ, kiểm hồ sơ, AI hỗ trợ, trả rồi duyệt
     for (const box of await page.getByRole('group', { name: /Tự kiểm hồ sơ/ }).getByRole('checkbox').all()) await box.check()
     await page.screenshot({ path: join(OUT, 'v06a-tu-kiem.png') })
     await page.getByRole('button', { name: 'Duyệt và công khai' }).click()
-    await expect(page.getByText('Đang kêu gọi', { exact: true })).toBeVisible()
+    await expect(page).toHaveURL('/verify')
+    await expect(page.getByText('Đã duyệt. Dự án đã được công khai.')).toBeVisible()
   }, 'v06-duyet')
   await step(owner, 'User', 'Chủ dự án: nhận kết quả xác minh', 'Dự án hiển thị trạng thái Đang kêu gọi và lịch sử 2 lần nộp', async () => {
     await owner.goto(shared.projectUrl!)

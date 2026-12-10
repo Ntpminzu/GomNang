@@ -22,22 +22,22 @@ import { AGENT_CONFIRMED, openAgent, useAgentAvailable } from '@/presentation/mo
 export { REVIEW_CHECKLIST }
 
 /** Khối quyết định của người xác minh. Hỏi packages/domain trước khi hiện nút; backend vẫn là nơi chặn thật. */
-export function ReviewPanel({ project, user, mode, onChanged, submissions }: PanelProps) {
+export function ReviewPanel({ project, user, mode, onChanged, submissions, verificationReturnHref }: PanelProps) {
   const router = useRouter()
   const { busy, error, run } = useAction()
   const [reason, setReason] = useState('')
   const [checked, setChecked] = useState<boolean[]>(() => REVIEW_CHECKLIST.map(() => false))
   const agentAvailable = useAgentAvailable(user?.role === 'verifier' && !!submissions && project.permissions.actions.review && mode === 'normal')
-  const queue = withDemoMode('/verify', mode)
+  const queue = verificationReturnHref ?? withDemoMode('/verify', mode)
   useEffect(() => {
     function onAgentDecision(event: Event) {
       const receipt = (event as CustomEvent<AgentActionReceipt>).detail
       if (receipt.type !== 'review_project' || receipt.result.projectId !== project.id) return
-      router.replace(receipt.result.accessLost ? queue : withDemoMode(`/projects/${project.id}`, mode))
+      router.replace(queue)
     }
     window.addEventListener(AGENT_CONFIRMED, onAgentDecision)
     return () => window.removeEventListener(AGENT_CONFIRMED, onAgentDecision)
-  }, [mode, project.id, queue, router])
+  }, [project.id, queue, router])
   if (user?.role !== 'verifier' || project.status !== 'pending_verification') return null
 
   // Quyền từ API (SCRUM-20); câu giải thích lấy từ luật domain (vd. xung đột lợi ích khi mình là người điều phối).
@@ -64,15 +64,8 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
         throw error
       })
       if (!result) return
-      if ('accessLost' in result) {
-        // Trả lại thì dự án về nháp, verifier không còn quyền đọc: quay về hàng chờ (SCRUM-20/35).
-        toast.success('Đã trả hồ sơ cho người điều phối.')
-        router.replace(queue)
-        return
-      }
-      toast.success('Đã duyệt. Dự án đã được công khai.')
-      // Chế độ xác minh chỉ đọc được hồ sơ đang chờ: duyệt xong mở trang dự án thường.
-      router.replace(withDemoMode(`/projects/${project.id}`, mode))
+      toast.success('accessLost' in result ? 'Đã trả hồ sơ cho người điều phối.' : 'Đã duyệt. Dự án đã được công khai.')
+      router.replace(queue)
     }, () => undefined)
   const done = checked.filter(Boolean).length
   const allChecked = done === REVIEW_CHECKLIST.length
@@ -83,7 +76,7 @@ export function ReviewPanel({ project, user, mode, onChanged, submissions }: Pan
   return (
     <Panel title="Quyết định xác minh" titleId="review-title" tone="warning">
       <p className="text-sm text-muted-foreground">
-        Bạn là người quyết định. Đọc hồ sơ bên dưới, xem người điều phối, rồi tự đánh dấu từng điểm đã kiểm.
+        Đọc hồ sơ và đánh dấu từng điểm đã kiểm trước khi duyệt.
       </p>
       <CoordinatorDossier id={project.coordinator.id} mode={mode} />
       {!submissions && !blocked ? (

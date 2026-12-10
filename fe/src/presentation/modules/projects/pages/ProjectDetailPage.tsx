@@ -8,13 +8,14 @@ import type { VerificationProjectDetail } from '@gomnang/domain/verification.ts'
 import { getProject, getVerificationProject, withDemoMode } from '@/libs/api/index.ts'
 import { formatDate } from '@/libs/utils/project.ts'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
-import { ApiErrorState, BackLink, DemoSwitch, LoadingState } from '@/presentation/components/index.ts'
+import { ApiErrorState, BackLink, DemoSwitch, EmptyState, LoadingState } from '@/presentation/components/index.ts'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/components/ui/tabs.tsx'
 import { ContributionsTable } from '@/presentation/modules/contributions/index.ts'
 import { MoneyHistory } from '@/presentation/modules/contributions/components/MoneyHistory.tsx'
 import { ReconcileQueue } from '@/presentation/modules/contributions/components/ReconcileQueue.tsx'
 import { Ledger, UpdatesFeed } from '@/presentation/modules/transparency/index.ts'
 import { AssessmentPanel, PayoutInfo, ReviewPanel, SubmissionHistory } from '@/presentation/modules/verification/index.ts'
+import { VerifierProjectView } from '@/presentation/modules/verification/components/VerifierProjectView.tsx'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
 import { AuditTable } from '../components/AuditTable.tsx'
 import { DraftPanel } from '../components/DraftPanel.tsx'
@@ -34,16 +35,43 @@ export default function ProjectDetailPage() {
   const query = useSearchParams()
   const view = query.get('view') === 'verification' ? 'verification' : 'project'
   const { mode, user, state, reload } = useLoad<ProjectDetail | VerificationProjectDetail>(
-    (m) => (view === null ? new Promise<never>(() => {}) : view === 'verification' ? getVerificationProject(id, m) : getProject(id, m)),
+    (m) => view === 'verification' ? getVerificationProject(id, m) : getProject(id, m),
     [id, view],
   )
   // Link xác minh của hồ sơ đã được xử lý (409 PROJECT_NOT_PENDING): mở bản thường thay vì báo lỗi.
   useEffect(() => {
-    if (view !== 'verification' || state.status !== 'error' || state.error.code !== 'PROJECT_NOT_PENDING') return
+    if (user?.role === 'verifier' || view !== 'verification' || state.status !== 'error' || state.error.code !== 'PROJECT_NOT_PENDING') return
     const url = new URL(window.location.href)
     url.searchParams.delete('view')
     window.history.replaceState(null, '', url)
-  }, [view, state])
+  }, [user?.role, view, state])
+
+  if (user?.role === 'verifier') {
+    const fromMyWork = query.get('from') === 'my-work'
+    const back = withDemoMode(fromMyWork ? '/verify/my-work' : '/verify', mode)
+    const url = `/projects/${id}${view === 'verification' ? `?view=verification${fromMyWork ? '&from=my-work' : ''}` : ''}`
+    const unavailable = state.status === 'error' && (state.error.code === 'PROJECT_NOT_PENDING' || state.error.status === 404)
+    return (
+      <>
+        <BackLink href={back}>{fromMyWork ? 'Về Việc của tôi' : 'Về hàng chờ xác minh'}</BackLink>
+        <DemoSwitch mode={mode} basePath={url} />
+        {state.status === 'loading' && <LoadingState label="Đang tải hồ sơ xác minh…" />}
+        {unavailable && <EmptyState title="Hồ sơ không còn trong hàng chờ"><p>Quay về danh sách để tiếp tục xử lý các hồ sơ đang chờ.</p></EmptyState>}
+        {state.status === 'error' && !unavailable && <ApiErrorState error={state.error} onRetry={reload} />}
+        {state.status === 'ok' && (
+          <VerifierProjectView
+            project={state.data}
+            user={user}
+            mode={mode}
+            onChanged={reload}
+            submissions={'submissionHistory' in state.data ? state.data.submissionHistory : undefined}
+            payoutBankName={'payoutBankName' in state.data ? state.data.payoutBankName : null}
+            verificationReturnHref={back}
+          />
+        )}
+      </>
+    )
+  }
 
   return (
     <>

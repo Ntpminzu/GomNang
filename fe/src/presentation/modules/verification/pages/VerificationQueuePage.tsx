@@ -1,120 +1,59 @@
 'use client'
 
-import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Clock, MapPin, UserRound } from 'lucide-react'
-import { getVerificationQueue, withDemoMode } from '@/libs/api/index.ts'
-import { cn } from '@/libs/utils/cn.ts'
-import { formatTime } from '@/libs/utils/date.ts'
+import { useState } from 'react'
+import { ClipboardCheck, Search } from 'lucide-react'
+import { fold } from '@gomnang/domain/catalog.ts'
+import { getVerificationQueue } from '@/libs/api/index.ts'
 import { ApiErrorState, DemoSwitch, EmptyState, LoadingState, PageHeader } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
+import { Input } from '@/presentation/components/ui/input.tsx'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
-import { VerdictBadge } from '@/presentation/modules/verification/index.ts'
-import { ChangeRequestQueue } from '../components/ChangeRequestQueue.tsx'
-import { useSession } from '@/presentation/providers/SessionProvider.tsx'
+import { VerificationRows } from '../components/VerificationRows.tsx'
+import { useSavedWork } from '../hooks/use-saved-work.ts'
 
 export default function VerificationQueuePage() {
-  const { user, ready } = useSession()
-  if (!ready) return <LoadingState label="Đang kiểm tra quyền truy cập…" />
-  if ((user?.role === 'verifier') !== true)
-    return (
-      <EmptyState title="Không có quyền xem trang này">
-        <p>Chỉ người xác minh mới xem được hàng chờ xác minh.</p>
-        <Button asChild>
-          <Link href="/">Về trang dự án</Link>
-        </Button>
-      </EmptyState>
-    )
-  return <VerificationQueue />
-}
-
-function VerificationQueue() {
   const { mode, user, state, reload } = useLoad(getVerificationQueue)
-  const flagged = state.status === 'ok' ? state.data.filter((p) => p.latestAssessment && p.latestAssessment.verdict !== 'PASS').length : 0
+  const work = useSavedWork(user?.id ?? '', mode, 'project')
+  const [query, setQuery] = useState('')
+  const [warningsOnly, setWarningsOnly] = useState(false)
+  const projects = state.status === 'ok' ? state.data : []
+  const search = fold(query.trim())
+  const hasWarning = (project: (typeof projects)[number]) => project.latestAssessment !== null && project.latestAssessment.verdict !== 'PASS'
+  const visible = projects.filter((project) => {
+    return fold(project.name).includes(search) && (!warningsOnly || hasWarning(project))
+  })
 
   return (
     <>
-      <PageHeader
-        eyebrow="Người xác minh"
-        title="Hàng chờ xác minh"
-        description="Dự án chờ lâu nhất nằm trên cùng. Mở từng hồ sơ, tự kiểm và quyết định; gợi ý tự động của người gác cổng chỉ để tham khảo."
-      >
-        {state.status === 'ok' && (
-          <p className="text-sm text-muted-foreground" role="status">
-            {state.data.length} dự án chờ · {flagged} cần xem kỹ
-          </p>
-        )}
-      </PageHeader>
-
+      <PageHeader title="Hàng chờ xác minh" description="Mở hồ sơ để kiểm tra và quyết định. Hồ sơ chờ lâu được ưu tiên lên trước." />
       <DemoSwitch mode={mode} basePath="/verify" />
-
       {state.status === 'loading' && <LoadingState label="Đang tải hàng chờ xác minh…" />}
       {state.status === 'error' && <ApiErrorState error={state.error} onRetry={reload} />}
-
-      {state.status === 'ok' && state.data.length === 0 && (
-        <EmptyState title="Không còn dự án nào chờ xác minh" icon={<CheckCircle2 aria-hidden="true" />}>
+      {state.status === 'ok' && (projects.length === 0 ? (
+        <EmptyState title="Không còn dự án nào chờ xác minh" icon={<ClipboardCheck aria-hidden="true" />}>
           <p>Dự án mới gửi lên sẽ xuất hiện ở đây.</p>
         </EmptyState>
-      )}
-
-      {state.status === 'ok' && state.data.length > 0 && (
-        <ul className="grid gap-4 md:grid-cols-2">
-          {state.data.map((p) => {
-            const signals = p.latestAssessment?.signals ?? []
-            return (
-              <li key={p.id}>
-                <Link
-                  href={withDemoMode(`/projects/${p.id}?view=verification`, mode)}
-                  className="flex h-full flex-col gap-3 rounded-2xl border bg-card p-5 transition-[box-shadow,border-color] hover:border-primary/40 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    {p.latestAssessment ? (
-                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        Gợi ý tự động <VerdictBadge verdict={p.latestAssessment.verdict} />
-                      </span>
-                    ) : (
-                      <span />
-                    )}
-                    {p.latestAssessment && (
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Clock className="size-3.5" aria-hidden="true" />
-                        gửi {formatTime(p.latestAssessment.createdAt)}
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="font-semibold text-balance">{p.name}</h2>
-                  <ul className="space-y-1 text-sm text-muted-foreground">
-                    <li className="flex items-center gap-1.5">
-                      <UserRound className="size-4" aria-hidden="true" />
-                      Điều phối: {p.coordinator.name}
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <MapPin className="size-4" aria-hidden="true" />
-                      {p.location}
-                    </li>
-                  </ul>
-                  {signals.length > 0 ? (
-                    <ul className="mt-auto space-y-1.5 rounded-xl bg-warning/8 p-3">
-                      {signals.map((s) => (
-                        <li key={s.code} className="flex gap-2 text-sm">
-                          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-                          {s.message}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-auto flex items-center gap-1.5 text-sm text-success">
-                      <CheckCircle2 className="size-4" aria-hidden="true" />
-                      Không có điểm nào cần bổ sung.
-                    </p>
-                  )}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-
-      <ChangeRequestQueue mode={mode} />
+      ) : (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 sm:p-4">
+            <div className="relative w-full sm:max-w-xs">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input type="search" aria-label="Tìm theo tên dự án" placeholder="Tìm theo tên dự án" value={query} onChange={(event) => setQuery(event.target.value)} className="min-h-10 pl-9" />
+            </div>
+            <Button type="button" variant={warningsOnly ? 'secondary' : 'outline'} className="min-h-10 aria-pressed:border-primary/50" aria-pressed={warningsOnly} onClick={() => setWarningsOnly(!warningsOnly)}>
+              Có cảnh báo ({projects.filter(hasWarning).length})
+            </Button>
+            <p role="status" className="text-sm text-muted-foreground sm:ml-auto">
+              {visible.length === projects.length ? `${projects.length} hồ sơ chờ` : `${visible.length}/${projects.length} hồ sơ`}
+            </p>
+          </div>
+          {visible.length ? <VerificationRows projects={visible} mode={mode} savedIds={work.ids} onSave={work.setSaved} /> : (
+            <EmptyState title="Không tìm thấy hồ sơ phù hợp">
+              <Button variant="outline" onClick={() => { setQuery(''); setWarningsOnly(false) }}>Xóa bộ lọc</Button>
+            </EmptyState>
+          )}
+        </div>
+      ))}
     </>
   )
 }

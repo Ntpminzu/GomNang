@@ -5,13 +5,13 @@ import type { PayoutInput } from '@gomnang/domain/types.ts'
  * Thông tin nhận tiền chỉ đọc trong màn kiểm hồ sơ (SCRUM-35). Verifier đối chiếu chủ tài khoản với người điều phối;
  * ngân hàng hiện tên theo mã hiện tại (payoutBankName), không có thì hiện mã.
  */
-export function PayoutInfo({ payout, bankName }: { payout: PayoutInput | null; bankName: string | null }) {
+export function PayoutInfo({ payout, bankName, heading: Heading = 'h3' }: { payout: PayoutInput | null; bankName: string | null; heading?: 'h2' | 'h3' }) {
   return (
     <section aria-labelledby="payout-info-title" className="rounded-xl border bg-muted/40 p-4">
-      <h3 id="payout-info-title" className="mb-3 flex items-center gap-2 text-sm font-semibold">
+      <Heading id="payout-info-title" className="mb-3 flex items-center gap-2 text-sm font-semibold">
         <Landmark className="size-4 text-primary" aria-hidden="true" />
         Thông tin nhận tiền
-      </h3>
+      </Heading>
       {payout ? (
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div>

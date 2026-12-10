@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { AlertCircle, ArrowLeft, Inbox, RotateCw } from 'lucide-react'
-import { DEMO_MODES, type ApiError, type DemoMode } from '../../libs/api/index.ts'
+import { DEMO_MODES, withDemoMode, type ApiError, type DemoMode } from '../../libs/api/index.ts'
 import { isMockMode } from '../../libs/config/env.ts'
 import { cn } from '../../libs/utils/cn.ts'
 import { Alert, AlertDescription, AlertTitle } from './ui/alert.tsx'
@@ -267,7 +267,7 @@ export function DemoSwitch({ mode, basePath }: { mode: DemoMode; basePath: strin
       {DEMO_MODES.map((m) => (
         <a
           key={m.value}
-          href={m.value === 'normal' ? basePath : `${basePath}?state=${m.value}`}
+          href={withDemoMode(basePath, m.value)}
           aria-current={m.value === mode ? 'true' : undefined}
           className={cn(
             'rounded-full border px-3 py-1 transition-colors',

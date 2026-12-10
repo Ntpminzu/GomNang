@@ -35,6 +35,7 @@ export default function ProfilePage() {
 function ProfileView({ profile: p, mode }: { profile: Profile; mode: DemoMode }) {
   const badges = badgesOf(p)
   const { user } = useSession()
+  const isVerifier = user?.role === 'verifier'
   return (
     <div className="space-y-10">
       <header className="flex flex-wrap items-center gap-5">
@@ -65,52 +66,56 @@ function ProfileView({ profile: p, mode }: { profile: Profile; mode: DemoMode })
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Dự án điều phối" value={p.stats.coordinated} />
         <StatTile label="Đã hoàn thành" value={p.stats.completed} />
-        <StatTile label="Lần góp sức được xác nhận" value={p.stats.confirmedContributions} />
-        <StatTile label="Dự án đã giúp" value={p.stats.projectsHelped} />
+        {!isVerifier && <StatTile label="Lần góp sức được xác nhận" value={p.stats.confirmedContributions} />}
+        {!isVerifier && <StatTile label="Dự án đã giúp" value={p.stats.projectsHelped} />}
       </div>
-      <p className="-mt-6 text-xs text-muted-foreground">
-        Chỉ đếm dự án đã được xác minh công khai và đóng góp đã được chủ dự án xác nhận.
-      </p>
+      {!isVerifier && (
+        <>
+          <p className="-mt-6 text-xs text-muted-foreground">
+            Chỉ đếm dự án đã được xác minh công khai và đóng góp đã được chủ dự án xác nhận.
+          </p>
 
-      <section aria-labelledby="coordinated-title">
-        <SectionHeading id="coordinated-title">Dự án điều phối</SectionHeading>
-        {p.projects.length === 0 ? (
-          <EmptyState title="Chưa điều phối dự án công khai nào" />
-        ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {p.projects.map((project) => (
-              <li key={project.id}>
-                <ProjectCard project={project} mode={mode} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <section aria-labelledby="coordinated-title">
+            <SectionHeading id="coordinated-title">Dự án điều phối</SectionHeading>
+            {p.projects.length === 0 ? (
+              <EmptyState title="Chưa điều phối dự án công khai nào" />
+            ) : (
+              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {p.projects.map((project) => (
+                  <li key={project.id}>
+                    <ProjectCard project={project} mode={mode} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-      <section aria-labelledby="helped-title">
-        <SectionHeading id="helped-title">Đã góp sức</SectionHeading>
-        {p.helped.length === 0 ? (
-          <EmptyState title="Chưa có đóng góp nào được xác nhận" />
-        ) : (
-          <ul className="divide-y rounded-xl border bg-card">
-            {p.helped.map((h) => (
-              <li key={h.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
-                <div className="min-w-0 flex-1 basis-56">
-                  <Link href={withDemoMode(`/projects/${h.projectId}`, mode)} className={`${linkClass} text-sm`}>
-                    {h.projectName}
-                  </Link>
-                  <p className="text-xs text-muted-foreground">
-                    {h.needLabel} · {formatTime(h.createdAt)}
-                  </p>
-                </div>
-                <span className="text-sm font-semibold tabular-nums">
-                  {h.quantity.toLocaleString('vi-VN')} {h.unit}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <section aria-labelledby="helped-title">
+            <SectionHeading id="helped-title">Đã góp sức</SectionHeading>
+            {p.helped.length === 0 ? (
+              <EmptyState title="Chưa có đóng góp nào được xác nhận" />
+            ) : (
+              <ul className="divide-y rounded-xl border bg-card">
+                {p.helped.map((h) => (
+                  <li key={h.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
+                    <div className="min-w-0 flex-1 basis-56">
+                      <Link href={withDemoMode(`/projects/${h.projectId}`, mode)} className={`${linkClass} text-sm`}>
+                        {h.projectName}
+                      </Link>
+                      <p className="text-xs text-muted-foreground">
+                        {h.needLabel} · {formatTime(h.createdAt)}
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums">
+                      {h.quantity.toLocaleString('vi-VN')} {h.unit}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
     </div>
   )
 }

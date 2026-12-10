@@ -917,3 +917,8 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - An duyệt khung Admin riêng, Tổng quan ưu tiên báo cáo chờ và phạm vi chỉnh code frontend. Codex dùng UI UX Pro Max để thiết kế thanh điều hướng, Tổng quan lấy số liệu từ API Admin hiện có và đồng bộ sáu màn hình quản lý. Rà soát bàn phím sau thao tác khóa hoặc mở khóa khi kết quả lọc loại tài khoản khỏi bảng.
 - Typecheck FE và 52 test Node qua. Có 24 ca Playwright đạt qua hai lượt, gồm ca đo lại bảng AI theo chiều rộng vùng nội dung và ca khóa tài khoản rồi kiểm tra focus. Kiểm tra bảy màn Admin ở 375, 812 và 1440 px với dữ liệu thử nghiệm, gồm điều hướng thu gọn và giao diện tối.
 - An muốn Admin tập trung vào khung quản trị. Codex sửa điểm đến sau đăng nhập và đưa các tuyến cộng đồng về `/admin` cho vai Admin. Chi tiết dự án và hồ sơ phục vụ tra cứu mở trong khung quản trị. Typecheck FE, 52 test Node và 19 ca Playwright qua, gồm ca hồi quy đăng nhập có đường dẫn trở về và mở trực tiếp trang công khai.
+
+### 11/12/2026 · Khu làm việc của người xác minh
+
+- An duyệt khung Verifier theo bố cục Admin và chọn lưu việc để xem tiếp trên trình duyệt. Codex dùng UI UX Pro Max để tách hàng chờ hồ sơ, đề nghị sửa và việc đã lưu. Màn xác minh đặt checklist cạnh hồ sơ và mở trợ lý theo ngữ cảnh. FE dùng các API hiện có và lưu theo ID tài khoản.
+- Typecheck FE và 53 test Node qua. Chín ca Playwright chọn lọc qua ở hai lượt trên Chrome, gồm xác minh, trả hồ sơ, đề nghị sửa, việc đã lưu, trợ lý theo hồ sơ và đổi mật khẩu. Đã xem giao diện tối ở 1440 và 390 px với dữ liệu kiểm thử.

@@ -98,7 +98,7 @@ function AiRunDetails({ ai }: { ai: AiRunInfo }) {
 }
 
 /** Người xác minh nhờ AI soát hồ sơ. AI trả JSON theo schema; backend gộp với quy tắc (AI chỉ nâng mức cảnh báo). */
-function AskAi({ project, mode, onChanged, submissions }: PanelProps) {
+function AskAi({ project, mode, onChanged, submissions, verificationReturnHref }: PanelProps) {
   const router = useRouter()
   const { busy, error, run } = useAction()
   if (!submissions) return null
@@ -129,7 +129,7 @@ function AskAi({ project, mode, onChanged, submissions }: PanelProps) {
                   }
                   if (apiError.code === 'PROJECT_NOT_PENDING' || apiError.status === 404) {
                     toast.warning(apiError.message)
-                    router.replace(withDemoMode('/verify', mode))
+                    router.replace(verificationReturnHref ?? withDemoMode('/verify', mode))
                     return
                   }
                   throw error

@@ -8,7 +8,7 @@ import { getMyDashboard } from '../../libs/api/index.ts'
 import { isMockMode } from '../../libs/config/env.ts'
 import { ACCOUNT_LOCKED_NOTICE } from '../../libs/session/index.ts'
 import { cn } from '../../libs/utils/cn.ts'
-import { adminArea, postLoginPath, readNext, roleHome } from '../../libs/utils/redirect.ts'
+import { adminArea, postLoginPath, readNext, roleHome, verifierArea } from '../../libs/utils/redirect.ts'
 import { Button } from '../components/ui/button.tsx'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '../components/ui/sheet.tsx'
 import { AccountMenu } from '../modules/auth/components/AccountMenu.tsx'
@@ -17,14 +17,14 @@ import { ChatWidget } from '../modules/chat/ChatWidget.tsx'
 import { SessionBoundary, useSession } from '../providers/SessionProvider.tsx'
 import { AdminShell } from './AdminShell.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
+import { VerifierShell } from './VerifierShell.tsx'
 
-type NavItem = { href: string; label: string; verifierOnly?: boolean; userOnly?: boolean; authOnly?: boolean }
+type NavItem = { href: string; label: string; userOnly?: boolean; authOnly?: boolean }
 
 const NAV: NavItem[] = [
   { href: '/', label: 'Khám phá dự án' },
   { href: '/me', label: 'Việc của tôi', authOnly: true },
   { href: '/projects/new', label: 'Tạo dự án', userOnly: true },
-  { href: '/verify', label: 'Hàng chờ xác minh', verifierOnly: true },
   { href: '/me/reports', label: 'Báo cáo của tôi', userOnly: true },
   { href: '/help', label: 'Hướng dẫn' },
 ]
@@ -54,19 +54,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const { user, revision, ready, notice } = useSession()
   const isAdmin = user?.role === 'admin'
+  const isVerifier = user?.role === 'verifier'
+  const verification = verifierArea(pathname)
   const completingAuth = pathname === '/auth/callback'
   const returnToAdmin = ready && isAdmin && !area && !completingAuth
+  const returnToVerification = ready && isVerifier && !verification && !completingAuth
   // SCRUM-68: tài khoản bị khóa giữa chừng thì đưa về màn đăng nhập, banner hiện ở đó.
   useEffect(() => {
     if (notice === ACCOUNT_LOCKED_NOTICE && !user && pathname !== '/login') router.replace('/login')
     else if (returnToAdmin) router.replace(pathname === '/login' ? postLoginPath('admin', readNext()) : roleHome('admin'))
-  }, [notice, user, pathname, returnToAdmin, router])
-  const items = NAV.filter((item) => (!item.userOnly || user?.role === 'user') && (!item.verifierOnly || user?.role === 'verifier') && (!item.authOnly || !!user))
-  const tasks = useTaskCount(isAdmin || area === 'workspace' ? undefined : user?.id, pathname)
+    else if (returnToVerification) router.replace(postLoginPath('verifier', pathname === '/login' ? readNext() : pathname))
+  }, [notice, user, pathname, returnToAdmin, returnToVerification, router])
+  const items = NAV.filter((item) => (!item.userOnly || user?.role === 'user') && (!item.authOnly || !!user))
+  const tasks = useTaskCount(user?.role === 'user' && area !== 'workspace' ? user.id : undefined, pathname)
   const hideChat = ['/login', '/register', '/auth/callback', '/change-password'].includes(pathname)
   const [menuOpen, setMenuOpen] = useState(false)
 
-  if (area === 'workspace' || (isAdmin && completingAuth)) return children
+  if ((isAdmin || isVerifier) && completingAuth) return children
+  if (returnToVerification) return <main id="main" className="grid min-h-dvh place-items-center p-4"><p role="status">Đang mở khu xác minh…</p></main>
+  if (verification === 'workspace') return children
+  if (isVerifier && verification) return <VerifierShell detail={verification}>{children}</VerifierShell>
+  if (area === 'workspace') return children
   if (isAdmin && area) return <AdminShell detail={area}>{children}</AdminShell>
   if (returnToAdmin) return <main id="main" className="grid min-h-dvh place-items-center p-4"><p role="status">Đang mở khu quản trị…</p></main>
 

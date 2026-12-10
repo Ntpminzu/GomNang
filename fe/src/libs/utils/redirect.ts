@@ -14,8 +14,18 @@ export function adminArea(path: string): 'workspace' | AdminDetail | null {
   return null
 }
 
+export function verifierArea(path: string): 'workspace' | AdminDetail | null {
+  if (path === '/verify' || path.startsWith('/verify/')) return 'workspace'
+  const detail = adminArea(path)
+  return detail === 'workspace' ? null : detail
+}
+
 export function postLoginPath(role: string, next: string | null | undefined): string {
   const target = next ? safeReturnPath(next) : roleHome(role)
   const path = target.split(/[?#]/, 1)[0]
+  if (role === 'verifier') {
+    if (path === '/me') return '/verify/my-work'
+    return verifierArea(path) ? target : roleHome(role)
+  }
   return role === 'admin' && !adminArea(path) ? roleHome(role) : target
 }

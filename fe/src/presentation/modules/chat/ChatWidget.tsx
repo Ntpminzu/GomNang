@@ -80,7 +80,7 @@ function scheduleAt(deadline: number, callback: () => void) {
   return () => clearTimeout(timer)
 }
 
-export function ChatWidget() {
+export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolean }) {
   const { user } = useSession()
   const isUser = user?.role === 'user'
   const pathname = usePathname()
@@ -120,6 +120,7 @@ export function ChatWidget() {
   const [error, setError] = useState<ApiError | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
+  const contextTrigger = useRef<HTMLElement | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -290,6 +291,7 @@ export function ChatWidget() {
     function openFromScreen(event: Event) {
       if (pending.current || retryKey.current) return
       const { context, message } = (event as CustomEvent<AgentOpenDetail>).detail
+      if (document.activeElement instanceof HTMLElement) contextTrigger.current = document.activeElement
       setEditingDraftId(null); setViewedDraftId(null); setLocalDraft(null)
       setChosenContext(context)
       setDraft(message)
@@ -441,11 +443,13 @@ export function ChatWidget() {
     ? (!busy && !editingDraft && conversationId && activeClarification?.choices.length ? activeClarification : null)
     : (lastResult?.kind === 'clarification' && lastResult.choices?.length ? { requestId: lastResult.runId, choices: lastResult.choices } : null)
 
+  if (contextualOnly && !open) return null
+
   return <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-3">
     {open && <section className="flex max-h-[min(640px,calc(100dvh-6rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-xl" id="chat-panel" aria-label="Trợ lý GOM NẮNG">
       <div className="flex items-center justify-between gap-2 border-b bg-primary px-4 py-3 text-primary-foreground">
-        <div><strong className="block text-sm">Trợ lý GOM NẮNG</strong><small className="text-xs opacity-85">Hỗ trợ thông tin dự án</small></div>
-        <Button type="button" variant="ghost" size="icon" className="text-primary-foreground hover:bg-white/15 hover:text-primary-foreground" onClick={() => { setOpen(false); toggleRef.current?.focus() }} aria-label="Đóng trợ lý"><X /></Button>
+        <div><strong className="block text-sm">Trợ lý GOM NẮNG</strong><small className="text-xs opacity-85">{contextualOnly ? 'Hỗ trợ xác minh hồ sơ' : 'Hỗ trợ thông tin dự án'}</small></div>
+        <Button type="button" variant="ghost" size="icon" className="text-primary-foreground hover:bg-white/15 hover:text-primary-foreground" onClick={() => { setOpen(false); (contextualOnly ? contextTrigger.current : toggleRef.current)?.focus() }} aria-label="Đóng trợ lý"><X /></Button>
       </div>
       {(isUser || user?.role === 'verifier') && !isMockMode &&
         <p className="border-b px-4 py-2 text-xs text-muted-foreground">Nội dung được lưu 90 ngày từ tin cuối của mỗi phiên. Admin có thể mở nội dung để kiểm tra chất lượng.</p>}
@@ -473,7 +477,7 @@ export function ChatWidget() {
         {personal && older && <button type="button" onClick={loadOlder}>Xem tin cũ hơn</button>}
         {personal && archive.map(item => <div key={item.id} className={cn('max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap', item.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted')}>{item.text}
           {(item.sources ?? messages.find(turn => turn.eventId === item.id)?.sources)?.map(source => <a className="block underline" key={source.id} href={source.url}>{source.citation} {source.title}</a>)}</div>)}
-        {messages.length === 0 && !archive.length && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">Xin chào! Bạn có thể hỏi cách tạo dự án, đóng góp hoặc tìm dự án công khai.</p>}
+        {messages.length === 0 && !archive.length && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">{contextualOnly ? 'Bạn có thể nhờ trợ lý rà hồ sơ đang mở hoặc chuẩn bị bản nháp quyết định.' : 'Xin chào! Bạn có thể hỏi cách tạo dự án, đóng góp hoặc tìm dự án công khai.'}</p>}
         {(personal && agentMode ? messages.filter(item => item.eventId ? !acknowledged.current.has(item.eventId) : item.role === 'user' || !archive.some(event => event.kind === 'action' && event.text === item.content)) : messages).map((item, index) => <div key={index} className={cn('max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm', item.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted')}>
           <span className="sr-only">{item.role === 'user' ? 'Bạn: ' : 'Trợ lý: '}</span>
           {item.modelName && <span className="mb-1 block text-[11px] text-muted-foreground">{item.modelName}</span>}
@@ -587,8 +591,8 @@ export function ChatWidget() {
       </form>
       <p className="px-4 pb-3 text-[11px] text-muted-foreground">Câu hỏi được gửi tới AI Qwen trên máy chủ của nhóm. Hãy kiểm tra trang dự án; kết quả tìm được có thể chỉ là một phần danh sách.</p>
     </section>}
-    <Button type="button" ref={toggleRef} variant="cta" size="xl" className="rounded-full shadow-lg" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="chat-panel" aria-label={open ? 'Đóng trợ lý GOM NẮNG' : 'Mở trợ lý GOM NẮNG'}>
+    {!contextualOnly && <Button type="button" ref={toggleRef} variant="cta" size="xl" className="rounded-full shadow-lg" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="chat-panel" aria-label={open ? 'Đóng trợ lý GOM NẮNG' : 'Mở trợ lý GOM NẮNG'}>
       {open ? <X /> : <><MessageCircle />Hỏi trợ lý</>}
-    </Button>
+    </Button>}
   </div>
 }

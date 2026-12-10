@@ -1,64 +1,62 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { Check, FilePen, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ChangeRequestDetail, ChangeRequestQueueItem, ChangeSet } from '@gomnang/domain/change-request.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
 import type { ProjectDetail } from '@gomnang/domain/types.ts'
-import { getChangeRequest, getProject, listPendingChangeRequests, reviewChangeRequest, toApiError, withDemoMode, type DemoMode } from '@/libs/api/index.ts'
-import { cn } from '@/libs/utils/cn.ts'
+import { getChangeRequest, getProject, listPendingChangeRequests, reviewChangeRequest, toApiError, type DemoMode } from '@/libs/api/index.ts'
 import { formatTime } from '@/libs/utils/date.ts'
-import { ErrorAlert, Field, LoadingState, SectionHeading, a11yProps, linkClass } from '@/presentation/components/index.ts'
+import { ApiErrorState, DemoSwitch, EmptyState, ErrorAlert, Field, LoadingState, a11yProps } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/presentation/components/ui/dialog.tsx'
 import { Textarea } from '@/presentation/components/ui/textarea.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
+import { useLoad } from '@/presentation/hooks/use-load.ts'
+import { useSavedWork } from '../hooks/use-saved-work.ts'
+import { SaveWorkButton } from './SaveWorkButton.tsx'
 
-export function ChangeRequestQueue({ mode }: { mode: DemoMode }) {
-  const [items, setItems] = useState<ChangeRequestQueueItem[] | null>(null)
-  const [loadError, setLoadError] = useState<ReturnType<typeof toApiError> | null>(null)
-  const [revision, setRevision] = useState(0)
-  const reload = () => setRevision((value) => value + 1)
+export function ChangeRequestQueue({ savedOnly = false }: { savedOnly?: boolean }) {
+  const { mode, user, state, reload } = useLoad(listPendingChangeRequests)
+  const work = useSavedWork(user?.id ?? '', mode, 'change')
   useEffect(() => {
-    let active = true
-    setItems(null)
-    setLoadError(null)
-    listPendingChangeRequests(mode).then(
-      (result) => { if (active) setItems(result.items) },
-      (failure) => { if (active) setLoadError(toApiError(failure)) },
-    )
-    return () => { active = false }
-  }, [mode, revision])
+    if (savedOnly && state.status === 'ok') {
+      const available = new Set(state.data.items.map((item) => item.id))
+      work.removeUnavailable(work.ids.filter((id) => !available.has(id)))
+    }
+  }, [savedOnly, state])
 
+  const items = state.status === 'ok' ? state.data.items.filter((item) => !savedOnly || work.ids.includes(item.id)) : []
   return (
-    <section aria-labelledby="change-requests-title" className="mt-10 space-y-3">
-      <SectionHeading id="change-requests-title">Đề nghị sửa chờ duyệt{items && ` (${items.length})`}</SectionHeading>
-      {loadError ? <><ErrorAlert error={loadError} /><Button variant="outline" onClick={reload}>Tải lại đề nghị</Button></>
-        : !items ? <LoadingState label="Đang tải hàng chờ đề nghị sửa…" />
-        : items.length === 0 ? <p className="text-sm text-muted-foreground">Không có đề nghị sửa chờ duyệt.</p> : null}
-      <ul className="grid gap-3 md:grid-cols-2">
-        {items?.map((r) => (
-          <li key={r.id} className="flex flex-col gap-2 rounded-2xl border bg-card p-4">
-            <Link href={withDemoMode(`/projects/${r.projectId}`, mode)} className={cn(linkClass, 'font-semibold')}>
-              {r.projectName}
-            </Link>
-            <p className="text-xs text-muted-foreground">
-              Gửi lúc {formatTime(r.createdAt)}
-            </p>
-            <CompareDialog request={r} mode={mode} onDone={reload} />
-          </li>
-        ))}
-      </ul>
-    </section>
+    <>
+      {!savedOnly && <DemoSwitch mode={mode} basePath="/verify/change-requests" />}
+      {state.status === 'loading' && <LoadingState label="Đang tải đề nghị sửa…" />}
+      {state.status === 'error' && <ApiErrorState error={state.error} onRetry={reload} />}
+      {state.status === 'ok' && (items.length ? (
+        <ul className="divide-y rounded-xl border bg-card">
+          {items.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+              <div className="min-w-0 space-y-1">
+                <p className="font-semibold wrap-anywhere">{r.projectName}</p>
+                <p className="text-sm text-muted-foreground">Gửi lúc {formatTime(r.createdAt)}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                <SaveWorkButton name={r.projectName} saved={work.ids.includes(r.id)} onChange={(saved) => work.setSaved(r.id, saved)} />
+                <CompareDialog request={r} mode={mode} onDone={reload} triggerLabel={savedOnly ? 'Mở lại' : 'So sánh và duyệt'} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <EmptyState title={savedOnly ? 'Chưa có đề nghị sửa đã lưu' : 'Không có đề nghị sửa chờ duyệt'} icon={<FilePen aria-hidden="true" />} />)}
+    </>
   )
 }
 
 const payoutText = (p: ChangeSet['payout'] | null) => (p ? `${findBank(p.bankCode)?.name ?? p.bankCode} · ${p.accountName} · ${p.accountNumber}` : '—')
 
 /** Bản đang công khai và bản đề nghị đặt cạnh nhau; chỉ những nhóm được đề nghị (đều là trường đổi) nên tô nổi cả dòng. */
-function CompareDialog({ request: r, mode, onDone }: { request: ChangeRequestQueueItem; mode: DemoMode; onDone: () => void }) {
+function CompareDialog({ request: r, mode, onDone, triggerLabel }: { request: ChangeRequestQueueItem; mode: DemoMode; onDone: () => Promise<void>; triggerLabel: string }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [project, setProject] = useState<ProjectDetail | null>(null)
@@ -96,6 +94,15 @@ function CompareDialog({ request: r, mode, onDone }: { request: ChangeRequestQue
   ] : []
   const canDecide = detail?.status === 'pending'
 
+  function closeDialog() {
+    setOpen(false)
+    clear()
+    setProject(null)
+    setDetail(null)
+    setLoadError(null)
+    setReason('')
+  }
+
   const decide = (decision: 'approve' | 'reject') =>
     run(
       async () => {
@@ -108,8 +115,8 @@ function CompareDialog({ request: r, mode, onDone }: { request: ChangeRequestQue
       },
       () => {
         toast.success(decision === 'approve' ? 'Đã duyệt, trang dự án đã cập nhật.' : 'Đã trả đề nghị cho chủ dự án.')
-        setOpen(false)
-        onDone()
+        closeDialog()
+        return onDone()
       },
     )
 
@@ -117,14 +124,14 @@ function CompareDialog({ request: r, mode, onDone }: { request: ChangeRequestQue
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) { clear(); setDetail(null); setLoadError(null) }
+        if (next) setOpen(true)
+        else closeDialog()
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" className="self-start">
+        <Button variant="outline" className="min-h-10">
           <FilePen aria-hidden="true" />
-          So sánh và duyệt
+          {triggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
@@ -154,7 +161,7 @@ function CompareDialog({ request: r, mode, onDone }: { request: ChangeRequestQue
           </table>
         </div>}
         <ErrorAlert error={loadError ?? error} />
-        {(loadError || error?.status === 409) && <Button variant="outline" onClick={() => { setOpen(false); onDone() }}>Tải lại đề nghị</Button>}
+        {(loadError || error?.status === 409) && <Button variant="outline" onClick={() => { closeDialog(); void onDone() }}>Tải lại đề nghị</Button>}
         <Field id={`change-review-${r.id}`} label="Lý do trả lại" hint="Bắt buộc khi trả lại. Chủ dự án sẽ đọc được.">
           <Textarea {...a11yProps(`change-review-${r.id}`, undefined, true)} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
