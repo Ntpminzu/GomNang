@@ -2,6 +2,8 @@
 
 ## Chuẩn hóa địa điểm dự án · SCRUM-22/23 và SCRUM-32/33
 
+Đã đồng bộ yêu cầu địa chỉ với [SRS v2.1](SRS/GomNang_SRS_v2.1_2026-12-09.docx) ngày 10/12/2026 tại DA-02–DA-05, DA-08, DA-13, dữ liệu dự án, API, Agent và các tiêu chí AC-SRS-03/06/14.
+
 **Trạng thái** · Contract ghi mới đã tích hợp trên nhánh `AN_thaydoidiadiem`. Danh mục `vn-2026-12-10` gồm 34 tỉnh/thành phố và 3.321 đơn vị cấp xã. [Kế hoạch và kiểm chứng](superpowers/plans/2026-12-10-chuan-hoa-dia-diem-du-an.md) · [SCRUM-22](https://phaman0301.atlassian.net/browse/SCRUM-22) · [SCRUM-23](https://phaman0301.atlassian.net/browse/SCRUM-23) · [SCRUM-32](https://phaman0301.atlassian.net/browse/SCRUM-32) · [SCRUM-33](https://phaman0301.atlassian.net/browse/SCRUM-33)
 
 | Endpoint | Hành vi |
