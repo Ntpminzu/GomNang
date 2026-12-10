@@ -1,0 +1,23 @@
+.hero {
+  --hero-surface: #153d35;
+  --hero-text: #fffaf0;
+  --hero-action: #ffecc8;
+
+  background-color: var(--hero-surface);
+  color: var(--hero-text);
+}
+
+.faqButton {
+  background-color: var(--hero-action);
+  color: var(--hero-surface);
+  transition: background-color 160ms ease-out;
+}
+
+.faqButton:hover {
+  background-color: var(--hero-text);
+}
+
+.faqButton:focus-visible {
+  outline: 2px solid var(--hero-text);
+  outline-offset: 4px;
+}

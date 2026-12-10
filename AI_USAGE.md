@@ -906,3 +906,8 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 
 - An duyệt 9 ô, nội dung ngắn theo chủ đề và FAQ mở từng câu. Codex viết 8 nhóm hướng dẫn, 19 câu trả lời, đồng bộ trang `/help` với tài liệu Markdown và chia sẻ nguồn trích dẫn với RAG. Rà tên nút, điều kiện thao tác và quyền xem ảnh bill với luồng hiện tại.
 - Typecheck BE/FE, 467 test Node và 7 ca Playwright trên Chrome qua. Kiểm đối chiếu 29 nguồn với Markdown và xác nhận giữ 4 đường dẫn cũ. Smoke bằng Ollama trên PGlite tạm cùng Guard fixture trả lời đúng 3 câu thử, dẫn 2 FAQ và 1 bài hướng dẫn liên quan. [Hướng dẫn sử dụng](docs/huong-dan-su-dung.md)
+
+### 11/12/2026 · Thiết kế lại trang Hướng dẫn
+
+- An yêu cầu thiết kế lại giao diện `/help` bằng UI UX Pro Max. Codex giữ nội dung đã duyệt và làm lại phần mở đầu, ô chủ đề, nhóm FAQ và trình bày các bước. ImageGen tạo ảnh minh hoạ hai tình nguyện viên Việt Nam đóng đồ quyên góp trong nắng chiều. [Ảnh minh hoạ WebP](fe/public/images/help-community.webp)
+- Typecheck FE và 7 ca Playwright Chat/Help trên Chrome qua. Kiểm tra bản tinh chỉnh cuối ở 5 kích thước desktop, tablet và điện thoại, gồm chế độ tối và giảm chuyển động. Kiểm tra mở FAQ từ URL, đóng mở bằng bàn phím và quay về chủ đề từ bài hướng dẫn trên điện thoại.
