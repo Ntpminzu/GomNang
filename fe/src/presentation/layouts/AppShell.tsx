@@ -8,28 +8,24 @@ import { getMyDashboard } from '../../libs/api/index.ts'
 import { isMockMode } from '../../libs/config/env.ts'
 import { ACCOUNT_LOCKED_NOTICE } from '../../libs/session/index.ts'
 import { cn } from '../../libs/utils/cn.ts'
+import { adminArea, postLoginPath, readNext, roleHome } from '../../libs/utils/redirect.ts'
 import { Button } from '../components/ui/button.tsx'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '../components/ui/sheet.tsx'
 import { AccountMenu } from '../modules/auth/components/AccountMenu.tsx'
 import { UserSwitcher } from '../modules/auth/index.ts'
 import { ChatWidget } from '../modules/chat/ChatWidget.tsx'
 import { SessionBoundary, useSession } from '../providers/SessionProvider.tsx'
+import { AdminShell } from './AdminShell.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
 
-type NavItem = { href: string; label: string; verifierOnly?: boolean; adminOnly?: boolean; userOnly?: boolean; authOnly?: boolean }
+type NavItem = { href: string; label: string; verifierOnly?: boolean; userOnly?: boolean; authOnly?: boolean }
 
 const NAV: NavItem[] = [
   { href: '/', label: 'Khám phá dự án' },
   { href: '/me', label: 'Việc của tôi', authOnly: true },
   { href: '/projects/new', label: 'Tạo dự án', userOnly: true },
   { href: '/verify', label: 'Hàng chờ xác minh', verifierOnly: true },
-  { href: '/admin/users', label: 'Quản lý tài khoản', adminOnly: true },
-  { href: '/admin/verifiers', label: 'Tài khoản kiểm duyệt', adminOnly: true },
   { href: '/me/reports', label: 'Báo cáo của tôi', userOnly: true },
-  { href: '/admin/reports', label: 'Báo cáo dự án', adminOnly: true },
-  { href: '/admin/projects', label: 'Quản lý dự án', adminOnly: true },
-  { href: '/admin/ai-usage', label: 'Mức sử dụng AI', adminOnly: true },
-  { href: '/admin/actions', label: 'Lịch sử quản trị', adminOnly: true },
   { href: '/help', label: 'Hướng dẫn' },
 ]
 
@@ -54,17 +50,25 @@ const isActive = (pathname: string, href: string) => (href === '/' ? pathname ==
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const wideDashboard = pathname === '/admin/ai-usage'
+  const area = adminArea(pathname)
   const router = useRouter()
   const { user, revision, ready, notice } = useSession()
+  const isAdmin = user?.role === 'admin'
+  const completingAuth = pathname === '/auth/callback'
+  const returnToAdmin = ready && isAdmin && !area && !completingAuth
   // SCRUM-68: tài khoản bị khóa giữa chừng thì đưa về màn đăng nhập, banner hiện ở đó.
   useEffect(() => {
     if (notice === ACCOUNT_LOCKED_NOTICE && !user && pathname !== '/login') router.replace('/login')
-  }, [notice, user, pathname, router])
-  const items = NAV.filter((item) => (!item.userOnly || user?.role === 'user') && (!item.verifierOnly || user?.role === 'verifier') && (!item.adminOnly || user?.role === 'admin') && (!item.authOnly || !!user))
-  const tasks = useTaskCount(user?.id, pathname)
-  const hideChat = pathname.startsWith('/admin') || ['/login', '/register', '/auth/callback', '/change-password'].includes(pathname)
+    else if (returnToAdmin) router.replace(pathname === '/login' ? postLoginPath('admin', readNext()) : roleHome('admin'))
+  }, [notice, user, pathname, returnToAdmin, router])
+  const items = NAV.filter((item) => (!item.userOnly || user?.role === 'user') && (!item.verifierOnly || user?.role === 'verifier') && (!item.authOnly || !!user))
+  const tasks = useTaskCount(isAdmin || area === 'workspace' ? undefined : user?.id, pathname)
+  const hideChat = ['/login', '/register', '/auth/callback', '/change-password'].includes(pathname)
   const [menuOpen, setMenuOpen] = useState(false)
+
+  if (area === 'workspace' || (isAdmin && completingAuth)) return children
+  if (isAdmin && area) return <AdminShell detail={area}>{children}</AdminShell>
+  if (returnToAdmin) return <main id="main" className="grid min-h-dvh place-items-center p-4"><p role="status">Đang mở khu quản trị…</p></main>
 
   const links = (onNavigate?: () => void) =>
     items.map((item) => (
@@ -100,7 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
 
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
-        <div className={cn('mx-auto flex h-16 w-full items-center gap-4 px-4', wideDashboard ? 'lg:px-8 2xl:px-10' : 'max-w-6xl')}>
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4">
           <Link href="/" className="flex shrink-0 items-center gap-2 font-bold tracking-wide">
             <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-sun/90 text-foreground shadow-sm">
               <Sun className="size-5" />
@@ -110,7 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          <nav aria-label="Điều hướng chính" className={cn('hidden items-center gap-1', user?.role !== 'admin' && 'lg:flex')}>
+          <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
             {links()}
           </nav>
 
@@ -124,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Button
                   variant="ghost"
                   size="icon-lg"
-                  className={cn('relative', user?.role !== 'admin' && 'lg:hidden')}
+                  className="relative lg:hidden"
                   aria-label={tasks > 0 ? `Mở menu, ${tasks} việc đang chờ` : 'Mở menu'}
                 >
                   <Menu />
@@ -155,7 +159,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main id="main" className={cn('mx-auto w-full min-w-0 px-4 pt-8 pb-20', wideDashboard ? 'lg:px-8 2xl:px-10' : 'max-w-6xl')}>
+      <main id="main" className="mx-auto w-full min-w-0 max-w-6xl px-4 pt-8 pb-20">
         <SessionBoundary>{children}</SessionBoundary>
       </main>
 

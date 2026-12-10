@@ -66,7 +66,7 @@ export function AccountMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild><Link href={`/u/${user.id}`}>Hồ sơ của tôi</Link></DropdownMenuItem>
+        {user.role !== 'admin' && <DropdownMenuItem asChild><Link href={`/u/${user.id}`}>Hồ sơ của tôi</Link></DropdownMenuItem>}
         {user.role === 'verifier' && <DropdownMenuItem asChild><Link href="/change-password">Đổi mật khẩu</Link></DropdownMenuItem>}
         <DropdownMenuItem variant="destructive" disabled={busy} onSelect={(event) => {
           event.preventDefault()

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { completeGoogleOnce, confirmGoogleLink } from '@/libs/api/http/auth.ts'
 import { toApiError, type ApiError } from '@/libs/api/errors.ts'
-import { safeNext } from '@/libs/utils/redirect.ts'
+import { postLoginPath } from '@/libs/utils/redirect.ts'
 import { initializeSession, getSessionSnapshot } from '@/libs/session/index.ts'
 import { ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
 import { Input } from '@/presentation/components/ui/input.tsx'
@@ -28,7 +28,7 @@ export default function GoogleCallbackPage() {
         let saved: { userId?: string; next?: string } = {}
         try { saved = JSON.parse(sessionStorage.getItem('gomnang.oauthReturn.v1') || '{}') } catch {}
         const current = getSessionSnapshot()
-        if (current.user && current.user.id === saved.userId) router.replace(safeNext(saved.next || '/'))
+        if (current.user && current.user.id === saved.userId) router.replace(postLoginPath(current.user.role, saved.next || '/'))
         else { setError(toApiError(new Error('Phiên đã thay đổi hoặc chưa kiểm tra được. Vui lòng đăng nhập lại.'))); setBusy(false) }
       })
       return () => { cancelled = true }
@@ -39,7 +39,7 @@ export default function GoogleCallbackPage() {
     }
     completeGoogleOnce().then((result) => {
       if (cancelled) return
-      if (result.status === 'authenticated') router.replace(safeNext(result.next))
+      if (result.status === 'authenticated') router.replace(postLoginPath(result.user.role, result.next || '/'))
       else { setLinkRequired(true); setBusy(false) }
     }, (err) => { if (!cancelled) { setError(toApiError(err)); setBusy(false) } })
     return () => { cancelled = true }
@@ -48,7 +48,7 @@ export default function GoogleCallbackPage() {
     event.preventDefault()
     if (!confirmed) return
     setBusy(true); setError(null)
-    try { const result = await confirmGoogleLink(password); router.replace(safeNext(result.next)) }
+    try { const result = await confirmGoogleLink(password); router.replace(postLoginPath(result.user.role, result.next || '/')) }
     catch (err) { setError(toApiError(err)); setBusy(false) }
   }
   return <AuthCard title={linkRequired ? 'Xác nhận liên kết tài khoản' : 'Đăng nhập Google'} description={linkRequired ? 'Email này đã có tài khoản GomNang. Nhập mật khẩu cũ để giữ đúng tài khoản và dữ liệu của bạn.' : 'Đang hoàn tất đăng nhập của bạn.'} footer={<Link href="/login" className="underline">Về trang đăng nhập</Link>}>

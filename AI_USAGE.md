@@ -911,3 +911,9 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 
 - An yêu cầu thiết kế lại giao diện `/help` bằng UI UX Pro Max. Codex giữ nội dung đã duyệt và làm lại phần mở đầu, ô chủ đề, nhóm FAQ và trình bày các bước. ImageGen tạo ảnh minh hoạ hai tình nguyện viên Việt Nam đóng đồ quyên góp trong nắng chiều. [Ảnh minh hoạ WebP](fe/public/images/help-community.webp)
 - Typecheck FE và 7 ca Playwright Chat/Help trên Chrome qua. Kiểm tra bản tinh chỉnh cuối ở 5 kích thước desktop, tablet và điện thoại, gồm chế độ tối và giảm chuyển động. Kiểm tra mở FAQ từ URL, đóng mở bằng bàn phím và quay về chủ đề từ bài hướng dẫn trên điện thoại.
+
+### 11/12/2026 · Giao diện quản trị Gom Nắng
+
+- An duyệt khung Admin riêng, Tổng quan ưu tiên báo cáo chờ và phạm vi chỉnh code frontend. Codex dùng UI UX Pro Max để thiết kế thanh điều hướng, Tổng quan lấy số liệu từ API Admin hiện có và đồng bộ sáu màn hình quản lý. Rà soát bàn phím sau thao tác khóa hoặc mở khóa khi kết quả lọc loại tài khoản khỏi bảng.
+- Typecheck FE và 52 test Node qua. Có 24 ca Playwright đạt qua hai lượt, gồm ca đo lại bảng AI theo chiều rộng vùng nội dung và ca khóa tài khoản rồi kiểm tra focus. Kiểm tra bảy màn Admin ở 375, 812 và 1440 px với dữ liệu thử nghiệm, gồm điều hướng thu gọn và giao diện tối.
+- An muốn Admin tập trung vào khung quản trị. Codex sửa điểm đến sau đăng nhập và đưa các tuyến cộng đồng về `/admin` cho vai Admin. Chi tiết dự án và hồ sơ phục vụ tra cứu mở trong khung quản trị. Typecheck FE, 52 test Node và 19 ca Playwright qua, gồm ca hồi quy đăng nhập có đường dẫn trở về và mở trực tiếp trang công khai.

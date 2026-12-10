@@ -1,2 +1,1 @@
-import { redirect } from 'next/navigation'
-export default function Page() { redirect('/admin/verifiers') }
+export { default } from '@/presentation/modules/admin/pages/AdminOverviewPage.tsx'

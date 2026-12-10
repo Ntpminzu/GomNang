@@ -417,7 +417,7 @@ test('Admin: tài khoản, báo cáo, dự án, nhật ký và theo dõi AI', as
   await page.keyboard.press('Escape')
   await step(page, R, J, 'Xử lý báo cáo dự án: bỏ qua có lý do', async () => {
     await page.goto('/admin/reports')
-    const row = page.getByRole('listitem').filter({ hasText: `Địa điểm phát quà cần ghi rõ hơn ${RUN}.` })
+    const row = page.getByRole('row').filter({ hasText: `Địa điểm phát quà cần ghi rõ hơn ${RUN}.` })
     await expect(row).toBeVisible()
     await page.screenshot({ path: join(OUT, 'a06a-bao-cao.png') })
     await row.getByRole('button', { name: 'Bỏ qua' }).click()
@@ -442,7 +442,7 @@ test('Admin: tài khoản, báo cáo, dự án, nhật ký và theo dõi AI', as
   await step(page, R, J, 'Tra lịch sử quản trị chỉ ghi thêm', async () => {
     await page.goto('/admin/actions')
     await expect(page.getByRole('heading', { name: 'Lịch sử quản trị' })).toBeVisible()
-    await expect(page.getByRole('listitem').filter({ hasText: /Khóa tài khoản|Ẩn dự án/ }).first()).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: /Khóa tài khoản|Ẩn dự án/ }).first()).toBeVisible()
   }, 'a09-lich-su-quan-tri')
   await step(page, R, J, 'Theo dõi hoạt động AI: thẻ số liệu, bảng hoạt động và chi tiết lượt', async () => {
     await page.goto('/admin/ai-usage')

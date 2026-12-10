@@ -47,7 +47,9 @@ export default function ProjectDetailPage() {
 
   return (
     <>
-      <BackLink href={withDemoMode('/', mode)}>Về danh sách dự án</BackLink>
+      {user?.role === 'admin'
+        ? <BackLink href="/admin/projects">Về quản lý dự án</BackLink>
+        : <BackLink href={withDemoMode('/', mode)}>Về danh sách dự án</BackLink>}
       <DemoSwitch mode={mode} basePath={`/projects/${id}`} />
       {state.status === 'loading' && <LoadingState label="Đang tải thông tin dự án…" />}
       {state.status === 'error' && <ApiErrorState error={state.error} onRetry={reload} />}

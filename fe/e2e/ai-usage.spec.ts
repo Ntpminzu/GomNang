@@ -5,7 +5,7 @@ import type { AdminAiActivityPage } from '@gomnang/domain/ai-usage.ts'
 
 test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers() })
 test.afterAll(stopLocalServers)
-async function login(page: Page, email = 'admin@e2e.test', home = '/admin/verifiers') {
+async function login(page: Page, email = 'admin@e2e.test', home = '/admin') {
   await page.goto('/login')
   await page.getByLabel(/^Email/).fill(email)
   await page.getByLabel(/^Mật khẩu/).fill(E2E_PASSWORD)
@@ -41,7 +41,12 @@ test('admin filters activity, retries a failed load and uses the mobile layout',
   await page.setViewportSize({ width: 1920, height: 1000 })
   const table = page.getByRole('table')
   const tableRegion = page.locator('[data-slot="table-container"]').filter({ has: table })
-  expect((await table.boundingBox())!.width).toBeGreaterThan(1700)
+  await expect(page.getByRole('navigation', { name: 'Điều hướng quản trị' })).toBeVisible()
+  const contentWidth = await page.getByRole('main').evaluate((main) => {
+    const style = getComputedStyle(main)
+    return main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+  })
+  expect((await table.boundingBox())!.width).toBeGreaterThanOrEqual(contentWidth - 2)
   expect(await tableRegion.evaluate(node => node.scrollWidth === node.clientWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('ai-activity-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 375, height: 812 })

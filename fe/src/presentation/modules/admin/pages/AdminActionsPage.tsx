@@ -2,17 +2,18 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Eye, EyeOff, UserPlus, type LucideIcon } from 'lucide-react'
+import { Eye, EyeOff, Lock, LockOpen, UserPlus, type LucideIcon } from 'lucide-react'
 import { ADMIN_ACTIONS, type AdminAction, type AdminActionEntry, type AdminPage } from '@gomnang/domain/admin.ts'
 import { request } from '@/libs/api/client.ts'
 import { formatTime } from '@/libs/utils/date.ts'
 import { cn } from '@/libs/utils/cn.ts'
-import { ApiErrorState, EmptyState, Field, LoadingState, PageHeader, linkClass, toneClass, type Tone } from '@/presentation/components/index.ts'
+import { ApiErrorState, EmptyState, Field, linkClass, toneClass, type Tone } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { Input } from '@/presentation/components/ui/input.tsx'
 import { NativeSelect, NativeSelectOption } from '@/presentation/components/ui/native-select.tsx'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/presentation/components/ui/table.tsx'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
-import { AdminGate, Pager } from '../components/AdminParts.tsx'
+import { AdminGate, AdminLoading, AdminPageHeader, AdminToolbar, Pager } from '../components/AdminParts.tsx'
 import { toQuery, useUrlFilters } from '../hooks/use-url-filters.ts'
 
 type TargetType = AdminActionEntry['target']['type']
@@ -20,8 +21,8 @@ const ACTION: Record<AdminAction, { label: string; Icon: LucideIcon; tone: Tone 
   project_hidden: { label: 'Ẩn dự án', Icon: EyeOff, tone: 'danger' },
   project_restored: { label: 'Khôi phục dự án', Icon: Eye, tone: 'success' },
   verifier_created: { label: 'Cấp tài khoản kiểm duyệt', Icon: UserPlus, tone: 'primary' },
-  user_locked: { label: 'Khóa tài khoản', Icon: EyeOff, tone: 'danger' },
-  user_unlocked: { label: 'Mở khóa tài khoản', Icon: Eye, tone: 'success' },
+  user_locked: { label: 'Khóa tài khoản', Icon: Lock, tone: 'danger' },
+  user_unlocked: { label: 'Mở khóa tài khoản', Icon: LockOpen, tone: 'success' },
 }
 const TARGET_LABEL: Record<TargetType, string> = { project: 'Dự án', user: 'Tài khoản' }
 const TARGET_TYPES = Object.keys(TARGET_LABEL) as TargetType[]
@@ -66,40 +67,51 @@ function ActionLog() {
   const filtered = Boolean(filters.action || filters.targetType || filters.from || filters.to)
 
   return (
-    <div className="space-y-6">
-      <PageHeader eyebrow="Quản trị" title="Lịch sử quản trị" description="Mọi thao tác của quản trị viên đều được ghi lại kèm lý do và không sửa được. Mới nhất ở trên cùng." />
+    <div className="min-w-0 space-y-6">
+      <AdminPageHeader title="Lịch sử quản trị" description="Mọi thao tác của quản trị viên đều được ghi lại kèm lý do và không sửa được. Mới nhất ở trên cùng." />
 
-      <div role="search" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field id="filter-action" label="Thao tác">
-          <NativeSelect id="filter-action" className="h-10 w-full" value={filters.action} onChange={(e) => change({ action: e.target.value })}>
-            <NativeSelectOption value="">Mọi thao tác</NativeSelectOption>
-            {ADMIN_ACTIONS.map((a) => (
-              <NativeSelectOption key={a} value={a}>
-                {ACTION[a].label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field id="filter-target" label="Đối tượng">
-          <NativeSelect id="filter-target" className="h-10 w-full" value={filters.targetType} onChange={(e) => change({ targetType: e.target.value })}>
-            <NativeSelectOption value="">Mọi đối tượng</NativeSelectOption>
-            {TARGET_TYPES.map((t) => (
-              <NativeSelectOption key={t} value={t}>
-                {TARGET_LABEL[t]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field id="filter-from" label="Từ ngày">
-          <Input id="filter-from" type="date" className="h-10" value={filters.from} max={filters.to || undefined} onChange={(e) => change({ from: e.target.value })} />
-        </Field>
-        <Field id="filter-to" label="Đến ngày" error={rangeError}>
-          <Input id="filter-to" type="date" className="h-10" aria-invalid={badRange || undefined} value={filters.to} min={filters.from || undefined} onChange={(e) => change({ to: e.target.value })} />
-        </Field>
-      </div>
+      <AdminToolbar>
+        <div role="search" aria-label="Bộ lọc lịch sử quản trị" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Field id="filter-action" label="Thao tác">
+            <NativeSelect id="filter-action" className="h-11 w-full" value={filters.action} onChange={(e) => change({ action: e.target.value })}>
+              <NativeSelectOption value="">Mọi thao tác</NativeSelectOption>
+              {ADMIN_ACTIONS.map((a) => (
+                <NativeSelectOption key={a} value={a}>
+                  {ACTION[a].label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field id="filter-target" label="Đối tượng">
+            <NativeSelect id="filter-target" className="h-11 w-full" value={filters.targetType} onChange={(e) => change({ targetType: e.target.value })}>
+              <NativeSelectOption value="">Mọi đối tượng</NativeSelectOption>
+              {TARGET_TYPES.map((t) => (
+                <NativeSelectOption key={t} value={t}>
+                  {TARGET_LABEL[t]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field id="filter-from" label="Từ ngày">
+            <Input id="filter-from" type="date" className="h-11" value={filters.from} max={filters.to || undefined} onChange={(e) => change({ from: e.target.value })} />
+          </Field>
+          <Field id="filter-to" label="Đến ngày" error={rangeError}>
+            <Input
+              id="filter-to"
+              type="date"
+              className="h-11"
+              aria-invalid={badRange || undefined}
+              aria-describedby={rangeError ? 'filter-to-error' : undefined}
+              value={filters.to}
+              min={filters.from || undefined}
+              onChange={(e) => change({ to: e.target.value })}
+            />
+          </Field>
+        </div>
+      </AdminToolbar>
 
       {state.status === 'error' && <ApiErrorState error={state.error} onRetry={reload} />}
-      {state.status === 'loading' && !result && !badRange && <LoadingState label="Đang tải lịch sử…" />}
+      {state.status === 'loading' && !result && !badRange && <AdminLoading label="Đang tải lịch sử…" />}
       {state.status !== 'error' && result && !badRange && (
         <>
           {result.items.length === 0 ? (
@@ -111,11 +123,33 @@ function ActionLog() {
               )}
             </EmptyState>
           ) : (
-            <ol aria-busy={refreshing} className={cn('divide-y rounded-xl border bg-card transition-opacity', refreshing && 'opacity-60')}>
-              {result.items.map((a) => (
-                <ActionRow key={a.id} action={a} />
-              ))}
-            </ol>
+            <div
+              role="region"
+              aria-label="Bảng lịch sử quản trị"
+              aria-busy={refreshing}
+              tabIndex={0}
+              className={cn(
+                'overflow-x-auto rounded-xl border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-opacity [&>[data-slot=table-container]]:overflow-visible',
+                refreshing && 'opacity-60',
+              )}
+            >
+              <Table aria-label="Thao tác quản trị" className="min-w-[48rem] table-fixed [&_td]:px-4 [&_td]:py-3 [&_td]:align-top [&_td]:whitespace-normal [&_th]:px-4">
+                <TableHeader className="bg-muted/45">
+                  <TableRow>
+                    <TableHead scope="col" className="w-1/4">Thao tác</TableHead>
+                    <TableHead scope="col" className="w-1/5">Đối tượng</TableHead>
+                    <TableHead scope="col" className="w-[15%]">Người thực hiện</TableHead>
+                    <TableHead scope="col" className="w-[15%]">Thời điểm</TableHead>
+                    <TableHead scope="col" className="w-1/4">Lý do</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {result.items.map((a) => (
+                    <ActionRow key={a.id} action={a} />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
           <Pager page={result.page} totalPages={result.totalPages} busy={refreshing} label="Phân trang lịch sử quản trị" onPage={(page) => change({ page: String(page) })} />
         </>
@@ -128,39 +162,43 @@ function ActionRow({ action: a }: { action: AdminActionEntry }) {
   const { label, Icon, tone } = ACTION[a.action]
   const changed = a.before || a.after
   return (
-    <li className="flex gap-3 p-4">
-      <span aria-hidden="true" className={cn('grid size-9 shrink-0 place-items-center rounded-lg', toneClass[tone])}>
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm">
-          <span className="font-medium">{label}</span>
-          {' · '}
-          {TARGET_LABEL[a.target.type]}{' '}
-          <Link href={a.target.type === 'project' ? `/projects/${encodeURIComponent(a.target.id)}` : `/u/${encodeURIComponent(a.target.id)}`} className={cn(linkClass, 'break-words')}>
-            {a.target.name}
-          </Link>
-        </p>
-        {a.reason && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">Lý do: {a.reason}</p>}
-        <p className="text-xs text-muted-foreground">
-          <time dateTime={a.at}>{formatTime(a.at)}</time> · bởi {a.actor.name}
-        </p>
+    <TableRow>
+      <TableCell>
+        <div className="flex items-start gap-2.5">
+          <span aria-hidden="true" className={cn('grid size-8 shrink-0 place-items-center rounded-md', toneClass[tone])}>
+            <Icon className="size-4" />
+          </span>
+          <span className="py-1.5 font-medium [overflow-wrap:anywhere]">{label}</span>
+        </div>
+      </TableCell>
+      <TableCell>
+        <Link href={a.target.type === 'project' ? `/projects/${encodeURIComponent(a.target.id)}` : `/u/${encodeURIComponent(a.target.id)}`} className={cn(linkClass, '[overflow-wrap:anywhere]')}>
+          {a.target.name}
+        </Link>
+        <p className="mt-0.5 text-xs text-muted-foreground">{TARGET_LABEL[a.target.type]}</p>
+      </TableCell>
+      <TableCell className="[overflow-wrap:anywhere]">{a.actor.name}</TableCell>
+      <TableCell className="text-muted-foreground tabular-nums">
+        <time dateTime={a.at}>{formatTime(a.at)}</time>
+      </TableCell>
+      <TableCell>
+        <p className="whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">{a.reason || '—'}</p>
         {changed && (
-          <details className="text-xs">
-            <summary className="cursor-pointer py-1 text-primary">Xem trạng thái trước và sau</summary>
-            <dl className="mt-1 grid gap-2 sm:grid-cols-2">
+          <details className="mt-1 text-xs">
+            <summary className="cursor-pointer rounded-sm py-2 font-medium text-primary focus-visible:outline-2 focus-visible:outline-ring">Xem trạng thái trước và sau</summary>
+            <dl className="space-y-2">
               <div>
                 <dt className="font-medium">Trước</dt>
-                <dd><pre className="overflow-x-auto rounded-md bg-muted p-2">{JSON.stringify(a.before, null, 2)}</pre></dd>
+                <dd><pre className="mt-1 rounded-md bg-muted p-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{JSON.stringify(a.before, null, 2)}</pre></dd>
               </div>
               <div>
                 <dt className="font-medium">Sau</dt>
-                <dd><pre className="overflow-x-auto rounded-md bg-muted p-2">{JSON.stringify(a.after, null, 2)}</pre></dd>
+                <dd><pre className="mt-1 rounded-md bg-muted p-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{JSON.stringify(a.after, null, 2)}</pre></dd>
               </div>
             </dl>
           </details>
         )}
-      </div>
-    </li>
+      </TableCell>
+    </TableRow>
   )
 }

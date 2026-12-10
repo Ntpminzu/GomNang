@@ -9,7 +9,7 @@ import { isMockMode } from '@/libs/config/env.ts'
 import { toApiError, type ApiError } from '@/libs/api/errors.ts'
 import { ACCOUNT_LOCKED_NOTICE, DEMO_ACCOUNTS, beginAuthentication, saveSessionIfCurrent } from '@/libs/session/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
-import { readNext, safeNext, roleHome } from '@/libs/utils/redirect.ts'
+import { postLoginPath, readNext } from '@/libs/utils/redirect.ts'
 import { useSession } from '@/presentation/providers/SessionProvider.tsx'
 import { ErrorAlert, Field, a11yProps, linkClass } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
@@ -51,7 +51,7 @@ export default function LoginPage() {
     try {
       const result = await action()
       saveSessionIfCurrent(revision, result.user, result.token)
-      router.push(readNext() ? safeNext(readNext()) : roleHome(result.user.role))
+      router.push(postLoginPath(result.user.role, readNext()))
     } catch (err) {
       setError(toApiError(err))
       setBusy(null)

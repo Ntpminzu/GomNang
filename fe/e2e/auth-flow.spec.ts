@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
+import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
 import { startLocalServers, stopLocalServers } from './local-servers.ts'
 import { E2E_PASSWORD } from './fixtures.ts'
 test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers() })
 test.afterAll(stopLocalServers)
-async function login(page: Page, email: string, password = E2E_PASSWORD) {
-  await page.goto('/login')
+async function login(page: Page, email: string, password = E2E_PASSWORD, next?: string) {
+  await page.goto(next ? `/login?next=${encodeURIComponent(next)}` : '/login')
   await page.getByLabel(/^Email/).fill(email)
   await page.getByLabel(/^Mật khẩu/).fill(password)
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
@@ -18,6 +19,11 @@ async function openLogout(page: Page) {
 }
 test('admin creates verifier; reviewer can work immediately and optionally change password', async ({ page }, info) => {
   await login(page, 'admin@e2e.test')
+  await expect(page).toHaveURL(/\/admin$/)
+  await expect(page.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible()
+  await expect(page.getByText('Báo cáo chờ xử lý', { exact: true })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('admin-overview.png'), animations: 'disabled' })
+  await page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('link', { name: 'Tài khoản kiểm duyệt' }).click()
   await expect(page).toHaveURL(/\/admin\/verifiers$/)
   await page.getByLabel(/^Họ và tên/).fill('Verifier Browser')
   await page.getByLabel(/^Email người kiểm duyệt/).fill('browser-verifier@e2e.test')
@@ -28,6 +34,11 @@ test('admin creates verifier; reviewer can work immediately and optionally chang
   await page.setViewportSize({ width: 375, height: 812 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('admin-verifiers-mobile.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Mở điều hướng quản trị' }).click()
+  const adminMenu = page.getByRole('dialog', { name: 'Điều hướng quản trị' })
+  await expect(adminMenu.getByRole('link', { name: 'Tài khoản kiểm duyệt' })).toHaveAttribute('aria-current', 'page')
+  await page.keyboard.press('Escape')
+  await expect(adminMenu).toBeHidden()
   await openLogout(page)
   await login(page, 'browser-verifier@e2e.test')
   await expect(page).toHaveURL(/\/verify$/)
@@ -62,9 +73,54 @@ test('Google callback cookie passes through Next rewrite and completes once as o
   await page.reload()
   await expect(page.getByRole('button', { name: 'Tài khoản: Google E2E' })).toBeVisible()
 })
+test('admin overview can retry one unavailable total without hiding the reports queue', async ({ page }) => {
+  const hiddenTotal = '**/api/admin/projects?hidden=true*'
+  await page.route(hiddenTotal, route => route.fulfill({ status: 503, json: { error: { code: 'TEST_FAILURE', message: 'Thử lại.' } } }))
+  await login(page, 'admin@e2e.test')
+  const hiddenCard = page.getByRole('region', { name: 'Dự án bị ẩn' })
+  const retry = hiddenCard.getByRole('button', { name: 'Thử lại: Dự án bị ẩn' })
+  await expect(retry).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Báo cáo chờ xử lý' }).getByText('0', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Mở hàng chờ' })).toHaveAttribute('href', '/admin/reports?status=pending')
+  await page.unroute(hiddenTotal)
+  await retry.click()
+  await expect(hiddenCard.getByText('0', { exact: true })).toBeVisible()
+  await expect(retry).toHaveCount(0)
+})
+
+test('admin returns to the workspace from public links and can inspect project and account details there', async ({ page }) => {
+  await login(page, 'admin@e2e.test', E2E_PASSWORD, '/')
+  await expect(page).toHaveURL(/\/admin$/)
+  const adminNav = page.getByRole('navigation', { name: 'Điều hướng quản trị' })
+  await expect(adminNav).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Về trang cộng đồng' })).toHaveCount(0)
+
+  for (const path of ['/', '/me', '/help', '/projects/new']) {
+    await page.goto(path)
+    await expect(page).toHaveURL(/\/admin$/)
+    await expect(page.getByRole('navigation', { name: 'Điều hướng chính', exact: true })).toHaveCount(0)
+  }
+
+  await page.goto(`/projects/${DEMO_IDS.projects.hoaMai}`)
+  await expect(page.getByRole('heading', { name: /mái ấm Hoa Mai/i })).toBeVisible()
+  await expect(adminNav.getByRole('link', { name: 'Quản lý dự án' })).toHaveAttribute('aria-current', 'location')
+  await page.getByRole('link', { name: 'Về quản lý dự án' }).click()
+  await expect(page).toHaveURL(/\/admin\/projects$/)
+
+  await page.goto(`/u/${DEMO_IDS.users.an}`)
+  await expect(page.getByRole('heading', { name: /Bảo An/ })).toBeVisible()
+  await expect(adminNav.getByRole('link', { name: 'Quản lý tài khoản' })).toHaveAttribute('aria-current', 'location')
+
+  await openLogout(page)
+  await expect(page.getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible()
+  await login(page, 'admin@e2e.test', E2E_PASSWORD, '/admin/users?role=user')
+  await expect(page).toHaveURL(/\/admin\/users\?role=user$/)
+  await expect(page.getByLabel('Vai trò')).toHaveValue('user')
+})
+
 test('logout failure keeps session and supports retry; acknowledged logout revokes token', async ({ page }) => {
   await login(page, 'admin@e2e.test')
-  await expect(page).toHaveURL(/\/admin\/verifiers$/)
+  await expect(page).toHaveURL(/\/admin$/)
   const copied = await token(page)
   await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'TEST_FAILURE', message: 'Thử lại.' } }) }))
   await openLogout(page)
