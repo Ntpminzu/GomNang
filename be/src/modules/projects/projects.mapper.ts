@@ -22,6 +22,8 @@ export const toProjectRow = (p: typeof projects.$inferSelect): ProjectRow => ({
   goal: p.goal,
   beneficiaryGroup: p.beneficiaryGroup,
   location: p.location,
+  wardCode: p.wardCode,
+  addressDetail: p.addressDetail,
   startDate: p.startDate,
   endDate: p.endDate,
   status: p.status,

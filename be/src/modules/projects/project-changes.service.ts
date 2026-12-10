@@ -3,7 +3,8 @@ import { canViewProject, requireProjectUser } from '@gomnang/domain/rules.ts'
 import { ACCEPTING_STATUSES, PUBLIC_PROJECT_STATUSES, type ProjectRow, type UserRow } from '@gomnang/domain/types.ts'
 import { validateNeedTargetQty, validatePayout, validateProjectGoal } from '@gomnang/domain/validate-project.ts'
 import { toNeedItems } from '@gomnang/domain/views.ts'
-import type { ChangeProjectInput, ChangeRequestSnapshot, ReviewChangeInput } from '@gomnang/domain/project-changes.ts'
+import type { ChangeProjectInput, ChangeRequestSnapshot, ReviewChangeInput, StoredProjectChange } from '@gomnang/domain/project-changes.ts'
+import { hasCompleteProjectAddress, normalizeProjectAddress, readProjectAddress, type ProjectLocationSnapshot } from '@gomnang/domain/project-address.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import type { Exec } from '../../infrastructure/database/client.ts'
 import type { ProjectsDeps } from './projects.types.ts'
@@ -13,6 +14,22 @@ import { latestPayoutVersion, samePayout, saveApprovedPayoutChange } from './pro
 const missingProject = () => new HttpError(404, 'PROJECT_NOT_FOUND', 'Không tìm thấy dự án.')
 const missingRequest = () => new HttpError(404, 'CHANGE_REQUEST_NOT_FOUND', 'Không tìm thấy đề nghị sửa.')
 const notPending = () => new HttpError(409, 'CHANGE_REQUEST_NOT_PENDING', 'Đề nghị sửa đã được xử lý.')
+const contentChanged = () => new HttpError(409, 'PROJECT_CONTENT_CHANGED', 'Bản công khai đã đổi. Hãy gửi đề nghị mới.')
+
+function addressFields(snapshot?: ProjectLocationSnapshot) {
+  return snapshot && {
+    location: snapshot.location,
+    wardCode: snapshot.address?.wardCode ?? null,
+    addressDetail: snapshot.address?.detail ?? null,
+  }
+}
+
+function equalSnapshots(expected: ChangeRequestSnapshot, actual: ChangeRequestSnapshot) {
+  const { address: expectedAddress, ...expectedFields } = expected
+  const { address: actualAddress, ...actualFields } = actual
+  return isDeepStrictEqual(expectedFields, actualFields) &&
+    isDeepStrictEqual(addressFields(expectedAddress), addressFields(actualAddress))
+}
 
 async function lockVisibleProject(deps: ProjectsDeps, exec: Exec, projectId: string, viewer: UserRow) {
   const project = await deps.projects.findProject(exec, projectId, { lock: true })
@@ -40,6 +57,18 @@ async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectR
   expectedBefore?: ChangeRequestSnapshot) {
   const errors: Record<string, string> = {}
   const before: ChangeRequestSnapshot = {}
+  const { address, ...fields } = patch
+  const proposed: StoredProjectChange = fields
+  const currentAddress = readProjectAddress(project.wardCode, project.addressDetail)
+  if (address) {
+    before.address = { location: project.location, address: currentAddress }
+    const normalized = normalizeProjectAddress(address)
+    if (normalized.ok) proposed.address = { location: normalized.location, address: normalized.address }
+    else if (expectedBefore) throw contentChanged()
+    else Object.assign(errors, normalized.errors)
+  } else if (!expectedBefore && !hasCompleteProjectAddress(currentAddress)) {
+    errors.address = 'Hãy bổ sung địa chỉ dự án trước khi gửi đề nghị.'
+  }
   if (patch.goal !== undefined) {
     before.goal = project.goal
     const goalError = validateProjectGoal(patch.goal)
@@ -73,17 +102,16 @@ async function validatedChange(deps: ProjectsDeps, exec: Exec, project: ProjectR
     }
   }
   if (Object.keys(errors).length) throw new HttpError(422, 'VALIDATION_FAILED', 'Đề nghị sửa chưa hợp lệ.', errors)
-  if (expectedBefore && !isDeepStrictEqual(expectedBefore, before)) {
-    throw new HttpError(409, 'PROJECT_CONTENT_CHANGED', 'Bản công khai đã đổi. Hãy gửi đề nghị mới.')
-  }
+  if (expectedBefore && !equalSnapshots(expectedBefore, before)) throw contentChanged()
   const payoutChanged = !!patch.payout && !samePayout(before.payout, patch.payout)
   const verified = patch.payout ? await latestPayoutVersion(exec, project.id) : null
   const needsAttestation = !!patch.payout && !samePayout(verified, patch.payout)
-  const differs = patch.goal !== before.goal || !isDeepStrictEqual(before.needItems, patch.needItems)
+  const differs = patch.goal !== before.goal || !isDeepStrictEqual(before.needItems, patch.needItems) ||
+    !isDeepStrictEqual(addressFields(before.address), addressFields(proposed.address))
   if (!differs && !payoutChanged && !needsAttestation) {
     throw new HttpError(422, 'VALIDATION_FAILED', 'Hãy thay đổi ít nhất một trường.')
   }
-  return { before, payoutChanged, needsAttestation }
+  return { before, proposed, payoutChanged, needsAttestation }
 }
 
 export async function requestChange(deps: ProjectsDeps, projectId: string, patch: ChangeProjectInput, viewer: UserRow) {
@@ -91,8 +119,8 @@ export async function requestChange(deps: ProjectsDeps, projectId: string, patch
     const project = await lockVisibleProject(deps, tx, projectId, viewer)
     ownerOnly(project, viewer)
     assertOpen(project)
-    const { before } = await validatedChange(deps, tx, project, patch)
-    const inserted = await requests.insertChangeRequest(tx, { projectId, requestedBy: viewer.id, before, proposed: patch })
+    const { before, proposed } = await validatedChange(deps, tx, project, patch)
+    const inserted = await requests.insertChangeRequest(tx, { projectId, requestedBy: viewer.id, before, proposed })
     if (!inserted) throw new HttpError(409, 'CHANGE_REQUEST_PENDING', 'Dự án đã có đề nghị đang chờ.')
     return requests.changeDetail(tx, inserted)
   })
@@ -134,11 +162,19 @@ export async function settleChange(deps: ProjectsDeps, projectId: string, reques
     let payoutUpdate: Awaited<ReturnType<typeof validatedChange>> | null = null
     if (approved) {
       assertOpen(project)
-      payoutUpdate = await validatedChange(deps, tx, project, row.proposed, row.before)
+      const { address, ...patch } = row.proposed
+      if (address && !address.address?.detail) throw contentChanged()
+      const selection = address?.address
+      payoutUpdate = await validatedChange(deps, tx, project, {
+        ...patch,
+        address: selection?.detail
+          ? { provinceCode: selection.provinceCode, wardCode: selection.wardCode, detail: selection.detail }
+          : undefined,
+      }, row.before)
       for (const need of [...(row.proposed.needItems ?? [])].sort((one, two) => one.id.localeCompare(two.id))) {
         await requests.updateTarget(tx, projectId, need.id, need.targetQty)
       }
-      await requests.applyProjectFields(tx, projectId, { goal: row.proposed.goal, payout: row.proposed.payout })
+      await requests.applyProjectFields(tx, projectId, { goal: patch.goal, payout: patch.payout, ...addressFields(address) })
     }
     const updated = await requests.decideChangeRequest(tx, requestId, status, actor.id, reason)
     if (!updated) throw notPending()

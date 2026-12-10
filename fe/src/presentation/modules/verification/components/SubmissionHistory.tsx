@@ -30,6 +30,7 @@ export function SubmissionHistory({ history }: { history: VerificationSubmission
       description: (
         <>
           <p>Gửi bởi {s.submittedBy.name}</p>
+          <p className="break-words">Địa điểm đã nộp: {s.snapshot.location}</p>
           {s.decision && (
             <p>
               {s.decision.decision === 'approve' ? 'Duyệt' : 'Trả lại'} bởi {s.decision.reviewedBy.name}

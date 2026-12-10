@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Clock, FilePen, Undo, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { toChangeSet, validateChangeSet, type ChangeRequestDetail, type ChangeSet, type ChangeSnapshot } from '@gomnang/domain/change-request.ts'
+import { hasCompleteProjectAddress } from '@gomnang/domain/project-address.ts'
 import type { PayoutInput } from '@gomnang/domain/types.ts'
 import { MAX_GOAL_LENGTH, MAX_MONEY_TARGET_QTY, MAX_NON_MONEY_TARGET_QTY, type FieldErrors } from '@gomnang/domain/validate-project.ts'
 import { ApiError, listChangeRequests, submitChangeRequest, withdrawChangeRequest } from '@/libs/api/index.ts'
@@ -16,10 +17,12 @@ import { Input } from '@/presentation/components/ui/input.tsx'
 import { Textarea } from '@/presentation/components/ui/textarea.tsx'
 import { useAction } from '@/presentation/hooks/use-action.ts'
 import type { PanelProps } from '@/presentation/types/project-panels.ts'
+import { addressFormValue, isAddressField } from '../types/project-form.ts'
+import { ProjectAddressFields } from './ProjectAddressFields.tsx'
 import { PayoutFields } from './ProjectForm.tsx'
 
 /**
- * DA-13 (SCRUM-33): chủ dự án đề nghị sửa mục tiêu, chỉ tiêu, tài khoản nhận tiền của dự án đã công khai.
+ * DA-13 (SCRUM-33): chủ dự án đề nghị sửa thông tin của dự án đã công khai.
  * Một đề nghị chờ mỗi lúc, rút được khi còn chờ. API chưa có (BE 32) thì khối không hiện.
  */
 export function ChangeRequestPanel({ project, user, mode, onChanged }: PanelProps) {
@@ -39,7 +42,7 @@ export function ChangeRequestPanel({ project, user, mode, onChanged }: PanelProp
   return (
     <Panel title="Đề nghị sửa dự án" titleId="change-request-title">
       <p className="text-sm text-muted-foreground">
-        Dự án đã công khai chỉ sửa được mục tiêu, chỉ tiêu từng nhu cầu và tài khoản nhận tiền. Người xác minh duyệt xong thì trang công khai mới đổi.
+        Chủ dự án có thể đề nghị sửa mục tiêu, địa điểm, chỉ tiêu từng nhu cầu và tài khoản nhận tiền. Người xác minh duyệt xong thì trang công khai mới đổi.
       </p>
       {pending && (
         <Alert className="mt-3 border-warning/40 bg-warning/5">
@@ -54,6 +57,20 @@ export function ChangeRequestPanel({ project, user, mode, onChanged }: PanelProp
           <AlertTitle>Đề nghị gần nhất bị trả lại</AlertTitle>
           <AlertDescription className="whitespace-pre-line">{latest.reason}</AlertDescription>
         </Alert>
+      )}
+      {latest?.proposed.address && (
+        <dl className="mt-3 grid gap-3 rounded-xl border bg-muted/40 p-3 text-sm sm:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="font-medium">Địa điểm trước</dt>
+            <dd className="break-words text-muted-foreground">{latest.before.address?.location ?? '—'}</dd>
+            {latest.before.address && !latest.before.address.address?.detail && <dd className="text-xs text-muted-foreground">Địa chỉ chưa chuẩn hóa</dd>}
+          </div>
+          <div className="min-w-0">
+            <dt className="font-medium">Địa điểm sau</dt>
+            <dd className="break-words text-muted-foreground">{latest.proposed.address.location}</dd>
+            {latest.before.address && !latest.before.address.address?.detail && <dd className="text-xs text-muted-foreground">Địa chỉ đã chuẩn hóa</dd>}
+          </div>
+        </dl>
       )}
       <ErrorAlert error={withdraw.error} />
       <div className="mt-4 flex flex-wrap gap-2">
@@ -82,10 +99,11 @@ export function ChangeRequestPanel({ project, user, mode, onChanged }: PanelProp
 }
 
 function ChangeRequestDialog({ project, mode, onDone }: Pick<PanelProps, 'project' | 'mode'> & { onDone: () => Promise<void> }) {
-  const current: ChangeSnapshot = { goal: project.goal, needs: project.needs, payout: project.payout }
+  const current: ChangeSnapshot = { goal: project.goal, needs: project.needs, payout: project.payout, address: project.address }
   const hasMoney = project.needs.some((n) => n.kind === 'money')
   const initial = () => ({
     goal: current.goal,
+    address: addressFormValue(current.address),
     targets: Object.fromEntries(current.needs.map((n) => [n.id, n.targetQty])) as Record<string, number>,
     payout: (hasMoney ? (current.payout ?? { bankCode: '', accountName: '', accountNumber: '' }) : null) as PayoutInput | null,
   })
@@ -100,7 +118,7 @@ function ChangeRequestDialog({ project, mode, onDone }: Pick<PanelProps, 'projec
     const indexedNeed = /^needItems\.(\d+)\.(?:id|targetQty)$/.exec(key)
     const submittedNeed = indexedNeed ? submittedSet?.needItems?.[Number(indexedNeed[1])] : undefined
     const field = submittedNeed ? `needItems.${submittedNeed.id}.targetQty` : key
-    const visible = field === 'goal'
+    const visible = field === 'goal' || isAddressField(field)
       || (hasMoney && /^payout\.(bankCode|accountName|accountNumber)$/.test(field))
       || current.needs.some((n) => field === `needItems.${n.id}.targetQty`)
     if (visible) errors[field] = message
@@ -156,6 +174,12 @@ function ChangeRequestDialog({ project, mode, onDone }: Pick<PanelProps, 'projec
           <Field id="goal" label="Mục tiêu" error={errors.goal} hint={`Tối đa ${MAX_GOAL_LENGTH.toLocaleString('vi-VN')} ký tự sau khi bỏ khoảng trắng ở hai đầu.`}>
             <Textarea {...a11yProps('goal', errors.goal, true)} rows={3} className="min-h-20 text-base" value={form.goal} onChange={(e) => setForm((f) => ({ ...f, goal: e.target.value }))} />
           </Field>
+          <ProjectAddressFields
+            value={form.address}
+            errors={errors}
+            legacyLocation={hasCompleteProjectAddress(current.address) ? undefined : project.location}
+            onChange={(address) => setForm((f) => ({ ...f, address }))}
+          />
           <fieldset className="space-y-3">
             <legend className="mb-1 text-sm font-semibold">Chỉ tiêu từng nhu cầu</legend>
             {current.needs.map((n) => {

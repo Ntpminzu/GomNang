@@ -1,18 +1,25 @@
 import type { ProjectListQuery, ProjectPage } from '@gomnang/domain/catalog.ts'
 import type { Dashboard, Profile } from '@gomnang/domain/dashboard.ts'
-import type { CancelInput, OwnerContributionInput, CommitInput, CompleteInput, Contribution, Expense, NewExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
+import type { CancelInput, OwnerContributionInput, CommitInput, CompleteInput, Contribution, Expense, NewExpenseInput, ExpenseReviewInput, FileMeta, ProjectDetail, ProjectWriteInput, ProjectUpdate, QueueItem, ReviewInput, TransitionInput, UpdateInput } from '@gomnang/domain/types.ts'
 import type { MoneyActionInput, MoneyContribution, MoneyHistoryItem, MoneyReceipt, MoneyResubmitMetadata, MoneySubmitMetadata } from '@gomnang/domain/money.ts'
 import type { ChangeRequestDetail, ChangeRequestQueueItem, ChangeReviewInput, ChangeSet } from '@gomnang/domain/change-request.ts'
 import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
 import type { DemoMode } from './demo.ts'
 import type { ReviewProjectResult, UpdateProfileInput } from '@gomnang/domain/types.ts'
+
+type Province = { code: string; name: string }
+type Ward = Province & { provinceCode: string; kind: 'ward' | 'commune' | 'special_zone' }
+type LocationList<T> = { catalogVersion: string; items: readonly T[] }
+
 export interface ApiAdapter {
   /** Danh sách công khai: tìm, lọc, sắp xếp, phân trang ở máy chủ. */
   listProjects(query?: ProjectListQuery, mode?: DemoMode): Promise<ProjectPage>
   getProject(id: string, mode?: DemoMode, options?: { signal?: AbortSignal }): Promise<ProjectDetail>
   getVerificationQueue(mode?: DemoMode): Promise<QueueItem[]>
-  createProject(input: ProjectInput, mode?: DemoMode): Promise<ProjectDetail>
-  updateProject(id: string, input: ProjectInput, mode?: DemoMode): Promise<ProjectDetail>
+  listProvinces(mode?: DemoMode): Promise<LocationList<Province>>
+  listProvinceWards(provinceCode: string, mode?: DemoMode): Promise<LocationList<Ward>>
+  createProject(input: ProjectWriteInput, mode?: DemoMode): Promise<ProjectDetail>
+  updateProject(id: string, input: ProjectWriteInput, mode?: DemoMode): Promise<ProjectDetail>
   /** Xoá mềm bản nháp (Q-03); chỉ người điều phối, chỉ khi còn là bản nháp. */
   deleteProject(id: string, mode?: DemoMode): Promise<void>
   submitProject(id: string, mode?: DemoMode): Promise<ProjectDetail>

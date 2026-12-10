@@ -75,8 +75,14 @@ function CompareDialog({ request: r, mode, onDone }: { request: ChangeRequestQue
     return () => { active = false }
   }, [open, r.id, r.projectId, mode])
   const need = (id: string) => project?.needs.find((n) => n.id === id)
+  const legacyAddress = detail?.before.address && !detail.before.address.address?.detail
   const rows = detail ? [
     ...(detail.proposed.goal !== undefined ? [{ id: 'goal', label: 'Mục tiêu', before: detail.before.goal ?? '—', after: detail.proposed.goal }] : []),
+    ...(detail.proposed.address ? [{
+      id: 'address', label: 'Địa điểm',
+      before: <>{detail.before.address?.location ?? '—'}{legacyAddress && <span className="block text-xs">Địa chỉ chưa chuẩn hóa</span>}</>,
+      after: <>{detail.proposed.address.location}{legacyAddress && <span className="block text-xs font-normal">Địa chỉ đã chuẩn hóa</span>}</>,
+    }] : []),
     ...(detail.proposed.needItems ?? []).map((item) => {
       const n = need(item.id)
       return {

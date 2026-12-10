@@ -35,7 +35,10 @@ test('SCRUM-18/15 public catalog/profile conditions, global stats and page clamp
     startDate: '2027-01-01', endDate: '2027-01-30', status: 'published', coordinatorId: owner.user.id,
     createdAt: new Date('2026-11-01T00:00:00.000Z'), payout: { bankCode: 'VCB', accountName: 'PRIVATE_PAYOUT', accountNumber: '00123456789' }, ...over,
   }).returning())[0]
-  const a = await makeProject('Ánh sáng', { name: 'Ánh sáng học đường', startDate: '2027-01-01' })
+  const a = await makeProject('Ánh sáng', {
+    name: 'Ánh sáng học đường', startDate: '2027-01-01', wardCode: '26824', addressDetail: 'Cổng trường',
+    location: 'Cổng trường, Phường Thủ Đức, Thành phố Hồ Chí Minh',
+  })
   const b = await makeProject('B', { status: 'in_progress', location: 'Xã Bình An', startDate: '2027-01-02', createdAt: new Date('2026-11-02') })
   const c = await makeProject('Completed', { status: 'completed', beneficiaryGroup: 'Người cao tuổi', startDate: '2026-01-01' })
   const cancelled = await makeProject('Cancelled', { status: 'cancelled', startDate: '2026-01-01' })
@@ -80,6 +83,11 @@ test('SCRUM-18/15 public catalog/profile conditions, global stats and page clamp
     assert.equal(before.status,200); assert.equal(before.cache,'no-store'); noPrivate(before.body)
     assert.deepEqual(before.body.stats,expectedStats)
     assert.deepEqual(before.body.items.map((p: any) => p.id),[a.id,b.id,latest.id,c.id])
+    assert.deepEqual(before.body.items[0].address, {
+      provinceCode: '79', provinceName: 'Thành phố Hồ Chí Minh', wardCode: '26824', wardName: 'Phường Thủ Đức', detail: 'Cổng trường',
+    })
+    assert.equal(before.body.items[1].address, null)
+    assert.equal(before.body.items[1].location, 'Xã Bình An')
     for (const [q,ids] of [['q=anh%20sang',[a.id]],['q=BINH%20AN',[b.id]],['q=cao%20tuoi',[c.id]],['q=PRIVATE_',[]]] as const) {
       const r = await list(q); assert.deepEqual(r.body.items.map((p: any) => p.id),ids); assert.deepEqual(r.body.stats,expectedStats)
     }

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { PAGE_SIZE, PROJECT_SORTS } from '@gomnang/domain/catalog.ts'
 import { NEED_KINDS, PROJECT_STATUSES } from '@gomnang/domain/types.ts'
 import { MAX_GOAL_LENGTH } from '@gomnang/domain/validate-project.ts'
+import { ADDRESS_DETAIL_MAX, PROVINCE_CODE, WARD_CODE } from '@gomnang/domain/project-address.ts'
 const str = (max: number) => z.string().trim().max(max)
 
 // Chỉ kiểm định dạng (400). Độ dài tối thiểu của báo cáo / lý do là quy tắc nghiệp vụ trong packages/domain (422).
@@ -20,11 +21,17 @@ export const listQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(PAGE_SIZE.max).default(PAGE_SIZE.default),
 })
 
+export const projectAddressBody = z.object({
+  provinceCode: z.string().regex(PROVINCE_CODE, 'Mã tỉnh/thành phố phải có 2 chữ số.'),
+  wardCode: z.string().regex(WARD_CODE, 'Mã phường/xã phải có 5 chữ số.'),
+  detail: str(ADDRESS_DETAIL_MAX).min(1, 'Hãy nhập địa chỉ chi tiết.'),
+})
+
 export const projectBody = z.object({
   name: str(150),
   goal: str(MAX_GOAL_LENGTH),
   beneficiaryGroup: str(200),
-  location: str(300),
+  address: projectAddressBody,
   startDate: z.iso.date(),
   endDate: z.iso.date(),
   payout: z.object({

@@ -1,4 +1,5 @@
 import type { AssessmentSignal, ProjectInput, SimilarProject, Verdict } from './types.ts'
+import { hasCompleteProjectAddress } from './project-address.ts'
 
 /**
  * Người gác cổng — bản thuần quy tắc, không dùng AI.
@@ -66,13 +67,13 @@ export function similarity(a: string, b: string): number {
 // ponytail: so tên với toàn bộ dự án đang hoạt động bằng JS, O(n) mỗi lần gửi xác minh.
 // Đủ nhanh tới vài nghìn dự án; vượt mức đó thì chuyển sang pg_trgm có index trong PostgreSQL.
 export function assessProject(
-  input: Pick<ProjectInput, 'name' | 'goal' | 'location'>,
+  input: Pick<ProjectInput, 'name' | 'goal' | 'location' | 'address'>,
   otherActiveProjects: { id: string; name: string }[],
 ): AssessmentResult {
   const signals: AssessmentSignal[] = []
 
   const location = normalize(input.location)
-  if (!LOCATION_HINTS.some((hint) => location.includes(hint))) {
+  if (!hasCompleteProjectAddress(input.address) && !LOCATION_HINTS.some((hint) => location.includes(hint))) {
     signals.push({
       code: 'LOCATION_VAGUE',
       field: 'location',

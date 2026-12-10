@@ -13,7 +13,7 @@ body:
       "name": "Nấu 100 phần cơm cho trẻ em (cập nhật)",
       "goal": "Nấu cơm",
       "beneficiaryGroup": "Trẻ em tại mái ấm",
-      "location": "Phường Linh Trung, Thủ Đức",
+      "address": { "provinceCode": "79", "wardCode": "26800", "detail": "Điểm trường Linh Xuân" },
       "startDate": "2027-01-01",
       "endDate": "2027-01-02",
       "payout": {

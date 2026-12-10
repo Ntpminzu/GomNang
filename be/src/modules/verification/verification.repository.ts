@@ -20,7 +20,7 @@ export async function findLatestSubmissionNo(exec: Exec, projectId: string): Pro
 
 export async function insertSubmission(
   exec: Exec,
-  values: Omit<typeof verificationSubmissions.$inferInsert, 'id' | 'submissionNo' | 'submittedAt' | 'schemaVersion'>,
+  values: Omit<typeof verificationSubmissions.$inferInsert, 'id' | 'submissionNo' | 'submittedAt'>,
 ) {
   // Caller giữ khóa project trong cùng transaction, nên số lần gửi được cấp tuần tự.
   const latest = await findLatestSubmissionNo(exec, values.projectId)

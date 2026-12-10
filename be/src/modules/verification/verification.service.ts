@@ -1,8 +1,9 @@
 import { assessProject, mergeAiAssessment } from '@gomnang/domain/assess.ts'
 import { findBank } from '@gomnang/domain/banks.ts'
+import { hasCompleteProjectAddress } from '@gomnang/domain/project-address.ts'
 import { canRequestAiAssessment, canSubmitProject, canVerifyProject, canViewProject, canViewSubmissionHistory, validateReviewReason } from '@gomnang/domain/rules.ts'
 import type { ProjectRow, ReviewInput, ReviewProjectResult, UserRow } from '@gomnang/domain/types.ts'
-import type { VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
+import { VERIFICATION_ADDRESS_SCHEMA_VERSION, type VerificationSubmissionHistory } from '@gomnang/domain/verification.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
 import { checkProjectRules } from '../projects/projects.validation.ts'
@@ -62,6 +63,10 @@ export async function submitProject(deps: VerificationDeps, id: string, user: Us
 
       // Kiểm lại quy tắc cứng trên dữ liệu đã lưu: ngày bắt đầu có thể đã trôi vào quá khứ kể từ lúc tạo.
       const input = await deps.projects.loadProjectInput(tx, project)
+      if (!hasCompleteProjectAddress(input.address))
+        throw new HttpError(422, 'VALIDATION_FAILED', 'Dữ liệu dự án chưa hợp lệ.', {
+          address: 'Hãy bổ sung địa chỉ trước khi gửi xác minh.',
+        })
       const { needs } = await deps.projects.loadChildren(tx, [id])
       const unitErrors: Record<string, string> = {}
       needs.forEach((need, index) => {
@@ -76,6 +81,7 @@ export async function submitProject(deps: VerificationDeps, id: string, user: Us
       await deps.verification.insertSubmission(tx, {
         projectId: id,
         submittedBy: user.id,
+        schemaVersion: VERIFICATION_ADDRESS_SCHEMA_VERSION,
         snapshot: {
           ...input,
           treasurerId: input.treasurerId ?? null,

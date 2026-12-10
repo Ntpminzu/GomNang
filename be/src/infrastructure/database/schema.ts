@@ -4,7 +4,7 @@ import type { PayoutInput } from '@gomnang/domain/types.ts'
 import type { VerificationDecision, VerificationSubmissionSnapshot } from '@gomnang/domain/verification.ts'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
 import type { AdminAction } from '@gomnang/domain/admin.ts'
-import type { ChangeProjectInput, ChangeRequestSnapshot, ProjectChangeStatus } from '@gomnang/domain/project-changes.ts'
+import type { ChangeRequestSnapshot, ProjectChangeStatus, StoredProjectChange } from '@gomnang/domain/project-changes.ts'
 import type { MoneyContributionStatus } from '@gomnang/domain/money-contributions.ts'
 import type { AiGuardRun } from '@gomnang/domain/ai-usage.ts'
 import type { GuardMetrics } from '../../modules/chat/chat.guard-types.ts'
@@ -169,6 +169,8 @@ export const projects = pgTable(
     goal: text('goal').notNull(),
     beneficiaryGroup: text('beneficiary_group').notNull(),
     location: text('location').notNull(),
+    wardCode: text('ward_code'),
+    addressDetail: text('address_detail'),
     startDate: date('start_date', { mode: 'string' }).notNull(),
     endDate: date('end_date', { mode: 'string' }).notNull(),
     status: projectStatus('status').notNull().default('draft'),
@@ -193,6 +195,8 @@ export const projects = pgTable(
     // BR-003 được giữ ở cả tầng database: kể cả code có lỗi cũng không ghi được dữ liệu vi phạm.
     check('projects_treasurer_not_coordinator', sql`${t.treasurerId} IS NULL OR ${t.treasurerId} <> ${t.coordinatorId}`),
     check('projects_end_after_start', sql`${t.endDate} >= ${t.startDate}`),
+    check('projects_ward_code_format', sql`${t.wardCode} IS NULL OR ${t.wardCode} ~ '^[0-9]{5}$'`),
+    check('projects_address_detail_valid', sql`${t.addressDetail} IS NULL OR (${t.wardCode} IS NOT NULL AND length(btrim(${t.addressDetail})) BETWEEN 1 AND 200)`),
     index('projects_status_idx').on(t.status),
     check('projects_moderation_consistent', sql`(${t.hiddenAt} IS NULL AND ${t.hiddenBy} IS NULL AND ${t.hiddenReason} IS NULL) OR (${t.hiddenAt} IS NOT NULL AND ${t.hiddenBy} IS NOT NULL AND ${t.hiddenReason} IS NOT NULL AND length(trim(${t.hiddenReason})) BETWEEN 10 AND 1000)`),
   ],
@@ -274,7 +278,7 @@ export const projectChangeRequests = pgTable('project_change_requests', {
   requestedBy: uuid('requested_by').notNull().references(() => users.id),
   createdAt: createdAt(),
   before: jsonb('before').$type<ChangeRequestSnapshot>().notNull(),
-  proposed: jsonb('proposed').$type<ChangeProjectInput>().notNull(),
+  proposed: jsonb('proposed').$type<StoredProjectChange>().notNull(),
   status: text('status').$type<ProjectChangeStatus>().notNull().default('pending'),
   decidedBy: uuid('decided_by').references(() => users.id),
   decidedAt: timestamp('decided_at', { withTimezone: true }),

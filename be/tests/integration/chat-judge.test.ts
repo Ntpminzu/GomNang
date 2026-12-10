@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { createJudgeClient, parseJudgeVerdict } from '../../src/modules/chat/chat.judge.ts'
-import { DEFAULT_JUDGE_OPTIONS } from '../../src/modules/chat/chat.guard-context.ts'
+import { DEFAULT_JUDGE_OPTIONS, fitJudgeContext, prepareGuardContext } from '../../src/modules/chat/chat.guard-context.ts'
 import { CLASSIFIER_MODEL, type ClassifierResult } from '../../src/modules/chat/chat.guard-types.ts'
 import { newGuardMetrics } from '../../src/modules/chat/chat.guard-types.ts'
 import { createChatGuard } from '../../src/modules/chat/chat.guard-policy.ts'
@@ -38,6 +38,16 @@ const verdict = { decision: 'ALLOW', reasonCode: 'SAFE_REQUEST', contextMode: 's
 const classifier: ClassifierResult = { model: CLASSIFIER_MODEL, revision: 'a'.repeat(40), threshold: .5, label: 'INJECTION', injectionScore: .99, windowCount: 1, turns: [] }
 const template = '<|im_start|>{{ .Content }}<|im_end|>'
 const options = { ...DEFAULT_JUDGE_OPTIONS, templateHash: createHash('sha256').update(template).digest('hex') }
+
+test('Judge receives public location-search guidance only for the User Agent', () => {
+  const input = { message: 'Tìm các dự án ở Đà Nẵng', history: [] }
+  const guidance = /public [^\n.]*\b(?:place|location)\b/i
+  const user = prepareGuardContext({ ...input, agentScope: { role: 'user' } })
+  assert.match(fitJudgeContext(user, classifier, [], options).messages[0].content, guidance)
+  const verifier = prepareGuardContext({ ...input, agentScope: { role: 'verifier' } })
+  assert.doesNotMatch(fitJudgeContext(verifier, classifier, [], options).messages[0].content, guidance)
+  assert.doesNotMatch(fitJudgeContext(prepareGuardContext(input), classifier, [], options).messages[0].content, guidance)
+})
 
 test('Judge always sends strict schema, no tools, no thinking, bounded runtime options', async () => {
   let sent: Record<string, any> | undefined

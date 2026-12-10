@@ -2,7 +2,8 @@
 
 import { AlertCircle, Landmark, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { BANKS } from '@gomnang/domain/banks.ts'
-import { NEED_KIND_LABEL, NEED_KINDS, SHIFT_KINDS, type NeedKind, type PayoutInput, type ProjectInput, type Shift } from '@gomnang/domain/types.ts'
+import { NEED_KIND_LABEL, NEED_KINDS, SHIFT_KINDS, type NeedKind, type PayoutInput, type ProjectInput, type ProjectWriteInput, type Shift } from '@gomnang/domain/types.ts'
+import { hasCompleteProjectAddress } from '@gomnang/domain/project-address.ts'
 import { MAX_GOAL_LENGTH, MAX_NON_MONEY_TARGET_QTY, type FieldErrors } from '@gomnang/domain/validate-project.ts'
 import type { DemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
@@ -15,6 +16,7 @@ import { ComboInput, DemoSwitch, EmptyState, ErrorAlert, Field, a11yProps } from
 import { useProjectForm } from '../hooks/use-project-form.ts'
 import { emptyNeed } from '../types/project-form.ts'
 import { BENEFICIARY_GROUPS, PROJECT_TEMPLATES, UNIT_SUGGESTIONS } from '../types/project-templates.ts'
+import { ProjectAddressFields } from './ProjectAddressFields.tsx'
 import { NEED_KIND_ICON } from './status.tsx'
 export { detailToInput } from '../types/project-form.ts'
 
@@ -24,7 +26,7 @@ type Props = {
   submitLabel: string
   submittingLabel: string
   /** Ném ApiError nếu thất bại. Thành công thì trang cha tự chuyển sang trang dự án. */
-  onSubmit: (input: ProjectInput, mode: DemoMode) => Promise<void>
+  onSubmit: (input: ProjectWriteInput, mode: DemoMode) => Promise<void>
 }
 
 function Section({ step, title, description, children }: { step: number; title: string; description?: string; children: React.ReactNode }) {
@@ -47,7 +49,7 @@ function Section({ step, title, description, children }: { step: number; title: 
 }
 
 export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabel, onSubmit }: Props) {
-  const { mode, user, ready, form, errors, submitting, submitError, hasMoneyItem, update, updatePayout, updateNeed, handleSubmit, errorList, setForm } =
+  const { mode, user, ready, form, errors, submitting, submitError, hasMoneyItem, suggestedLocation, update, updatePayout, updateNeed, handleSubmit, errorList, setForm } =
     useProjectForm(initial, onSubmit)
   if (!ready) return null
   if (user === null) {
@@ -157,35 +159,27 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
             />
           </Field>
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field id="beneficiaryGroup" label="Nhóm thụ hưởng" required error={errors.beneficiaryGroup}>
-              <NativeSelect
-                {...a11yProps('beneficiaryGroup', errors.beneficiaryGroup)}
-                className="h-11 w-full"
-                value={form.beneficiaryGroup}
-                onChange={(e) => update({ beneficiaryGroup: e.target.value })}
-              >
-                <NativeSelectOption value="">— chọn nhóm —</NativeSelectOption>
-                {BENEFICIARY_GROUPS.map((g) => (
-                  <NativeSelectOption key={g} value={g}>
-                    {g}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <Field id="location" label="Địa điểm" required error={errors.location} hint="Ghi tới mức phường và điểm tập kết.">
-              <Input
-                {...a11yProps('location', errors.location, true)}
-                type="text"
-                maxLength={300}
-                className="h-11 text-base"
-                value={form.location}
-                onChange={(e) => update({ location: e.target.value })}
-                placeholder="Phường Linh Trung, TP. Thủ Đức"
-              />
-            </Field>
-          </div>
+          <Field id="beneficiaryGroup" label="Nhóm thụ hưởng" required error={errors.beneficiaryGroup}>
+            <NativeSelect
+              {...a11yProps('beneficiaryGroup', errors.beneficiaryGroup)}
+              className="h-11 w-full"
+              value={form.beneficiaryGroup}
+              onChange={(e) => update({ beneficiaryGroup: e.target.value })}
+            >
+              <NativeSelectOption value="">— chọn nhóm —</NativeSelectOption>
+              {BENEFICIARY_GROUPS.map((g) => (
+                <NativeSelectOption key={g} value={g}>
+                  {g}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <ProjectAddressFields
+            value={form.address}
+            errors={errors}
+            legacyLocation={hasCompleteProjectAddress(initial?.address) ? undefined : initial?.location}
+            onChange={(address) => update({ address })}
+          />
 
           <div className="grid gap-5 sm:grid-cols-2">
             <Field id="startDate" label="Ngày bắt đầu" required error={errors.startDate}>
@@ -314,7 +308,7 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
                       index={i}
                       shift={need.shift}
                       errors={errors}
-                      project={{ startDate: form.startDate, endDate: form.endDate, location: form.location }}
+                      project={{ startDate: form.startDate, endDate: form.endDate, location: suggestedLocation }}
                       onChange={(shift) => updateNeed(i, { shift })}
                     />
                   )}

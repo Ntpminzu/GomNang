@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express'
 import { idOf, inputOf } from '../../common/middleware/validation.ts'
 import { currentUser, maybeUser } from '../auth/auth.middleware.ts'
 import type { ProjectListQuery } from '@gomnang/domain/catalog.ts'
-import type { CancelInput, CompleteInput, ProjectInput } from '@gomnang/domain/types.ts'
+import type { CancelInput, CompleteInput, ProjectWriteInput } from '@gomnang/domain/types.ts'
 import * as service from './projects.service.ts'
 import type { ProjectDetailDeps, ProjectsDeps } from './projects.types.ts'
 import type { ProjectDetailQuery } from './projects.schema.ts'
@@ -28,12 +28,12 @@ export const getProject = (deps: ProjectDetailDeps): RequestHandler => async (_r
 }
 
 export const createProject = (deps: ProjectsDeps): RequestHandler => async (_req, res) => {
-  const result = await service.createProject(deps, inputOf<ProjectInput>(res), currentUser(res))
+  const result = await service.createProject(deps, inputOf<ProjectWriteInput>(res), currentUser(res))
   res.status(201).location(`/api/projects/${result!.id}`).json(result)
 }
 
 export const updateProject = (deps: ProjectsDeps): RequestHandler => async (_req, res) => {
-  const result = await service.updateProject(deps, idOf(res), inputOf<ProjectInput>(res), currentUser(res))
+  const result = await service.updateProject(deps, idOf(res), inputOf<ProjectWriteInput>(res), currentUser(res))
   res.json(result)
 }
 

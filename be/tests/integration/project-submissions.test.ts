@@ -12,7 +12,7 @@ const payout = { bankCode: 'VCB', accountName: 'NGUYEN VAN A', accountNumber: '0
 const draft = {
   name: 'Nau 100 phan com cho tre em',
   goal: 'Nau 100 phan com cho tre em tai mai am cuoi tuan.',
-  beneficiaryGroup: 'Tre em', location: 'Phuong Linh Trung Thu Duc',
+  beneficiaryGroup: 'Tre em', address: { provinceCode: '79', wardCode: '26800', detail: 'Điểm trường Linh Xuân' },
   startDate: '2027-01-01', endDate: '2027-01-02', payout,
   needItems: [{ label: 'Chi phi', kind: 'money', unit: 'ignored', targetQty: 500_000 }],
 }
@@ -50,6 +50,21 @@ test('SCRUM-22/24 HTTP contract and transactional snapshots', async (t) => {
   await db.update(users).set({ role: 'verifier' }).where(eq(users.id, reviewer.user.id))
   let id: string
 
+  await t.test('public administrative catalog returns the right wards and validates province codes', async () => {
+    const provinces = await call('GET', '/api/locations/provinces')
+    const wards = await call('GET', '/api/locations/provinces/79/wards')
+    assert.equal(provinces.status, 200)
+    assert.equal(provinces.body.items.length, 34)
+    assert.equal(wards.status, 200)
+    assert.equal(wards.body.catalogVersion, provinces.body.catalogVersion)
+    assert.ok(wards.body.items.every((row: { provinceCode: string }) => row.provinceCode === '79'))
+    assert.ok(wards.body.items.some((row: { code: string }) => row.code === '26800'))
+    assert.equal((await call('GET', '/api/locations/provinces/7/wards')).status, 400)
+    const missing = await call('GET', '/api/locations/provinces/00/wards')
+    assert.equal(missing.status, 404)
+    assert.equal(missing.body.error.code, 'PROVINCE_NOT_FOUND')
+  })
+
   await t.test('catalog, draft validation, normalized VND and payout round-trip', async () => {
     const catalog = await call('GET', '/api/banks')
     assert.equal(catalog.status, 200)
@@ -71,6 +86,13 @@ test('SCRUM-22/24 HTTP contract and transactional snapshots', async (t) => {
     assert.equal(created.body.treasurer, null)
     assert.equal(created.body.needs[0].unit, 'VND')
     assert.equal(created.body.needs[0].moneyUnitReviewRequired, false)
+    assert.equal(created.body.location, 'Điểm trường Linh Xuân, Phường Linh Xuân, Thành phố Hồ Chí Minh')
+    assert.equal(created.body.address.wardCode, draft.address.wardCode)
+    const { address, ...oldBody } = draft
+    assert.equal((await call('PUT', '/api/projects/' + id, owner.token, { ...oldBody, location: 'Địa chỉ cũ' })).status, 400)
+    const invalid = await call('PUT', '/api/projects/' + id, owner.token, { ...draft, address: { ...address, provinceCode: '01' } })
+    assert.equal(invalid.status, 422)
+    assert.ok(invalid.body.error.details['address.wardCode'])
     const read = await call('GET', `/api/projects/${id}`, owner.token)
     assert.deepEqual(read.body.payout, payout)
     assert.equal((await call('GET', `/api/projects/${id}`, other.token)).status, 404)
@@ -134,6 +156,8 @@ test('SCRUM-22/24 HTTP contract and transactional snapshots', async (t) => {
     const snapshots = await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, id))
     assert.equal(snapshots.length, 1)
     assert.equal(snapshots[0].submissionNo, 1)
+    assert.equal(snapshots[0].schemaVersion, 2)
+    assert.equal(snapshots[0].snapshot.address?.wardName, 'Phường Linh Xuân')
     assert.deepEqual(snapshots[0].snapshot.payout, payout)
     assert.equal(snapshots[0].snapshot.bankName, 'Vietcombank')
     assert.ok(snapshots[0].snapshot.needItems[0].id)
@@ -145,13 +169,37 @@ test('SCRUM-22/24 HTTP contract and transactional snapshots', async (t) => {
   await t.test('resubmit creates next snapshot and old snapshot stays immutable', async () => {
     const reviewed = await call('POST', `/api/projects/${id}/review`, reviewer.token, { expectedSubmissionNo: 1, decision: 'reject', reason: 'Can bo sung ho so day du' })
     assert.equal(reviewed.status, 200, JSON.stringify(reviewed.body))
-    const updated = await call('PUT', `/api/projects/${id}`, owner.token, { ...draft, goal: draft.goal + ' Da bo sung.' })
+    await db.update(projects).set({ addressDetail: null }).where(eq(projects.id, id))
+    assert.equal((await call('POST', `/api/projects/${id}/submit`, owner.token)).status, 422)
+    const updated = await call('PUT', `/api/projects/${id}`, owner.token, {
+      ...draft, goal: draft.goal + ' Da bo sung.', address: { ...draft.address, detail: 'Cổng trường' },
+    })
     assert.equal(updated.status, 200)
     assert.equal((await call('POST', `/api/projects/${id}/submit`, owner.token)).status, 200)
     const snapshots = await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, id))
     assert.deepEqual(snapshots.map((r) => r.submissionNo).sort(), [1, 2])
     assert.equal(snapshots.find((r) => r.submissionNo === 1)!.snapshot.goal, draft.goal)
+    assert.equal(snapshots.find((r) => r.submissionNo === 1)!.snapshot.address?.detail, draft.address.detail)
+    assert.equal(snapshots.find((r) => r.submissionNo === 2)!.snapshot.address?.detail, 'Cổng trường')
     await assert.rejects(db.execute(sql`delete from verification_submissions where project_id = ${id}`))
+  })
+
+  await t.test('legacy draft needs an address, while a previously pending legacy draft can be approved', async () => {
+    const created = await call('POST', '/api/projects', owner.token, draft)
+    const path = created.location!
+    const legacyId = created.body.id
+    await db.update(projects).set({ location: 'Điểm trường, Quận Gò Vấp', wardCode: null, addressDetail: null }).where(eq(projects.id, legacyId))
+    const old = await call('GET', path, owner.token)
+    assert.equal(old.body.location, 'Điểm trường, Quận Gò Vấp')
+    assert.equal(old.body.address, null)
+    const blocked = await call('POST', path + '/submit', owner.token)
+    assert.equal(blocked.status, 422)
+    assert.ok(blocked.body.error.details.address)
+    assert.equal((await db.select().from(verificationSubmissions).where(eq(verificationSubmissions.projectId, legacyId))).length, 0)
+    await db.update(projects).set({ status: 'pending_verification' }).where(eq(projects.id, legacyId))
+    const approved = await call('POST', path + '/review', reviewer.token, { decision: 'approve', expectedSubmissionNo: null })
+    assert.equal(approved.status, 200, JSON.stringify(approved.body))
+    assert.equal((await call('GET', path)).body.address, null)
   })
 
   await t.test('legacy invalid draft stays draft on submit and public projection hides payout', async () => {

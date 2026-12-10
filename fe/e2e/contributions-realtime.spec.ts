@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
 import { startLocalServers, stopLocalServers, restartLocalBackend } from './local-servers.ts'
-import { E2E_PASSWORD } from './fixtures.ts'
+import { E2E_PASSWORD, E2E_PROJECT_ADDRESS } from './fixtures.ts'
 
 test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers() })
 test.afterAll(stopLocalServers)
@@ -130,7 +130,7 @@ test('empty public table gets its first row and project cancellation updates onl
     const headers = { authorization: `Bearer ${owner.token}` }
     const created = await owner.context.request.post('http://127.0.0.1:3100/api/projects', { headers, data: {
       name: `E2E SSE 100 phần cơm ${Date.now()}`, goal: 'Nấu và trao 100 phần cơm cho trẻ em tại mái ấm trong tháng này.',
-      beneficiaryGroup: 'Trẻ em tại mái ấm', location: 'Phường Linh Trung, Thành phố Thủ Đức',
+      beneficiaryGroup: 'Trẻ em tại mái ấm', address: E2E_PROJECT_ADDRESS,
       startDate: '2026-10-30', endDate: '2026-10-30', needItems: [{ label: 'Cơm', unit: 'phần', kind: 'goods', targetQty: 100 }],
     } })
     expect(created.status()).toBe(201)

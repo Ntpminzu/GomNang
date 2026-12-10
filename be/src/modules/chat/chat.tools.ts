@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import { fold } from '@gomnang/domain/catalog.ts'
+import { resolveLegacyAddress, resolveSearchLocation } from '@gomnang/domain/administrative-areas.ts'
+import { PAGE_SIZE } from '@gomnang/domain/catalog.ts'
 import { buildDashboard } from '@gomnang/domain/dashboard.ts'
 import { isPublicProject } from '@gomnang/domain/public-projects.ts'
 import { allowedTransitions, canVerifyProject } from '@gomnang/domain/rules.ts'
-import { CONTRIBUTION_STATUS_LABEL, NEED_KINDS, STATUS_LABEL, type ChatSource, type UserRow } from '@gomnang/domain/types.ts'
+import { CONTRIBUTION_STATUS_LABEL, NEED_KINDS, STATUS_LABEL, type ChatSource, type ProjectSummary, type UserRow } from '@gomnang/domain/types.ts'
 import { MONEY_CONTRIBUTION_LABEL } from '@gomnang/domain/money-contributions.ts'
 import type { AgentActionDraft, AgentChatRequest, AgentRole, AgentTool } from '@gomnang/domain/agent.ts'
 import { HttpError } from '../../common/errors/http-error.ts'
@@ -26,8 +27,8 @@ const definitions = {
     description: 'Tìm hướng dẫn và nội dung công khai. Đối số query là cụm từ tìm kiếm tiếng Việt.',
     schema: z.strictObject({ query: z.string().trim().min(1).max(1000) }) },
   findProjects: { roles: ['user'], read: true,
-    description: 'Tìm tối đa 5 dự án công khai theo tên, địa điểm hoặc loại nhu cầu.',
-    schema: z.strictObject({ keyword: keyword.optional(), location: keyword.optional(), needKind: z.enum(NEED_KINDS).optional() }) },
+    description: "Tìm tối đa năm dự án công khai theo các bộ lọc được hỗ trợ. Dùng location cho địa danh, keyword cho tên hoặc chủ đề dự án và needKind cho loại nhu cầu. Chỉ gửi bộ lọc có thông tin rõ ràng. Với câu tìm dự án ở một địa danh, dùng location dù câu có cụm “đang diễn ra”. Tìm dự án ở Đà Nẵng dùng {\"location\":\"Đà Nẵng\"}. Tìm dự án về tủ sách dùng {\"keyword\":\"tủ sách\"}. Tìm dự án cần tình nguyện viên dùng {\"needKind\":\"labor\"}.",
+    schema: z.strictObject({ keyword: keyword.describe('Tên hoặc chủ đề dự án.').optional(), location: keyword.describe('Địa danh người dùng nêu; ví dụ Đà Nẵng.').optional(), needKind: z.enum(NEED_KINDS).describe('Loại nhu cầu: money tiền; goods vật phẩm; labor công sức hoặc tình nguyện viên; skill kỹ năng; venue địa điểm tổ chức.').optional() }) },
   getProjectProgress: { roles: ['user'], read: true,
     description: 'Đọc mục tiêu và số lượng đã xác nhận của một dự án. Dùng projectId từ ngữ cảnh hoặc kết quả tìm dự án.',
     schema: z.strictObject({ projectId: id }) },
@@ -53,6 +54,7 @@ export type AgentToolResult = {
   data: unknown; count?: number; message?: string; sources?: ChatSource[]; indexedSources?: IndexedChatSource[];
   draft?: AgentActionDraft
   choices?: { id: string; label: string }[]
+  clarification?: string
   verify?: () => Promise<void>
 }
 export type AgentToolHandlers = {
@@ -124,15 +126,24 @@ export function createReadTools(deps: { db: Db; chatDb: Db; embedder: ChatEmbedd
       return { data: sources, sources, indexedSources: selected, count: sources.length }
     },
     async findProjects({ keyword: q, location, needKind }, _input, _actor, signal) {
-      const result: Awaited<ReturnType<typeof listProjects>>['items'] = []
+      const area = location ? resolveSearchLocation(location) : null
+      if (area?.kind === 'clarification') return { data: [], count: 0, clarification: area.message }
+      const inArea = (item: ProjectSummary) => {
+        if (!area) return true
+        if (area.kind === 'ward') return item.address?.wardCode === area.wardCode
+        if (item.address) return item.address.provinceCode === area.provinceCode
+        const legacy = resolveLegacyAddress(item.location)
+        return legacy.kind !== 'unknown' && legacy.provinceCode === area.provinceCode
+      }
+      const result: ProjectSummary[] = []
       let page = 1
       // Catalog caps the search page size. Apply the separate location filter before taking five.
       while (result.length < 5) {
         signal?.throwIfAborted()
         const results = await listProjects({ ...deps, projects }, {
-          q, kind: needKind, page, pageSize: location ? 48 : 5,
+          q, kind: needKind, page, pageSize: area ? PAGE_SIZE.max : 5,
         })
-        result.push(...results.items.filter(item => !location || fold(item.location).includes(fold(location))))
+        result.push(...results.items.filter(inArea))
         if (page >= results.totalPages) break
         page += 1
       }

@@ -70,6 +70,10 @@ test('Verifier reads the selected submission and only prepares a decision they e
   await assert.rejects(tools.getVerificationDossier!({}, request, verifier), { code: 'AGENT_TARGET_UNAVAILABLE' })
   if (changes[0]?.decision === 'reject') {
     const owner = DEMO_USERS.find(user => user.id === project!.coordinatorId)!
+    await assert.rejects(submitProject(deps, projectId, owner), { code: 'VALIDATION_FAILED' })
+    await db.update(projectTable).set({
+      wardCode: '26800', addressDetail: 'Điểm tập kết', location: 'Điểm tập kết, Phường Linh Xuân, Thành phố Hồ Chí Minh',
+    }).where(eq(projectTable.id, projectId))
     await submitProject(deps, projectId, owner)
     const latest = await verification.findLatestSubmissionNo(db, projectId)
     assert.equal(latest, 1)

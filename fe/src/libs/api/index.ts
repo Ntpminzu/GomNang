@@ -6,6 +6,8 @@ export * from './demo.ts'
 const mock: ApiAdapter = {
   listProjects: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listProjects(...args)),
   getProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.getProject(...args)),
+  listProvinces: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listProvinces(...args)),
+  listProvinceWards: (...args) => import('./mock/index.ts').then((m) => m.mockApi.listProvinceWards(...args)),
   createProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.createProject(...args)),
   updateProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.updateProject(...args)),
   deleteProject: (...args) => import('./mock/index.ts').then((m) => m.mockApi.deleteProject(...args)),
@@ -44,5 +46,6 @@ const mock: ApiAdapter = {
   updateMyProfile: (...args) => import('./mock/index.ts').then((m) => m.mockApi.updateMyProfile(...args))
 }
 const api = isMockMode ? mock : httpApi
+export const { listProvinces, listProvinceWards } = api
 export const { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, submitChangeRequest, getChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest, submitMoney, resubmitMoney, getOwnerContributionProof, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory, startProject, completeProject, cancelProject, recordOwnContribution, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } = api
 export async function resetMockData() { if (isMockMode) (await import('./mock/index.ts')).resetMockData() }

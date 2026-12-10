@@ -15,9 +15,11 @@ import { assessments, projects, users, verificationSubmissions } from '../../src
 import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 const payout = { bankCode: 'VCB', accountName: 'CHU DU AN', accountNumber: '00123456789' }
+const legacyLocation = 'Phuong Linh Trung Thu Duc'
 const draft = {
   name: 'Bep an cong dong tren dia ban Phuong Linh Trung', goal: 'Nau 100 phan com cho tre em tai mai am cuoi tuan.',
-  beneficiaryGroup: 'Tre em', location: 'Phuong Linh Trung Thu Duc', startDate: '2027-01-01', endDate: '2027-01-02',
+  beneficiaryGroup: 'Tre em', address: { provinceCode: '79', wardCode: '26800', detail: 'Bếp ăn cộng đồng' },
+  startDate: '2027-01-01', endDate: '2027-01-02',
   payout, needItems: [{ label: 'Chi phi', kind: 'money', unit: 'VND', targetQty: 500_000 }],
 }
 const rejection = { expectedSubmissionNo: 1, decision: 'reject', reason: 'Bo sung gio phat com.' }
@@ -31,17 +33,17 @@ test('0021 upgrades a populated 0020 schema and preserves its project and snapsh
   const { rows: [owner] } = await client.query<{ id: string }>(
     "insert into users (email, display_name, phone) values ('migration@example.test', 'Owner', '0901234567') returning id",
   )
-  const { needItems: _needItems, ...content } = draft
+  const { needItems: _needItems, address: _address, ...content } = draft
   const { rows: [project] } = await client.query<{ id: string }>(
     `insert into projects (name,goal,beneficiary_group,location,start_date,end_date,payout,coordinator_id,status,rejection_reason)
      values ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) returning id`,
-    [content.name, content.goal, content.beneficiaryGroup, content.location, content.startDate, content.endDate,
+    [content.name, content.goal, content.beneficiaryGroup, legacyLocation, content.startDate, content.endDate,
       JSON.stringify(content.payout), owner.id, rejection.reason],
   )
   const beforeProjects = (await client.query('select * from projects')).rows
   const [submission] = await db.insert(verificationSubmissions).values({
     projectId: project.id, submittedBy: owner.id, submissionNo: 1,
-    snapshot: { ...content, treasurerId: null, bankName: 'Vietcombank', needItems: [] },
+    snapshot: { ...content, location: legacyLocation, treasurerId: null, bankName: 'Vietcombank', needItems: [] },
     ruleAssessment: { verdict: 'PASS', signals: [], similarProjects: [] },
   }).returning()
   assert.deepEqual((await client.query("select to_regclass('verification_decisions') as relation")).rows, [{ relation: null }])

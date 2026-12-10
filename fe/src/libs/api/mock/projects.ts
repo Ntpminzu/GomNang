@@ -2,6 +2,8 @@ import { requireProjectUser } from '@gomnang/domain/rules.ts'
 import { assessProject } from '@gomnang/domain/assess.ts'
 import { mockPendingMoneyCounts } from './store.ts'
 import { queryProjects, type ProjectListQuery, type ProjectPage } from '@gomnang/domain/catalog.ts'
+import { ADMINISTRATIVE_AREA_VERSION, PROVINCES, getProvince, listWards } from '@gomnang/domain/administrative-areas.ts'
+import { PROVINCE_CODE } from '@gomnang/domain/project-address.ts'
 import {
   DEMO_ASSESSMENTS,
   DEMO_AUDIT,
@@ -36,7 +38,7 @@ import {
   type Member,
   type NeedRow,
   type ProjectDetail,
-  type ProjectInput,
+  type ProjectWriteInput,
   type ProjectRow,
   type ProjectStatus,
   type QueueItem,
@@ -53,6 +55,19 @@ import { getSessionUser } from './session.ts'
 import { ApiError } from '../errors.ts'
 import type { DemoMode } from '../demo.ts'
 import { STORE_KEY, settings, configureMock, seedStore, readStore, writeStore, resetMockData, network, today, now, ACTIVE_STATUSES, STATUS_BY_KIND, ensure, projectNotFound, currentUser, requireUser, usersMap, detailOf, findVisibleProject, appendAudit, normalizeInput, content, checkProjectRules, replaceNeeds } from './store.ts'
+import { preserveLegacySubmissionSnapshots, requireProjectAddress } from './store.ts'
+
+export async function listProvinces(mode: DemoMode = 'normal') {
+  await network(mode)
+  return { catalogVersion: ADMINISTRATIVE_AREA_VERSION, items: PROVINCES }
+}
+
+export async function listProvinceWards(provinceCode: string, mode: DemoMode = 'normal') {
+  await network(mode)
+  if (!PROVINCE_CODE.test(provinceCode)) throw new ApiError(400, 'BAD_REQUEST', 'Mã tỉnh/thành phố phải có 2 chữ số.')
+  if (!getProvince(provinceCode)) throw new ApiError(404, 'PROVINCE_NOT_FOUND', 'Không tìm thấy tỉnh/thành phố.')
+  return { catalogVersion: ADMINISTRATIVE_AREA_VERSION, items: listWards(provinceCode) }
+}
 export async function listProjects(query: ProjectListQuery = {}, mode: DemoMode = 'normal'): Promise<ProjectPage> {
   await network(mode)
   const store = readStore()
@@ -71,18 +86,21 @@ export async function getProject(id: string, mode: DemoMode = 'normal', options?
   return detailOf(store, project)
 }
 
-export async function createProject(raw: ProjectInput, mode: DemoMode = 'normal'): Promise<ProjectDetail> {
+export async function createProject(raw: ProjectWriteInput, mode: DemoMode = 'normal'): Promise<ProjectDetail> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
   ensure(requireProjectUser(user))
-  const input = normalizeInput(raw)
+  const { location, address } = requireProjectAddress(raw.address)
+  const input = normalizeInput({ ...raw, location, address })
   // Người điều phối luôn là người đang đăng nhập — giống backend.
   checkProjectRules(store, input, user.id)
 
   const project: ProjectRow = {
     id: crypto.randomUUID(),
     ...content(input),
+    wardCode: address.wardCode,
+    addressDetail: address.detail,
     status: 'draft',
     coordinatorId: user.id,
     treasurerId: null,
@@ -105,16 +123,18 @@ export async function createProject(raw: ProjectInput, mode: DemoMode = 'normal'
   return detailOf(store, project)
 }
 
-export async function updateProject(id: string, raw: ProjectInput, mode: DemoMode = 'normal'): Promise<ProjectDetail> {
+export async function updateProject(id: string, raw: ProjectWriteInput, mode: DemoMode = 'normal'): Promise<ProjectDetail> {
   await network(mode === 'empty' ? 'normal' : mode)
   const store = readStore()
   const user = requireUser(store)
   const project = findVisibleProject(store, id, user)
   ensure(canEditProject(project, user))
 
-  const input = normalizeInput(raw)
+  const { location, address } = requireProjectAddress(raw.address)
+  const input = normalizeInput({ ...raw, location, address })
   checkProjectRules(store, input, project.coordinatorId)
-  Object.assign(project, content(input), { treasurerId: project.treasurerId })
+  preserveLegacySubmissionSnapshots(store, project)
+  Object.assign(project, content(input), { treasurerId: project.treasurerId, wardCode: address.wardCode, addressDetail: address.detail })
   replaceNeeds(store, id, input.needItems)
   writeStore(store)
   return detailOf(store, project)

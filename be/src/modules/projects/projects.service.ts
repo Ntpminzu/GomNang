@@ -9,11 +9,13 @@ import {
   type CompleteInput,
   type ExpenseRow,
   type ProjectInput,
+  type ProjectWriteInput,
   type ProjectRow,
   type ProjectStatus,
   type UserRow,
 } from '@gomnang/domain/types.ts'
 import { queryProjects, type ProjectListQuery } from '@gomnang/domain/catalog.ts'
+import { normalizeProjectAddress } from '@gomnang/domain/project-address.ts'
 import { HttpError, ensure } from '../../common/errors/http-error.ts'
 import { log } from '../../infrastructure/logging/logger.ts'
 import type { ProjectDetailDeps, ProjectsDeps } from './projects.types.ts'
@@ -59,12 +61,20 @@ export async function getVerificationDetail(deps: ProjectDetailDeps, id: string,
   })
 }
 
-export async function createProject(deps: ProjectsDeps, input: ProjectInput, user: UserRow) {
+function normalizeWrite(input: ProjectWriteInput): ProjectInput {
+  const normalized = normalizeProjectAddress(input.address)
+  if (!normalized.ok)
+    throw new HttpError(422, 'VALIDATION_FAILED', 'Dữ liệu dự án chưa hợp lệ.', normalized.errors)
+  return { ...input, location: normalized.location, address: normalized.address }
+}
+
+export async function createProject(deps: ProjectsDeps, body: ProjectWriteInput, user: UserRow) {
   const { db } = deps
   ensure(requireProjectUser(user))
 
     const id = await db.transaction(async (tx) => {
       // Người điều phối luôn là người đang đăng nhập — không bao giờ lấy từ body do client gửi.
+      const input = normalizeWrite(body)
       checkProjectRules(deps.today(), input, user.id)
       const projectId = await deps.projects.insertProject(tx, input, user.id)
       await deps.audit.appendAudit(tx, {
@@ -83,13 +93,14 @@ export async function createProject(deps: ProjectsDeps, input: ProjectInput, use
     return getProject(deps, id, user)
 }
 
-export async function updateProject(deps: ProjectsDeps, id: string, input: ProjectInput, user: UserRow) {
+export async function updateProject(deps: ProjectsDeps, id: string, body: ProjectWriteInput, user: UserRow) {
   const { db } = deps
 
     await db.transaction(async (tx) => {
       const project = await deps.projects.findProject(tx, id, { lock: true })
       if (!project || !canViewProject(project, user)) throw projectNotFound()
       ensure(canEditProject(project, user))
+      const input = normalizeWrite(body)
       checkProjectRules(deps.today(), input, project.coordinatorId)
       await deps.projects.updateProjectContent(tx, id, input)
     })

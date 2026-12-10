@@ -13,7 +13,7 @@ export const fixtureAgentModel: OllamaAgent = {
     if (current.role === 'tool') {
       if (current.tool_name === 'searchKnowledge') return { role: 'assistant', content: 'Bạn cần đăng nhập để tạo dự án [1].' }
       const userTurn = [...messages].reverse().find(item => item.role === 'user')
-      if (current.tool_name === 'findProjects' && userTurn && userTurn.content.includes('Tôi muốn góp ở Linh Trung')) {
+      if (current.tool_name === 'findProjects' && userTurn && userTurn.content.includes('Tôi muốn góp ở TP.HCM')) {
         return call('prepareContribution', { projectId, needItemId: DEMO_IDS.needs.com, quantity: 5 })
       }
       return { role: 'assistant', content: '' }
@@ -43,8 +43,8 @@ export const fixtureAgentModel: OllamaAgent = {
     if (input.message === 'Đổi thành 8 phần') {
       return call('prepareContribution', { projectId, needItemId: DEMO_IDS.needs.com, quantity: 8 })
     }
-    if (input.message === 'Tôi muốn góp ở Linh Trung') {
-      return call('findProjects', { location: 'Linh Trung' })
+    if (input.message === 'Tôi muốn góp ở TP.HCM') {
+      return call('findProjects', { location: 'TP.HCM' })
     }
     if (input.message === 'Tôi muốn góp, cần thêm thông tin') return { role: 'assistant', content: '' }
     if (input.message === 'Hoa Mai' || (input.context?.kind === 'project' && historyText.includes('Tôi muốn góp'))) {
@@ -69,6 +69,11 @@ export const fixtureAgentModel: OllamaAgent = {
     if (input.message.startsWith('Tiến độ')) return call('getProjectProgress', { projectId })
     if (input.message.startsWith('Khoản góp')) return call('getMyContributions', {})
     if (input.message.startsWith('Tìm dự án') && tools.some(tool => tool.function.name === 'findProjects')) {
+      const search = /^Tìm dự án(?: (Hoa Mai))? ở (HCM|Hồ Chí Minh|TP\.HCM|quận Gò Vấp cũ)$/u.exec(input.message)
+      if (search) {
+        const [, keyword, location] = search
+        return call('findProjects', keyword ? { keyword, location } : { location })
+      }
       return call('findProjects', { keyword: 'Hoa Mai' })
     }
     return call('searchKnowledge', { query: 'tạo dự án' })

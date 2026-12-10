@@ -7,6 +7,7 @@ import { authRoutes } from './modules/auth/auth.route.ts'
 import { optionalAuth, requireAuth } from './modules/auth/auth.middleware.ts'
 import { usersRoutes } from './modules/users/users.route.ts'
 import { projectsRoutes } from './modules/projects/projects.route.ts'
+import { projectLocationRoutes } from './modules/projects/project-locations.route.ts'
 import { verificationRoutes } from './modules/verification/verification.route.ts'
 import { contributionsRoutes } from './modules/contributions/contributions.route.ts'
 import { agentRoutes, chatRoutes } from './modules/chat/chat.route.ts'
@@ -53,6 +54,7 @@ export function createApp(deps: AppDeps) {
   app.use(reportRoutes({ ...authDeps, admin, projects, events }, auth))
   app.use(usersRoutes({ ...deps, users, dashboard }, auth))
   app.use(projectsRoutes({ ...deps, users, projects, audit, verification, events }, auth, guest))
+  app.use(projectLocationRoutes())
   app.use(projectChangeRoutes({ ...deps, users, projects, audit, events }, auth))
   app.use(verificationRoutes({ ...deps, users, projects, verification, audit }, auth, guest))
   app.use(contributionsRoutes({ ...deps, projects, contributions, audit, events }, auth, authDeps))

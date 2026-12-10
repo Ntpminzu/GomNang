@@ -42,13 +42,15 @@ import {
 import { todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
 import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
 import { BANKS } from '@gomnang/domain/banks.ts'
-import type { VerificationProjectDetail, VerificationRoundInput, VerificationSubmissionHistory, VerificationSubmissionItem } from '@gomnang/domain/verification.ts'
+import { VERIFICATION_ADDRESS_SCHEMA_VERSION, type VerificationProjectDetail, type VerificationRoundInput, type VerificationSubmissionHistory, type VerificationSubmissionItem } from '@gomnang/domain/verification.ts'
+import { hasCompleteProjectAddress, readProjectAddress } from '@gomnang/domain/project-address.ts'
 import { getSessionUser } from './session.ts'
 
 
 import { ApiError } from '../errors.ts'
 import type { DemoMode } from '../demo.ts'
 import { STORE_KEY, settings, configureMock, seedStore, readStore, writeStore, resetMockData, network, today, now, ACTIVE_STATUSES, STATUS_BY_KIND, ensure, projectNotFound, currentUser, requireUser, usersMap, detailOf, findVisibleProject, appendAudit, normalizeInput, content, checkProjectRules, replaceNeeds } from './store.ts'
+import { submissionSnapshot } from './store.ts'
 export async function getVerificationQueue(mode: DemoMode = 'normal'): Promise<QueueItem[]> {
   await network(mode)
   const store = readStore()
@@ -77,13 +79,15 @@ export async function submitProject(id: string, mode: DemoMode = 'normal'): Prom
   const user = requireUser(store)
   const project = findVisibleProject(store, id, user)
   ensure(canSubmitProject(project, user))
+  if (!hasCompleteProjectAddress(readProjectAddress(project.wardCode, project.addressDetail)))
+    throw new ApiError(422, 'VALIDATION_FAILED', 'Dữ liệu dự án chưa hợp lệ.', { address: 'Hãy bổ sung địa chỉ trước khi gửi xác minh.' })
 
   const input: ProjectInput = {
     ...content(project),
     needItems: store.needs
       .filter((n) => n.projectId === id)
       .sort((a, b) => a.position - b.position)
-      .map(({ label, unit, kind, targetQty }) => ({ label, unit, kind, targetQty })),
+      .map(({ label, unit, kind, targetQty, shift }) => ({ label, unit, kind, targetQty, shift })),
   }
   checkProjectRules(store, input, project.coordinatorId)
 
@@ -91,7 +95,7 @@ export async function submitProject(id: string, mode: DemoMode = 'normal'): Prom
   store.assessments.push({ id: crypto.randomUUID(), projectId: id, source: 'rules', ...assessProject(input, others), createdAt: now() })
   project.status = 'pending_verification'
   project.rejectionReason = null
-  appendAudit(store, {
+  const audit = appendAudit(store, {
     projectId: id,
     entityType: 'project',
     entityId: id,
@@ -100,6 +104,8 @@ export async function submitProject(id: string, mode: DemoMode = 'normal'): Prom
     actorId: user.id,
     reason: null,
   })
+  const snapshots = store.submissionSnapshots ??= {}
+  snapshots[audit.id] = { schemaVersion: VERIFICATION_ADDRESS_SCHEMA_VERSION, snapshot: submissionSnapshot(store, project, true) }
   writeStore(store)
   return detailOf(store, project)
 }
@@ -165,14 +171,10 @@ export async function requestAiAssessment(id: string, input: VerificationRoundIn
   throw new ApiError(503, 'AI_MODEL_UNAVAILABLE', 'Bản chạy thử không có máy chủ AI. Kết quả kiểm theo quy tắc vẫn dùng được.')
 }
 
-/**
- * Mock của GET /submissions: suy từ sổ ghi vết — mỗi lần chuyển sang "Chờ xác minh" là một lần nộp,
- * bước kế tiếp của dự án là kết quả. shortcut: không có bản chụp thật như BE (snapshot lấy nội dung hiện tại), đủ cho demo.
- */
+/** Dùng sổ ghi vết để rút ra kết quả, giữ riêng nội dung đã chụp của mỗi lần gửi mới. */
 function historyOf(store: ReturnType<typeof readStore>, project: ProjectRow): VerificationSubmissionHistory {
   const users = usersMap(store)
   const steps = store.audit.filter((a) => a.projectId === project.id && a.entityType === 'project').sort((a, b) => a.at.localeCompare(b.at))
-  const banks = new Map<string, string>(BANKS.map((b) => [b.code, b.name]))
   const items: VerificationSubmissionItem[] = []
   steps.forEach((step, i) => {
     if (step.toState !== 'pending_verification') return
@@ -183,14 +185,7 @@ function historyOf(store: ReturnType<typeof readStore>, project: ProjectRow): Ve
       submissionNo: items.length + 1,
       submittedAt: step.at,
       submittedBy: userRef(users, step.actorId),
-      schemaVersion: 1,
-      snapshot: {
-        ...content(project),
-        treasurerId: project.treasurerId,
-        payout: project.payout ?? null,
-        bankName: project.payout ? (banks.get(project.payout.bankCode) ?? null) : null,
-        needItems: store.needs.filter((n) => n.projectId === project.id).map((n, position) => ({ id: n.id, position, label: n.label, unit: n.unit, kind: n.kind, targetQty: n.targetQty, shift: n.shift ?? null })),
-      },
+      ...(store.submissionSnapshots?.[step.id] ?? { schemaVersion: 1, snapshot: submissionSnapshot(store, project, false) }),
       status: !next ? 'pending' : approved ? 'approved' : 'rejected',
       decision: next ? { decision: approved ? 'approve' : 'reject', reason: next.reason, reviewedBy: userRef(users, next.actorId), reviewedAt: next.at } : null,
     })

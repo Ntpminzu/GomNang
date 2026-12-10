@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
-import type { ProjectInput } from '@gomnang/domain/types.ts'
+import type { ProjectWriteInput } from '@gomnang/domain/types.ts'
 import {
   ApiError,
   commitContribution,
@@ -14,6 +14,8 @@ import {
   getVerificationQueue,
   getSubmissionHistory,
   listProjects,
+  listProvinces,
+  listProvinceWards,
   resetMockData,
   reviewProject,
   requestAiAssessment,
@@ -86,11 +88,12 @@ test('legacy mock user fields migrate without losing projects or restoring privi
   assert.ok(!DEMO_ACCOUNTS.some((u) => u.id === U.tam))
 })
 
-const draftInput = (): ProjectInput => ({
+const projectAddress = { provinceCode: '79', wardCode: '26800', detail: 'Khu phố 2' }
+const draftInput = (): ProjectWriteInput => ({
   name: 'Góc sách thiếu nhi khu phố 2',
   goal: 'Gom 200 cuốn sách thiếu nhi cho góc đọc tại nhà văn hoá khu phố.',
   beneficiaryGroup: 'Học sinh thiếu điều kiện học tập',
-  location: 'Khu phố 2, Phường Linh Xuân',
+  address: projectAddress,
   startDate: '2026-10-01',
   endDate: '2026-10-01',
   treasurerId: null,
@@ -110,6 +113,71 @@ test('danh sách công khai không lộ dự án đang chờ xác minh', async (
   const ids = (await listProjects()).items.map((p) => p.id)
   assert.ok(ids.includes(DEMO_IDS.projects.hoaMai))
   assert.ok(!ids.includes(DEMO_IDS.projects.boKenh))
+})
+
+test('mock cho khách tải cùng phiên bản danh mục tỉnh và phường, giữ mã đầu 0', async () => {
+  setSessionUser(null)
+  const provinces = await listProvinces()
+  const wards = await listProvinceWards('01')
+  assert.equal(wards.catalogVersion, provinces.catalogVersion)
+  assert.ok(provinces.items.some((province) => province.code === '01'))
+  assert.ok(wards.items.some((ward) => ward.code.startsWith('0')))
+  assert.ok(wards.items.every((ward) => ward.provinceCode === '01'))
+  await rejectsWith(listProvinceWards('1'), 400, 'BAD_REQUEST')
+  await rejectsWith(listProvinceWards('00'), 404, 'PROVINCE_NOT_FOUND')
+})
+
+test('mock ghi địa chỉ chuẩn và giữ địa chỉ từng lần gửi xác minh khi sửa nháp bị trả lại', async () => {
+  setSessionUser(U.khanh)
+  const created = await createProject(draftInput())
+  assert.equal(created.address?.wardCode, '26800')
+  assert.equal(created.address?.detail, 'Khu phố 2')
+  await submitProject(created.id)
+  verifierFixture()
+  await reviewProject(created.id, { expectedSubmissionNo: 1, decision: 'reject', reason: 'Cần sửa địa chỉ.' })
+  setSessionUser(U.khanh)
+  await updateProject(created.id, { ...draftInput(), address: { ...projectAddress, detail: '  Cổng trường  ' } })
+  await submitProject(created.id)
+  const history = await getSubmissionHistory(created.id)
+  assert.deepEqual(history.items.map((item) => [item.schemaVersion, item.snapshot.address?.detail]), [[2, 'Cổng trường'], [2, 'Khu phố 2']])
+})
+
+test('mock chỉ đổi địa chỉ công khai khi duyệt và bắt bổ sung địa chỉ cho đề nghị mới của dự án cũ', async () => {
+  const id = DEMO_IDS.projects.hoaMai
+  setSessionUser(U.khanh)
+  const previous = (await getProject(id)).location
+  await rejectsWith(submitChangeRequest(id, { goal: 'Góp sách' }), 422, 'VALIDATION_FAILED')
+  const request = await submitChangeRequest(id, { address: projectAddress })
+  assert.equal(request.before.address?.location, previous)
+  assert.equal(request.proposed.address?.address?.wardCode, '26800')
+  setSessionUser(null)
+  assert.equal((await getProject(id)).location, previous)
+  verifierFixture()
+  await reviewChangeRequest(id, request.id, { decision: 'approve' })
+  setSessionUser(null)
+  assert.equal((await getProject(id)).location, request.proposed.address?.location)
+  assert.equal((await getProject(id)).address?.detail, 'Khu phố 2')
+})
+
+test('mock phân biệt địa chỉ sai shape, cặp mã sai và nháp cũ chưa có địa chỉ chuẩn', async () => {
+  setSessionUser(U.khanh)
+  await rejectsWith(createProject({ ...draftInput(), address: { ...projectAddress, detail: ' ' } }), 400, 'BAD_REQUEST')
+  await assert.rejects(createProject({ ...draftInput(), address: { ...projectAddress, provinceCode: '01' } }), (err: unknown) => {
+    assert.ok(err instanceof ApiError)
+    assert.equal(err.status, 422)
+    assert.ok(err.details?.['address.wardCode'])
+    return true
+  })
+  const store = readStore()
+  const seed = store.projects.find((project) => project.id === DEMO_IDS.projects.hoaMai)!
+  seed.status = 'draft'
+  writeStore(store)
+  await assert.rejects(submitProject(seed.id), (err: unknown) => {
+    assert.ok(err instanceof ApiError)
+    assert.equal(err.status, 422)
+    assert.ok(err.details?.address)
+    return true
+  })
 })
 
 test('US-3 danh sách ở bản chạy thử: cùng hợp đồng trang/tổng với backend, tìm không dấu, chế độ rỗng', async () => {
@@ -376,7 +444,7 @@ test('đề nghị sửa mock trả lỗi theo index của patch và giữ mã x
   await assert.rejects(submitChangeRequest(projectId, {
     needItems: [{ id: DEMO_IDS.needs.gas, targetQty: 10_000_001 }],
   }), (error: ApiError) => error.status === 422 && !!error.details?.['needItems.0.targetQty'])
-  const request = await submitChangeRequest(projectId, { goal: '  Sách  ' })
+  const request = await submitChangeRequest(projectId, { goal: '  Sách  ', address: projectAddress })
   assert.equal(request.proposed.goal, 'Sách')
   await withdrawChangeRequest(projectId, request.id)
   await rejectsWith(withdrawChangeRequest(projectId, request.id), 409, 'CHANGE_REQUEST_NOT_PENDING')
@@ -398,7 +466,7 @@ test('mock tạo và sửa nháp phân biệt mục tiêu quá dài với mục 
 test('duyệt đề nghị mock kiểm lại vòng đời và bản công khai trước khi ghi', async () => {
   const projectId = DEMO_IDS.projects.hoaMai
   setSessionUser(U.khanh)
-  const request = await submitChangeRequest(projectId, { goal: 'Góp sách' })
+  const request = await submitChangeRequest(projectId, { goal: 'Góp sách', address: projectAddress })
   const changeProject = (patch: Partial<{ goal: string; status: 'completed' | 'published' }>) => {
     const store = readStore()
     Object.assign(store.projects.find((p) => p.id === projectId)!, patch)

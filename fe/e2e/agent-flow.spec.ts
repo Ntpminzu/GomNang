@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import type { AgentChatResult } from '@gomnang/domain/agent.ts'
 import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
 import { startLocalServers, stopLocalServers } from './local-servers.ts'
 import { E2E_PASSWORD } from './fixtures.ts'
@@ -129,6 +130,34 @@ test('shared widget reads knowledge and business data, handles stop and unavaila
   await expect(panel(page).getByText(/Model Agent không khả dụng/)).toBeVisible()
 })
 
+test('Agent searches province aliases and asks for a ward when the district is ambiguous', async ({ page }) => {
+  await login(page, 'mai@gomnang.test', '/me')
+  await chat(page).click()
+  async function search(message: string) {
+    const pending = page.waitForResponse(response => response.url().endsWith('/api/agent/chat') && response.request().method() === 'POST')
+    await send(page, message)
+    const response = await pending
+    expect(response.ok()).toBe(true)
+    return await response.json() as AgentChatResult
+  }
+
+  for (const alias of ['HCM', 'Hồ Chí Minh', 'TP.HCM']) {
+    const result = await search(`Tìm dự án ở ${alias}`)
+    expect(result.kind).toBe('reply')
+    expect(result.steps).toMatchObject([{ tool: 'findProjects', status: 'ok', resultCount: 2 }])
+    expect(result.message).toMatch(/Hoa Mai/)
+    expect(result.message).toMatch(/Sách giáo khoa/)
+  }
+  const keyword = await search('Tìm dự án Hoa Mai ở Hồ Chí Minh')
+  expect(keyword.steps).toMatchObject([{ tool: 'findProjects', status: 'ok', resultCount: 1 }])
+  expect(keyword.message).toMatch(/Hoa Mai/)
+
+  const ambiguous = await search('Tìm dự án ở quận Gò Vấp cũ')
+  expect(ambiguous.kind).toBe('clarification')
+  expect(ambiguous.steps).toMatchObject([{ tool: 'findProjects' }])
+  await expect(panel(page).getByText(/phường\/xã.*toàn.*Hồ Chí Minh/)).toBeVisible()
+})
+
 test('User creates a draft and reports handover from the dashboard and the project dialog', async ({ page }) => {
   await login(page, 'mai@gomnang.test', '/me')
   await page.getByRole('button', { name: /^Soạn báo bàn giao/ }).first().click()
@@ -202,7 +231,7 @@ test('tab reload keeps session, new/duplicated tabs isolate context, topic switc
   const hoaMaiChoice = (target: Page) => panel(target).getByRole('button', { name: '100 phần cơm cho mái ấm Hoa Mai', exact: true })
 
   // 1. Câu hỏi có lựa chọn dự án được khôi phục sau reload cùng tab.
-  await send(page, 'Tôi muốn góp ở Linh Trung')
+  await send(page, 'Tôi muốn góp ở TP.HCM')
   await expect(panel(page).getByText('Bạn muốn góp cho dự án nào?', { exact: true }).last()).toBeVisible()
   await expect(hoaMaiChoice(page)).toBeVisible()
   const storedSession = await page.evaluate((userId) => sessionStorage.getItem('gomnang:agent:conversation:' + userId), DEMO_IDS.users.hung)

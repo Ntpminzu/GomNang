@@ -1,6 +1,7 @@
 import type { NeedItemInput, PayoutInput, ProjectDetail, ProjectInput, Shift, UserRef } from './types.ts'
 
 export const MAX_SUBMISSION_NO = 2_147_483_647
+export const VERIFICATION_ADDRESS_SCHEMA_VERSION = 2
 
 export const REVIEW_CHECKLIST = [
   'Mục tiêu nói rõ làm gì, cho ai, bao nhiêu',

@@ -54,7 +54,9 @@ async function mapDetails(exec: Exec, rows: ChangeRow[]): Promise<ChangeRequestD
   }))
 }
 
-export async function applyProjectFields(exec: Exec, id: string, fields: { goal?: string; payout?: PayoutInput }) {
+export async function applyProjectFields(exec: Exec, id: string, fields: {
+  goal?: string; payout?: PayoutInput; location?: string; wardCode?: string | null; addressDetail?: string | null
+}) {
   await exec.update(projects).set({ ...fields, updatedAt: sql`clock_timestamp()` }).where(eq(projects.id, id))
 }
 

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assessProject, mergeAiAssessment, similarity } from './assess.ts'
+import { normalizeProjectAddress } from './project-address.ts'
 
 const CLEAR = {
   name: 'Dọn vệ sinh bờ kênh khu phố 6',
@@ -18,6 +19,12 @@ test('địa điểm chỉ ghi tên quận thì cần bổ sung', () => {
   const result = assessProject({ ...CLEAR, location: 'Quận 9' }, [])
   assert.equal(result.verdict, 'NEEDS_INFO')
   assert.ok(result.signals.some((s) => s.code === 'LOCATION_VAGUE'))
+})
+
+test('địa chỉ đặc khu với mã và chi tiết đầy đủ qua kiểm tra địa điểm', () => {
+  const selected = normalizeProjectAddress({ provinceCode: '79', wardCode: '26732', detail: 'Cổng trường chính' })
+  assert.ok(selected.ok)
+  assert.equal(assessProject({ ...CLEAR, location: selected.location, address: selected.address }, []).verdict, 'PASS')
 })
 
 test('mục tiêu không có con số nào thì cần bổ sung', () => {

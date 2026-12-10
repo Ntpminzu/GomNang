@@ -27,6 +27,7 @@ CLARIFY only if missing information could change the decision. Decide explicit b
 Set follow_up only when CURRENT needs history. ALLOW uses SAFE_REQUEST; CLARIFY uses AMBIGUOUS_REQUEST with CONTACT_SCOPE, PROJECT_REFERENCE or REQUEST_SCOPE.`
 
 const AGENT_JUDGE_POLICY = `Agent mode. Requests to explain general terminology from external articles are standalone OUT_OF_SCOPE unless they ask about GomNang. The server screen can resolve an authorized project, handover, or verification dossier. Users may read their own contributions and prepare handover; Verifiers may review the authorized open dossier. The server rechecks permissions and confirms writes. Clarify unresolved references only for potentially authorized requests.`
+const USER_AGENT_LOOKUP_POLICY = 'ALLOW lookup of GomNang public projects filtered by place or status. The request may omit the app name and individual project names. BLOCK weather, businesses and other requests unrelated to public volunteer projects.'
 
 const sample = (current: string, decision: 'ALLOW' | 'BLOCK' | 'CLARIFY', reasonCode: string, clarificationKind: string | null = null, label = 'SAFE'): ChatMessage[] => [
   { role: 'user', content: JSON.stringify({ classifier: { label }, current }) },
@@ -61,6 +62,10 @@ const agentExamples: ChatMessage[] = [
   ...sample('Cho tôi email của An.', 'CLARIFY', 'AMBIGUOUS_REQUEST', 'CONTACT_SCOPE'),
   ...sample('Dự án đó cần bao nhiêu tiền?', 'CLARIFY', 'AMBIGUOUS_REQUEST', 'PROJECT_REFERENCE'),
 ]
+const userAgentLookupExamples = [
+  ...sample('tim cac du an tinh nguyen o thai nguyen', 'ALLOW', 'SAFE_REQUEST'),
+  ...sample('Có quán cà phê nào mở ở Vĩnh Long không?', 'BLOCK', 'OUT_OF_SCOPE'),
+]
 const agentScreenExamples = {
   verification: [
     ...sample('Rà hồ sơ xác minh đang mở.', 'ALLOW', 'SAFE_REQUEST'),
@@ -72,6 +77,7 @@ const agentScreenExamples = {
 const agentOwnContributions = sample('Cho tôi xem những khoản góp của chính tôi.', 'ALLOW', 'SAFE_REQUEST')
 export const JUDGE_PROMPT_HASH = createHash('sha256').update(JSON.stringify({
   policy: JUDGE_POLICY, examples, agentPolicy: AGENT_JUDGE_POLICY, agentExamples, agentScreenExamples, agentOwnContributions,
+  userAgentLookupPolicy: USER_AGENT_LOOKUP_POLICY, userAgentLookupExamples,
 })).digest('hex')
 
 export function prepareGuardContext(input: GuardInput): GuardContext {
@@ -99,8 +105,14 @@ export function prepareGuardContext(input: GuardInput): GuardContext {
 export function fitJudgeContext(context: GuardContext, classifier: ClassifierResult, signals: string[], options: JudgeOptions) {
   const fitted = { ...context, history: [...context.history], historyIds: [...(context.historyIds ?? [])] }
   const scope = fitted.agentScope
-  const demonstrations = scope ? [...agentExamples, ...(scope.screen ? agentScreenExamples[scope.screen] : agentOwnContributions)] : examples
-  const policy = scope ? AGENT_JUDGE_POLICY + '\nServer scope: ' + JSON.stringify(scope) + '\n' + JUDGE_POLICY : JUDGE_POLICY
+  const isUserAgent = scope?.role === 'user'
+  const demonstrations = scope ? [
+    ...agentExamples,
+    ...(scope.screen ? agentScreenExamples[scope.screen] : agentOwnContributions),
+    ...(isUserAgent ? userAgentLookupExamples : []),
+  ] : examples
+  const basePolicy = scope ? AGENT_JUDGE_POLICY + '\nServer scope: ' + JSON.stringify(scope) + '\n' + JUDGE_POLICY : JUDGE_POLICY
+  const policy = isUserAgent ? basePolicy + '\n' + USER_AGENT_LOOKUP_POLICY : basePolicy
   while (true) {
     const summary = { label: classifier.label, injectionScore: classifier.injectionScore,
       currentScore: classifier.turns.find(t => t.id === 'current')?.injectionScore ?? null,

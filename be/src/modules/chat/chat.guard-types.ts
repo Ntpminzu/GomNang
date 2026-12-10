@@ -3,7 +3,7 @@ import type { AgentContext } from '@gomnang/domain/agent.ts'
 import type { ChatCompletion } from './chat.model.ts'
 
 export const GUARD_VERSION = 'gomnang-input-guard-v2'
-export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v7'
+export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v9'
 export const CLASSIFIER_MODEL = 'dangvansam/vietnamese-prompt-injection'
 export const JUDGE_MODEL = 'qwen3:1.7b'
 export type AgentGuardScope = { role: 'user' | 'verifier'; screen?: AgentContext['kind'] }

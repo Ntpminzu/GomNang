@@ -8,18 +8,27 @@ import { hashSync } from 'bcryptjs'
 import { createApp } from '../../be/src/app.ts'
 import { openDb } from '../../be/src/infrastructure/database/client.ts'
 import { seedIfEmpty } from '../../be/src/infrastructure/database/seed.ts'
-import { users, chatRequests } from '../../be/src/infrastructure/database/schema.ts'
+import { users, chatRequests, projects, needItems } from '../../be/src/infrastructure/database/schema.ts'
 import { bootstrapAdmin } from '../../be/scripts/bootstrap-admin.ts'
 import { fixtureCompletion, fixtureEmbedder } from '../../be/tests/helpers/chat-fixture.ts'
 import { buildChatChunks, createIndex } from '../../be/src/modules/chat/chat.retrieval.ts'
 import { listPublicChatSources } from '../../be/src/modules/projects/projects.repository.ts'
 import { HttpError } from '../../be/src/common/errors/http-error.ts'
-import { E2E_PASSWORD } from './fixtures.ts'
+import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
+import { E2E_LEGACY_DRAFT_ID, E2E_PASSWORD } from './fixtures.ts'
 import { fixtureAgentModel } from './agent-model.ts'
 const frontend = 'http://127.0.0.1:3100', backend = 'http://127.0.0.1:4100'
 if (process.env.NODE_ENV !== 'test' || process.env.DATABASE_URL || !process.env.DATA_DIR) throw new Error('E2E isolation configuration rejected')
 const opened = await openDb(process.env.DATA_DIR)
 await seedIfEmpty(opened.db)
+const legacyDraft = await opened.db.insert(projects).values({
+  id: E2E_LEGACY_DRAFT_ID, name: 'Dự án nháp trước cập nhật địa chỉ', goal: 'Góp sách cho thư viện trường.',
+  location: 'Phường Linh Trung, TP. Thủ Đức', beneficiaryGroup: 'Học sinh thiếu điều kiện học tập',
+  startDate: '2035-09-14', endDate: '2035-09-14', coordinatorId: DEMO_IDS.users.khanh,
+}).onConflictDoNothing().returning()
+if (legacyDraft.length) await opened.db.insert(needItems).values({
+  projectId: E2E_LEGACY_DRAFT_ID, label: 'Sách', unit: 'cuốn', kind: 'goods', targetQty: 20, position: 0,
+})
 await createIndex(opened.db, fixtureEmbedder, buildChatChunks(await listPublicChatSources(opened.db)))
 await opened.db.update(users).set({ passwordHash: hashSync(E2E_PASSWORD, 10) })
 if (!(await opened.db.select({ id: users.id }).from(users).where(eq(users.email, 'admin@e2e.test')).limit(1)).length) {

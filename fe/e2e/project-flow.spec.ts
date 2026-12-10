@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { startLocalServers, stopLocalServers } from './local-servers.ts'
-import { E2E_PASSWORD } from './fixtures.ts'
+import { E2E_LEGACY_DRAFT_ID, E2E_PASSWORD, E2E_PROJECT_ADDRESS } from './fixtures.ts'
 import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
 
 test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers() })
@@ -23,7 +23,7 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
     headers: owner,
     data: {
       name: 'E2E tiền sách cho điểm trường', goal: 'Mua sách cho thư viện điểm trường trong tháng này',
-      location: 'Điểm trường Linh Trung', beneficiaryGroup: 'Học sinh',
+      address: E2E_PROJECT_ADDRESS, beneficiaryGroup: 'Học sinh',
       startDate: '2026-09-14', endDate: '2027-02-01',
       payout: { bankCode: 'VCB', accountName: 'TEST ONLY', accountNumber: '009008000' },
       needItems: [{ label: 'Tiền mua sách', unit: 'VND', kind: 'money', targetQty: 100_000 }],
@@ -107,8 +107,13 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
     await guest.goto(url.replace('/api', '') + '?tab=ledger')
     const loadedBill = guest.waitForResponse((response) => new URL(response.url()).pathname.startsWith('/api/files/') && response.ok())
     await guest.getByRole('button', { name: 'Xem bill chuyển khoản' }).click()
-    expect(await (await loadedBill).body()).toEqual(latestPng)
-    await expect(guest.getByRole('dialog').getByRole('img', { name: 'Chứng từ bill-chuyen-khoan.png' })).toBeVisible()
+    // Đọc lại URL thành công để kiểm byte ảnh bằng APIRequestContext, độc lập với bộ đệm ảnh của Chromium.
+    const bill = await guest.request.get((await loadedBill).url())
+    expect(bill.status()).toBe(200)
+    expect(await bill.body()).toEqual(latestPng)
+    const image = guest.getByRole('dialog').getByRole('img', { name: 'Chứng từ bill-chuyen-khoan.png' })
+    await expect(image).toBeVisible()
+    await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(1)
   } finally {
     await guest.close()
   }
@@ -214,6 +219,12 @@ async function tickReviewChecklist(page: Page) {
   await expect(approve).toBeEnabled()
 }
 
+async function fillAddress(scope: Page | Locator) {
+  await scope.getByLabel(/^Tỉnh\/thành phố/).selectOption(E2E_PROJECT_ADDRESS.provinceCode)
+  await scope.getByLabel(/^Phường\/xã\/đặc khu/).selectOption(E2E_PROJECT_ADDRESS.wardCode)
+  await scope.getByLabel(/^Địa chỉ chi tiết/).fill(E2E_PROJECT_ADDRESS.detail)
+}
+
 /** Người đang đăng nhập tạo bản nháp qua form thật; trả URL trang dự án. */
 async function createDraft(page: Page, name: string, goal: string, need: { label: string; unit: string; qty: number }) {
   const futureDate = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10)
@@ -221,7 +232,7 @@ async function createDraft(page: Page, name: string, goal: string, need: { label
   await page.getByLabel('Tên dự án').fill(name)
   await page.getByLabel('Mục tiêu').fill(goal)
   await page.getByLabel('Nhóm thụ hưởng').selectOption({ label: 'Trẻ em tại mái ấm' })
-  await page.getByLabel('Địa điểm').fill('Phường Linh Trung, Thành phố Thủ Đức')
+  await fillAddress(page)
   await page.getByLabel('Ngày bắt đầu').fill(futureDate)
   await page.getByLabel('Ngày kết thúc').fill(futureDate)
   await page.locator('[id="needItems.0.label"]').fill(need.label)
@@ -231,6 +242,100 @@ async function createDraft(page: Page, name: string, goal: string, need: { label
   await expect(page.getByRole('heading', { name })).toBeVisible()
   return page.url()
 }
+
+test('địa chỉ chuẩn trên màn 375 px: sửa nháp cũ, nộp xác minh và công khai thay đổi sau duyệt', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await loginAs(page, 'khanh@gomnang.test')
+  const path = `/projects/${E2E_LEGACY_DRAFT_ID}`
+  await page.goto(path)
+  const submitLegacy = page.waitForResponse((r) => r.url().endsWith(path + '/submit') && r.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Gửi xác minh', exact: true }).click()
+  const rejected = await submitLegacy
+  expect(rejected.status()).toBe(422)
+  expect((await rejected.json()).error.details.address).toBeTruthy()
+  await page.getByRole('link', { name: 'Sửa dự án', exact: true }).click()
+  await expect(page.getByText(/Địa điểm đang lưu/)).toContainText('Phường Linh Trung, TP. Thủ Đức')
+
+  const wards = page.getByLabel(/^Phường\/xã\/đặc khu/)
+  const province = page.getByLabel(/^Tỉnh\/thành phố/)
+  const detail = page.getByLabel(/^Địa chỉ chi tiết/)
+  await fillAddress(page)
+  const oldWardsPath = '/api/locations/provinces/01/wards'
+  const oldWardsPattern = `**${oldWardsPath}`
+  await page.route(oldWardsPattern, (route) => route.fulfill({ status: 503, json: {
+    error: { code: 'SERVICE_UNAVAILABLE', message: 'Thử tải lại phường/xã.' },
+  } }))
+  await province.selectOption('01')
+  await expect(wards).toHaveValue('')
+  await expect(detail).toHaveValue(E2E_PROJECT_ADDRESS.detail)
+  const retryWards = page.getByRole('button', { name: 'Tải lại phường/xã' })
+  await expect(retryWards).toBeVisible()
+  await page.unroute(oldWardsPattern)
+  await retryWards.click()
+  await expect(wards).toBeEnabled()
+  await expect(wards.locator('option[value="26800"]')).toHaveCount(0)
+  await fillAddress(page)
+  let releaseOldWards!: () => void
+  const allowOldWards = new Promise<void>((resolve) => { releaseOldWards = resolve })
+  await page.route(oldWardsPattern, async (route) => {
+    await allowOldWards
+    await route.continue()
+  })
+  const oldWardsRequested = page.waitForRequest((request) => request.url().endsWith(oldWardsPath))
+  const oldWardsArrived = page.waitForResponse((response) => response.url().endsWith(oldWardsPath))
+  try {
+    await province.selectOption('01')
+    await oldWardsRequested
+    await fillAddress(page)
+  } finally {
+    releaseOldWards()
+  }
+  expect((await oldWardsArrived).status()).toBe(200)
+  await page.unroute(oldWardsPattern)
+  await expect(wards).toHaveValue('26800')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
+  await expect(page.getByRole('heading', { name: 'Dự án nháp trước cập nhật địa chỉ' })).toBeVisible()
+  const before = (await page.getByText(/^Điểm trường Linh Xuân,/).innerText()).trim()
+  await page.getByRole('link', { name: 'Sửa dự án', exact: true }).click()
+  await expect(province).toHaveValue('79')
+  await expect(wards).toHaveValue('26800')
+  await expect(detail).toHaveValue(E2E_PROJECT_ADDRESS.detail)
+  await page.goto(path)
+  const submitted = page.waitForResponse((r) => r.url().endsWith(path + '/submit') && r.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Gửi xác minh', exact: true }).click()
+  expect((await submitted).status()).toBe(200)
+
+  const verifierLogin = await page.request.post('/api/auth/login', { data: { email: 'tam@gomnang.test', password: E2E_PASSWORD } })
+  const verifierHeaders = { authorization: `Bearer ${((await verifierLogin.json()) as LoginResult).token}` }
+  expect((await page.request.post('/api' + path + '/review', { headers: verifierHeaders, data: { decision: 'approve', expectedSubmissionNo: 1 } })).status()).toBe(200)
+  await page.goto(path)
+  await page.getByRole('button', { name: 'Đề nghị sửa', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(/^Địa chỉ chi tiết/).fill('Cổng phụ thư viện')
+  await dialog.getByRole('button', { name: 'Gửi đề nghị' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('Địa điểm trước', { exact: true })).toBeVisible()
+
+  const guestContext = await browser.newContext({ viewport: { width: 375, height: 812 } })
+  try {
+    const guest = await guestContext.newPage()
+    await guest.goto(path)
+    await expect(guest.getByText(before, { exact: true })).toBeVisible()
+    await loginAs(page, 'tam@gomnang.test')
+    await page.goto('/verify')
+    await page.getByRole('button', { name: 'So sánh và duyệt' }).click()
+    const row = dialog.getByRole('row', { name: /Địa điểm/ })
+    await expect(row.getByRole('cell', { name: before, exact: true })).toBeVisible()
+    await expect(row.getByRole('cell', { name: /^Cổng phụ thư viện,/ })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Duyệt thay đổi' }).click()
+    await expect(dialog).toHaveCount(0)
+    await guest.reload()
+    await expect(guest.getByText(/^Cổng phụ thư viện,/)).toBeVisible()
+  } finally {
+    await guestContext.close()
+  }
+})
 
 test('mục tiêu ngắn và chỉ tiêu hiện vật trên 10 triệu qua tạo, sửa và gửi xác minh', async ({ page }) => {
   await loginAs(page, 'khanh@gomnang.test')
@@ -268,6 +373,7 @@ test('đề nghị sửa gắn lỗi theo thứ tự hạng mục thực tế tr
   const trigger = page.getByRole('button', { name: 'Đề nghị sửa', exact: true })
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: 'Đề nghị sửa dự án' })
+  await fillAddress(dialog)
   const targets = dialog.getByRole('spinbutton')
   await expect(targets.nth(2)).toBeVisible()
   const target = targets.nth(2)
@@ -284,7 +390,7 @@ test('đề nghị sửa gắn lỗi theo thứ tự hạng mục thực tế tr
   await dialog.getByRole('button', { name: 'Gửi đề nghị' }).click()
   const rejected = await response
   expect(rejected.status()).toBe(422)
-  expect(rejected.request().postDataJSON()).toEqual({ needItems: [{ id: targetId, targetQty }] })
+  expect(rejected.request().postDataJSON()).toEqual({ needItems: [{ id: targetId, targetQty }], address: E2E_PROJECT_ADDRESS })
   await expect(target).toHaveAccessibleDescription(/Lỗi chỉ tiêu từ BE\./)
   await expect(targets.first()).not.toHaveAccessibleDescription(/Lỗi chỉ tiêu từ BE\./)
 })
@@ -554,7 +660,7 @@ async function publishedFixture(page: Page, kind: 'money' | 'goods') {
   const verifier = await headers('tam@gomnang.test')
   const created = await page.request.post('/api/projects', { headers: owner, data: {
     name: `E2E Nhóm 1 ${kind}`, goal: 'Mua và trao sách cho thư viện điểm trường.',
-    location: 'Điểm trường Linh Trung', beneficiaryGroup: 'Học sinh', startDate: '2026-09-14', endDate: '2027-02-01',
+    address: E2E_PROJECT_ADDRESS, beneficiaryGroup: 'Học sinh', startDate: '2026-09-14', endDate: '2027-02-01',
     needItems: [{ label: 'Sách cho điểm trường', kind, unit: kind === 'money' ? 'VND' : 'cuốn', targetQty: 100_000 }],
     ...(kind === 'money' ? { payout: { bankCode: 'VCB', accountName: 'TEST ONLY', accountNumber: '009008000' } } : {}),
   } })
@@ -611,7 +717,7 @@ test('SCRUM-33: verifier retries a failed queue and compares a pending change be
   const { token } = await response.json() as LoginResult
   const goal = 'Nấu và phát thêm các phần ăn cho trẻ em tại mái ấm trong chương trình cuối tháng.'
   const base = `/api/projects/${DEMO_IDS.projects.hoaMai}`
-  const request = await page.request.post(base + '/change-requests', { headers: { authorization: `Bearer ${token}` }, data: { goal } })
+  const request = await page.request.post(base + '/change-requests', { headers: { authorization: `Bearer ${token}` }, data: { goal, address: E2E_PROJECT_ADDRESS } })
   expect(request.status()).toBe(201)
   expect((await (await page.request.get(base)).json()).goal).not.toBe(goal)
   await loginAs(page, 'tam@gomnang.test')
@@ -628,6 +734,8 @@ test('SCRUM-33: verifier retries a failed queue and compares a pending change be
   await row.getByRole('button', { name: 'So sánh và duyệt' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText(goal, { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Địa chỉ chưa chuẩn hóa', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Địa chỉ đã chuẩn hóa', { exact: true })).toBeVisible()
   await page.route(/\/change-requests\/[^/]+\/review$/, (route) => route.fulfill({
     status: 409, json: { error: { code: 'CHANGE_REQUEST_NOT_PENDING', message: 'Đề nghị vừa thay đổi.' } },
   }), { times: 1 })

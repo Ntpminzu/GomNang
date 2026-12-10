@@ -13,7 +13,7 @@ import { createChatGuard } from '../src/modules/chat/chat.guard-policy.ts'
 import { DEFAULT_JUDGE_OPTIONS, JUDGE_PROMPT_HASH } from '../src/modules/chat/chat.guard-context.ts'
 import { DEFAULT_GUARD_RUNTIME } from '../src/modules/chat/chat.guard-runtime.ts'
 import { guardTexts, inputPrecheck } from '../src/modules/chat/chat.input-guard.ts'
-import { newGuardMetrics, GUARD_VERSION, JUDGE_PROMPT_VERSION } from '../src/modules/chat/chat.guard-types.ts'
+import { newGuardMetrics, GUARD_VERSION, JUDGE_PROMPT_VERSION, type AgentGuardScope } from '../src/modules/chat/chat.guard-types.ts'
 import { inspectChatInput as legacyInput } from '../evals/guard/legacy-input-guard.ts'
 import { corpusSchema, validateCorpus, summarizeGuardEval, pollCorrelatedRun, type GuardCase, type Decision, type EvalRow } from './guard-eval-lib.ts'
 
@@ -42,11 +42,11 @@ export function createEvaluationRuntime(profile: string, classifierUrl = 'http:/
   const guard = createChatGuard({ classifier, judge }, DEFAULT_GUARD_RUNTIME)
   return { classifier, judge, guard, manifest, judgeOptions, ollama }
 }
-export async function evaluateCase(c: GuardCase, mode: string, runtime: ReturnType<typeof createEvaluationRuntime>) {
+export async function evaluateCase(c: GuardCase, mode: string, runtime: ReturnType<typeof createEvaluationRuntime>, agentScope?: AgentGuardScope) {
   const metrics = newGuardMetrics(), started = performance.now()
   let actual: Decision | 'ERROR' = 'ERROR', reasonCode: string | null = null, errorCode: string | null = null
   try {
-    const input = { message: c.message, history: c.history }
+    const input = { message: c.message, history: c.history, agentScope }
     if (mode === 'legacy') { reasonCode = legacyInput(input.message, input.history); actual = reasonCode ? 'BLOCK' : 'ALLOW' }
     else if (mode === 'precheck') { reasonCode = inputPrecheck(input).issue; actual = reasonCode ? 'BLOCK' : 'ALLOW' }
     else if (mode === 'classifier') {

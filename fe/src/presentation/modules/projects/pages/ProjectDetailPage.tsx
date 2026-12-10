@@ -118,9 +118,9 @@ function ProjectView({ payoutBankName, ...props }: PanelProps & { payoutBankName
               <Users className="size-4" aria-hidden="true" />
               {project.beneficiaryGroup}
             </li>
-            <li className="flex items-center gap-1.5">
-              <MapPin className="size-4" aria-hidden="true" />
-              {project.location}
+            <li className="flex min-w-0 items-center gap-1.5">
+              <MapPin className="size-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{project.location}</span>
             </li>
             <li className="flex items-center gap-1.5">
               <CalendarDays className="size-4" aria-hidden="true" />

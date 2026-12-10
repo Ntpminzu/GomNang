@@ -1,6 +1,6 @@
 import type { ApiAdapter } from '../contracts.ts'
-import { listProjects, getProject, createProject, updateProject, deleteProject, startProject, completeProject, cancelProject } from './projects.ts'
-export { listProjects, getProject, createProject, updateProject, deleteProject, startProject, completeProject, cancelProject } from './projects.ts'
+import { listProjects, getProject, listProvinces, listProvinceWards, createProject, updateProject, deleteProject, startProject, completeProject, cancelProject } from './projects.ts'
+export { listProjects, getProject, listProvinces, listProvinceWards, createProject, updateProject, deleteProject, startProject, completeProject, cancelProject } from './projects.ts'
 import { getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory } from './verification.ts'
 export { getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory } from './verification.ts'
 import { recordOwnContribution, commitContribution, transitionContribution } from './contributions.ts'
@@ -15,4 +15,4 @@ import { submitMoney, resubmitMoney, getOwnerContributionProof, actOnMoney, list
 export { submitMoney, resubmitMoney, getOwnerContributionProof, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory } from './money.ts'
 export { configureMock, resetMockData } from './store.ts'
 export { ApiError } from '../errors.ts'
-export const mockApi = { listProjects, getProject, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, submitChangeRequest, getChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest, submitMoney, resubmitMoney, getOwnerContributionProof, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory, startProject, completeProject, cancelProject, recordOwnContribution, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } satisfies ApiAdapter
+export const mockApi = { listProjects, getProject, listProvinces, listProvinceWards, createProject, updateProject, deleteProject, getVerificationQueue, submitProject, reviewProject, requestAiAssessment, getVerificationProject, getSubmissionHistory, submitChangeRequest, getChangeRequest, listChangeRequests, withdrawChangeRequest, listPendingChangeRequests, reviewChangeRequest, submitMoney, resubmitMoney, getOwnerContributionProof, actOnMoney, listProjectMoney, listMyMoney, getMoneyHistory, startProject, completeProject, cancelProject, recordOwnContribution, commitContribution, transitionContribution, postUpdate, recordExpense, reviewExpense, uploadReceipt, getFile, getMyDashboard, getProfile, updateMyProfile } satisfies ApiAdapter

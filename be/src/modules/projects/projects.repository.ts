@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, ne, notExists } from 'drizzle-orm'
 import type { AssessmentResult } from '@gomnang/domain/assess.ts'
+import { readProjectAddress } from '@gomnang/domain/project-address.ts'
 import { PUBLIC_PROJECT_STATUSES, type AssessmentRow, type AuditRow, type ContributionRow, type ContributionStatus, type ExpenseRow, type NeedItem, type NeedRow, type ProjectDetail, type ProjectDetailData, type ProjectInput, type ProjectRow, type ProjectStatus, type ProjectSummary, type QueueItem, type UserRow } from '@gomnang/domain/types.ts'
 import { latestAssessment, toDetail, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
 import { canViewProject } from '@gomnang/domain/rules.ts'
@@ -25,6 +26,8 @@ const projectContent = (input: ProjectInput) => ({
   goal: input.goal,
   beneficiaryGroup: input.beneficiaryGroup,
   location: input.location,
+  wardCode: input.address?.wardCode ?? null,
+  addressDetail: input.address?.detail ?? null,
   startDate: input.startDate,
   endDate: input.endDate,
   payout: input.needItems.some((need) => need.kind === 'money') ? input.payout ?? null : null,
@@ -152,6 +155,7 @@ export async function loadProjectInput(exec: Exec, project: ProjectRow): Promise
     goal: project.goal,
     beneficiaryGroup: project.beneficiaryGroup,
     location: project.location,
+    address: readProjectAddress(project.wardCode, project.addressDetail),
     startDate: project.startDate,
     endDate: project.endDate,
     treasurerId: project.treasurerId,

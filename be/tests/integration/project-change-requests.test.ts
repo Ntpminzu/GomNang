@@ -9,7 +9,7 @@ import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { createApp } from '../../src/app.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { openPglite } from '../../src/infrastructure/database/pglite.ts'
-import { contributions, needItems, projectPayoutVersions, projects, users, verificationDecisions, verificationSubmissions } from '../../src/infrastructure/database/schema.ts'
+import { contributions, needItems, projectChangeRequests, projectPayoutVersions, projects, users, verificationDecisions, verificationSubmissions } from '../../src/infrastructure/database/schema.ts'
 import { fixtureGuard, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 import type { ApiErrorBody, ProjectDetail, UserRef } from '@gomnang/domain/types.ts'
 import type { ChangeRequestDetail } from '@gomnang/domain/project-changes.ts'
@@ -46,7 +46,8 @@ test('public project changes preserve contributions and recheck confirmed quanti
   const other = await register('contributor')
   const payout = { bankCode: 'VCB', accountName: 'OWNER', accountNumber: '001234567' }
   const [project] = await db.insert(projects).values({
-    name: 'Community project', goal: 'Previous public goal of the project', location: 'Town hall', beneficiaryGroup: 'Students',
+    name: 'Community project', goal: 'Previous public goal of the project', beneficiaryGroup: 'Students',
+    location: 'Điểm trường Linh Xuân, Phường Linh Xuân, Thành phố Hồ Chí Minh',
     startDate: '2026-01-01', endDate: '2026-01-02', status: 'published', coordinatorId: owner.id, payout,
   }).returning()
   const [need, money] = await db.insert(needItems).values([
@@ -67,6 +68,62 @@ test('public project changes preserve contributions and recheck confirmed quanti
   assert.equal(denied.status, 403)
   assert.equal(denied.body.error.code, 'USER_ROLE_REQUIRED')
   await db.update(users).set({ role: 'user' }).where(eq(users.id, owner.id))
+  const missingAddress = await call<ApiErrorBody>('POST', base, owner.token, patch)
+  assert.equal(missingAddress.status, 422)
+  assert.ok(missingAddress.body.error.details?.address)
+  const legacyGoal = 'A goal submitted for review before the address update'
+  const [legacyRequest] = await db.insert(projectChangeRequests).values({
+    projectId: project.id, requestedBy: owner.id, before: { goal: project.goal }, proposed: { goal: legacyGoal },
+  }).returning()
+  assert.equal((await adjudicate(legacyRequest.id)).status, 200)
+  assert.equal((await call<ProjectDetail>('GET', '/api/projects/' + project.id)).body.address, null)
+  await db.update(projects).set({ goal: project.goal }).where(eq(projects.id, project.id))
+
+  const address = { provinceCode: '79', wardCode: '26800', detail: 'Điểm trường Linh Xuân' }
+  const shift = { date: '2026-01-01', start: '08:00', end: '10:00', place: 'Cổng tập kết riêng' }
+  const [volunteer] = await db.insert(needItems).values({
+    label: 'Volunteer', unit: 'người', targetQty: 5, kind: 'labor', projectId: project.id, position: 2, shift,
+  }).returning()
+  const readPublic = () => call<ProjectDetail>('GET', '/api/projects/' + project.id)
+  const invalidAddress = await call<ApiErrorBody>('POST', base, owner.token, { address: { ...address, provinceCode: '01' } })
+  assert.equal(invalidAddress.status, 422)
+  assert.ok(invalidAddress.body.error.details?.['address.wardCode'])
+  const addressRequest = await createRequest({ address })
+  assert.equal(addressRequest.status, 201, JSON.stringify(addressRequest.body))
+  assert.deepEqual(addressRequest.body.before.address, { location: project.location, address: null })
+  assert.equal(addressRequest.body.proposed.address?.address?.wardCode, '26800')
+  assert.equal(addressRequest.body.proposed.address?.location, project.location)
+  assert.equal((await readPublic()).body.location, project.location)
+  assert.equal((await adjudicate(addressRequest.body.id, owner.token)).status, 403)
+  assert.equal((await adjudicate(addressRequest.body.id)).status, 200)
+  assert.equal((await adjudicate(addressRequest.body.id)).status, 409)
+  const newAddress = addressRequest.body.proposed.address!
+  assert.deepEqual((await readPublic()).body.address, newAddress.address)
+  assert.deepEqual((await readPublic()).body.needs.find((n) => n.id === volunteer.id)?.shift, shift)
+  const newSelection = { address: { ...address, detail: 'Điểm hẹn mới' } }
+  for (const disposition of ['reject', 'withdraw'] as const) {
+    const created = await createRequest(newSelection)
+    assert.equal(created.status, 201)
+    const result = disposition === 'reject'
+      ? await adjudicate(created.body.id, reviewer.token, { decision: 'reject', reason: 'Kiểm lại nơi tập kết.' })
+      : await call('POST', base + '/' + created.body.id + '/withdraw', owner.token, {})
+    assert.equal(result.status, 200)
+    assert.equal((await readPublic()).body.location, newAddress.location)
+  }
+  const conflicting = await createRequest(newSelection)
+  assert.equal(conflicting.status, 201)
+  await db.update(projects).set({ addressDetail: 'Đã cập nhật' }).where(eq(projects.id, project.id))
+  assert.equal((await adjudicate(conflicting.body.id)).body.error.code, 'PROJECT_CONTENT_CHANGED')
+  assert.equal((await call('POST', base + '/' + conflicting.body.id + '/withdraw', owner.token, {})).status, 200)
+  await db.update(projects).set({ addressDetail: address.detail }).where(eq(projects.id, project.id))
+  const [staleCode] = await db.insert(projectChangeRequests).values({
+    projectId: project.id, requestedBy: owner.id, before: { address: newAddress },
+    proposed: { address: { ...newAddress, address: { ...newAddress.address!, wardCode: '99999' } } },
+  }).returning()
+  assert.equal((await adjudicate(staleCode.id)).body.error.code, 'PROJECT_CONTENT_CHANGED')
+  assert.deepEqual((await readPublic()).body.address, newAddress.address)
+  assert.equal((await call('POST', base + '/' + staleCode.id + '/withdraw', owner.token, {})).status, 200)
+
   const wins = await Promise.all([createRequest(patch), createRequest(patch)])
   assert.deepEqual(wins.map((r) => r.status).sort(), [201, 409], JSON.stringify(wins))
   const pending = wins.find((r) => r.status === 201)!.body

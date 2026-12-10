@@ -101,7 +101,8 @@ test('SCRUM-20 HTTP permissions and private dossier projections', async (t) => {
     assert.equal(JSON.stringify((await call('GET', `/api/projects/${b.id}`, other.token)).body.latestAssessment).includes(draft.id), false)
   })
   await t.test('create/update/submit/review/lifecycle responses recalculate permissions after commit', async () => {
-    const input = { name: 'Give 100 new books', goal: 'Give 100 books to children at school', beneficiaryGroup: 'Children', location: 'Phường Linh Trung',
+    const input = { name: 'Give 100 new books', goal: 'Give 100 books to children at school', beneficiaryGroup: 'Children',
+      address: { provinceCode: '79', wardCode: '26800', detail: 'Điểm trường Linh Xuân' },
       startDate: '2027-01-01', endDate: '2027-01-02', payout: null, needItems: [{ label: 'Books', kind: 'goods', unit: 'book', targetQty: 100 }] }
     const created = await call('POST', '/api/projects', owner.token, input)
     assert.equal(created.status, 201); assert.equal(created.body.permissions.actions.editDraft, true)

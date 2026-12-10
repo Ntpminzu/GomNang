@@ -93,7 +93,7 @@ function projectBody(overrides: Record<string, unknown> = {}) {
     name: 'Phát 100 phần cơm cho mái ấm Hoa Mai',
     goal: 'Nấu và phát 100 phần cơm cho trẻ em tại mái ấm vào cuối tháng.',
     beneficiaryGroup: 'Trẻ em tại mái ấm',
-    location: 'Phường Linh Trung, TP. Thủ Đức',
+    address: { provinceCode: '79', wardCode: '26800', detail: 'Điểm trường Linh Xuân' },
     startDate: '2026-09-30',
     endDate: '2026-09-30',
     treasurerId: U.mai,

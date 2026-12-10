@@ -56,6 +56,8 @@ export type ProjectRow = {
   goal: string
   beneficiaryGroup: string
   location: string
+  wardCode?: string | null
+  addressDetail?: string | null
   startDate: string
   endDate: string
   status: ProjectStatus
@@ -209,6 +211,7 @@ export type ProjectSummary = {
   status: ProjectStatus
   beneficiaryGroup: string
   location: string
+  address?: import('./project-address.ts').ProjectAddressView | null
   startDate: string
   endDate: string
   createdAt: string
@@ -327,12 +330,17 @@ export type ProjectInput = {
   goal: string
   beneficiaryGroup: string
   location: string
+  address?: import('./project-address.ts').ProjectAddressView | null
   startDate: string
   endDate: string
   /** Field cũ, không dùng để chọn thủ quỹ cho bản nháp. */
   treasurerId?: string | null
   payout?: PayoutInput | null
   needItems: NeedItemInput[]
+}
+
+export type ProjectWriteInput = Omit<ProjectInput, 'location' | 'address'> & {
+  address: import('./project-address.ts').ProjectAddressInput
 }
 
 export type ReviewInput = import('./verification.ts').VerificationRoundInput & {

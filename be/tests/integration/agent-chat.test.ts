@@ -6,7 +6,7 @@ import { HttpError } from '../../src/common/errors/http-error.ts'
 import { agentFixtures, fixtureToolCall } from '../helpers/agent-fixture.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { seedIfEmpty } from '../../src/infrastructure/database/seed.ts'
-import { projects as projectsTable, users } from '../../src/infrastructure/database/schema.ts'
+import { needItems, projects as projectsTable, users } from '../../src/infrastructure/database/schema.ts'
 import { createReadTools } from '../../src/modules/chat/chat.tools.ts'
 import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
 import { eq } from 'drizzle-orm'
@@ -157,4 +157,72 @@ test('the live tools omit a hidden project and scope contribution reads to the a
   assert.equal((found.data as { projectId: string }[]).some(row => row.projectId === visible.id), false)
   const own = await tools.getMyContributions!({ projectId: visible.id }, input, actor)
   assert.deepEqual(own.data, [])
+})
+
+test('location search uses administrative scope and keeps public catalog filters', async t => {
+  const { db, close } = await openDb(null)
+  t.after(close)
+  const { user, admin } = agentFixtures
+  await db.insert(users).values([user, admin])
+  const base = {
+    coordinatorId: user.id, name: 'Tủ sách cộng đồng', goal: 'Tặng sách', beneficiaryGroup: 'Học sinh',
+    startDate: '2026-12-06', endDate: '2026-12-10', status: 'published' as const,
+  }
+  const linhXuanAddress = { location: 'Nhà văn hóa cộng đồng', wardCode: '26800', addressDetail: 'Nhà văn hóa cộng đồng' }
+  const [linhXuan, legacy, legacyWard] = await db.insert(projectsTable).values([
+    { ...base, ...linhXuanAddress },
+    { ...base, name: 'Hỗ trợ Gò Vấp', location: 'Quận Gò Vấp, TP.HCM' },
+    { ...base, location: 'Nhà thiếu nhi, Phường Linh Xuân, TP.HCM' },
+    { ...base, location: 'Quận Gò Vấp, Hà Nội' },
+    { ...base, location: 'Phường Hòa Bình' },
+    { ...base, ...linhXuanAddress, status: 'draft' },
+    { ...base, ...linhXuanAddress, status: 'cancelled' },
+    { ...base, ...linhXuanAddress, hiddenAt: new Date(), hiddenBy: admin.id, hiddenReason: 'Fixture moderation' },
+    { ...base, ...linhXuanAddress, deletedAt: new Date() },
+    ...Array.from({ length: 49 }, () => ({ ...base, startDate: '2026-12-05', location: 'Thành phố Hà Nội' })),
+  ]).returning()
+  await db.insert(needItems).values({ projectId: linhXuan.id, label: 'Chuyển sách', unit: 'người', kind: 'labor', targetQty: 2, position: 0 })
+  const tools = createReadTools({ db, chatDb: db, embedder: fixtureEmbedder, today: () => '2026-12-05' })
+  const ids = (data: unknown) => (data as { projectId: string }[]).map(row => row.projectId).sort()
+
+  await t.test('aliases select the same city projects, even past the first catalog page', async () => {
+    for (const location of ['HCM', 'Hồ Chí Minh', 'TP.HCM']) {
+      const result = await tools.findProjects!({ location }, input, user)
+      assert.deepEqual(ids(result.data), [linhXuan.id, legacy.id, legacyWard.id].sort(), location)
+      assert.equal(result.count, 3)
+    }
+  })
+
+  await t.test('ward searches require the stored code, and keyword and need kind still filter', async () => {
+    const ward = await tools.findProjects!({ location: 'phường Linh Xuân' }, input, user)
+    assert.deepEqual(ids(ward.data), [linhXuan.id])
+    const withKeyword = await tools.findProjects!({ location: 'HCM', keyword: 'Tủ sách' }, input, user)
+    assert.deepEqual(ids(withKeyword.data), [linhXuan.id, legacyWard.id].sort())
+    const withNeedKind = await tools.findProjects!({ location: 'HCM', keyword: 'Tủ sách', needKind: 'labor' }, input, user)
+    assert.deepEqual(ids(withNeedKind.data), [linhXuan.id])
+  })
+
+  await t.test('former districts and duplicate ward names ask for location clarification after the Guard allows the question', async () => {
+    for (const [location, question] of [
+      ['Gò Vấp', /phường\/xã.*toàn.*Hồ Chí Minh/],
+      ['quận Gò Vấp cũ', /phường\/xã.*toàn.*Hồ Chí Minh/],
+      ['phường Hòa Bình', /tên phường\/xã kèm tỉnh\/thành phố/],
+    ] as const) {
+      const f = fixture([[fixtureToolCall('findProjects', { location })]])
+      f.deps.tools = tools
+      const result = await runAgent(f.deps, { ...input, message: `Tìm dự án ở ${location}` }, user)
+      assert.equal(result.kind, 'clarification', location)
+      assert.match(result.message, question)
+      assert.equal(result.choices, undefined)
+      assert.equal(result.steps[0]?.tool, 'findProjects')
+      assert.equal(f.offered.length, 1)
+    }
+  })
+
+  await t.test('revalidation rejects a city match hidden after the tool read', async () => {
+    const result = await tools.findProjects!({ location: 'HCM', needKind: 'labor' }, input, user)
+    assert.deepEqual(ids(result.data), [linhXuan.id])
+    await db.update(projectsTable).set({ hiddenAt: new Date(), hiddenBy: admin.id, hiddenReason: 'Fixture moderation' }).where(eq(projectsTable.id, linhXuan.id))
+    await assert.rejects(result.verify!(), { code: 'AGENT_TARGET_UNAVAILABLE' })
+  })
 })

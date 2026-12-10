@@ -196,7 +196,10 @@ test('owners reconcile money once and see their actionable bills on the dashboar
     assert.equal(catalog.items.find((item) => item.id === live.project.id)?.needs[0].confirmedQty, 127_000)
     assert.equal((await dashboard(donor)).contributions.find((item) => item.id === first.id)?.status, 'confirmed')
     assert.equal((await dashboard(owner)).projects.find((item) => item.id === live.project.id)?.needs[0].confirmedQty, 127_000)
-    const targetChange = await post(live.path + '/change-requests', owner, { needItems: [{ id: live.need.id, targetQty: 126_000 }] })
+    const targetChange = await post(live.path + '/change-requests', owner, {
+      needItems: [{ id: live.need.id, targetQty: 126_000 }],
+      address: { provinceCode: '79', wardCode: '26800', detail: 'Điểm tập kết' },
+    })
     await expectError(targetChange, 422, 'VALIDATION_FAILED')
     assert.equal((await post(live.path + '/expenses', owner, expense)).status, 201)
   })

@@ -16,6 +16,7 @@ import type {
   UserRow,
 } from './types.ts'
 import { isPublicProject } from './public-projects.ts'
+import { readProjectAddress } from './project-address.ts'
 
 /**
  * Ghép các dòng dữ liệu thô thành đúng hình dạng API trả về.
@@ -58,6 +59,7 @@ export function toSummary(project: ProjectRow, needs: NeedRow[], contributions: 
     status: project.status,
     beneficiaryGroup: project.beneficiaryGroup,
     location: project.location,
+    address: readProjectAddress(project.wardCode, project.addressDetail),
     startDate: project.startDate,
     endDate: project.endDate,
     createdAt: project.createdAt,

@@ -47,6 +47,8 @@ import {
   type UserRow,
 } from '@gomnang/domain/types.ts'
 import { MAX_GOAL_LENGTH, todayInVietnam, validateProject } from '@gomnang/domain/validate-project.ts'
+import { ADDRESS_DETAIL_MAX, normalizeProjectAddress, PROVINCE_CODE, readProjectAddress, WARD_CODE, type ProjectAddressInput } from '@gomnang/domain/project-address.ts'
+import type { VerificationSubmissionSnapshot } from '@gomnang/domain/verification.ts'
 import { latestAssessment, toDetail, toMember, toNeedItems, toSummary, userRef } from '@gomnang/domain/views.ts'
 import { getSessionUser } from './session.ts'
 
@@ -64,6 +66,7 @@ export type Store = {
   expenses: ExpenseRow[]
   /** Đề nghị sửa dự án công khai (SCRUM-32/33). Optional để đọc được dữ liệu mock cũ. */
   changeRequests?: ChangeRequestDetail[]
+  submissionSnapshots?: Record<string, { schemaVersion: number; snapshot: VerificationSubmissionSnapshot }>
   /** Khoản tiền khai báo kèm ảnh (SCRUM-45…51). Optional để đọc được dữ liệu mock cũ. */
   money?: MoneyRow[]
   ownerDeclarations?: { projectId: string; actorId: string; key: string; contributionId: string; digest: string | null }[]
@@ -219,7 +222,25 @@ export function findVisibleProject(store: Store, id: string, user: UserRow | nul
 }
 
 export function appendAudit(store: Store, entry: Omit<AuditRow, 'id' | 'at'>) {
-  store.audit.push({ ...entry, id: crypto.randomUUID(), at: now() })
+  const row = { ...entry, id: crypto.randomUUID(), at: now() }
+  store.audit.push(row)
+  return row
+}
+
+export function requireProjectAddress(address: ProjectAddressInput) {
+  if (!address || typeof address !== 'object' || Array.isArray(address))
+    throw new ApiError(400, 'BAD_REQUEST', 'Dữ liệu không hợp lệ.', { address: 'Hãy nhập địa chỉ dự án.' })
+  const errors: Record<string, string> = {}
+  if (typeof address.provinceCode !== 'string' || !PROVINCE_CODE.test(address.provinceCode))
+    errors['address.provinceCode'] = 'Mã tỉnh/thành phố phải có 2 chữ số.'
+  if (typeof address.wardCode !== 'string' || !WARD_CODE.test(address.wardCode))
+    errors['address.wardCode'] = 'Mã phường/xã phải có 5 chữ số.'
+  if (typeof address.detail !== 'string' || !address.detail.trim() || address.detail.trim().length > ADDRESS_DETAIL_MAX)
+    errors['address.detail'] = 'Địa chỉ chi tiết phải có từ 1 đến 200 ký tự.'
+  if (Object.keys(errors).length) throw new ApiError(400, 'BAD_REQUEST', 'Dữ liệu không hợp lệ.', errors)
+  const result = normalizeProjectAddress(address)
+  if (!result.ok) throw new ApiError(422, 'VALIDATION_FAILED', 'Địa chỉ dự án chưa hợp lệ.', result.errors)
+  return result
 }
 
 /** Backend cắt khoảng trắng thừa ở mọi chuỗi trước khi kiểm; mock làm y hệt. */
@@ -253,6 +274,26 @@ export const content = (source: Omit<ProjectInput, 'needItems'>) => ({
   treasurerId: source.treasurerId ?? null,
   payout: source.payout ?? null,
 })
+
+export function submissionSnapshot(store: Store, project: ProjectRow, includeAddress: boolean): VerificationSubmissionSnapshot {
+  return {
+    ...content(project),
+    ...(includeAddress ? { address: readProjectAddress(project.wardCode, project.addressDetail) } : {}),
+    bankName: project.payout ? (findBank(project.payout.bankCode)?.name ?? null) : null,
+    needItems: store.needs.filter((need) => need.projectId === project.id)
+      .sort((a, b) => a.position - b.position)
+      .map(({ id, position, label, unit, kind, targetQty, shift }) => ({ id, position, label, unit, kind, targetQty, shift: shift ?? null })),
+  }
+}
+
+/** Giữ bản gần nhất còn đọc được của các lượt mock cũ trước khi dự án bị sửa. */
+export function preserveLegacySubmissionSnapshots(store: Store, project: ProjectRow) {
+  const snapshots = store.submissionSnapshots ??= {}
+  for (const step of store.audit) {
+    if (step.projectId === project.id && step.entityType === 'project' && step.toState === 'pending_verification' && !snapshots[step.id])
+      snapshots[step.id] = { schemaVersion: 1, snapshot: submissionSnapshot(store, project, false) }
+  }
+}
 
 export function checkProjectRules(store: Store, input: ProjectInput, coordinatorId: string) {
   const treasurer = input.treasurerId ? store.users.find((u) => u.id === input.treasurerId) : undefined
