@@ -1,5 +1,5 @@
 import type { OllamaAgent } from '../../be/src/modules/chat/chat.model.ts'
-import type { AgentChatRequest } from '@gomnang/domain/agent.ts'
+import type { AgentActionDraft, AgentChatRequest } from '@gomnang/domain/agent.ts'
 import { DEMO_IDS } from '@gomnang/domain/demo-data.ts'
 import { HttpError } from '../../be/src/common/errors/http-error.ts'
 
@@ -11,12 +11,15 @@ export const fixtureAgentModel: OllamaAgent = {
     const current = messages.at(-1)!
     const projectId = DEMO_IDS.projects.hoaMai
     if (current.role === 'tool') {
-      return { role: 'assistant', content: current.tool_name === 'searchKnowledge' ? 'Bạn cần đăng nhập để tạo dự án [1].' : '' }
+      if (current.tool_name === 'searchKnowledge') return { role: 'assistant', content: 'Bạn cần đăng nhập để tạo dự án [1].' }
+      const userTurn = [...messages].reverse().find(item => item.role === 'user')
+      if (current.tool_name === 'findProjects' && userTurn && userTurn.content.includes('Tôi muốn góp ở Linh Trung')) {
+        return call('prepareContribution', { projectId, needItemId: DEMO_IDS.needs.com, quantity: 5 })
+      }
+      return { role: 'assistant', content: '' }
     }
-    const input = JSON.parse(current.content) as AgentChatRequest
-    if ('pending' in input) return { role: 'assistant', content: input.message === 'Hoa Mai' ? '1' : 'NEW' }
-    if (input.message === 'Tôi muốn góp, cần thêm thông tin') return { role: 'assistant', content: '' }
-    if (input.message === 'Hoa Mai') return call('prepareContribution', { projectId, needItemId: DEMO_IDS.needs.com, quantity: 5 })
+    const input = JSON.parse(current.content) as AgentChatRequest & { selectedDraft?: AgentActionDraft }
+    const historyText = messages.filter(item => item.role === 'user' && item !== current).map(item => item.content).join('\n')
     if (input.message === '__e2e_cancel_agent__') {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(resolve, 2_000)
@@ -24,6 +27,36 @@ export const fixtureAgentModel: OllamaAgent = {
       })
     }
     if (input.message === '__e2e_agent_offline__') throw new HttpError(503, 'CHAT_MODEL_UNAVAILABLE', 'Model Agent không khả dụng.')
+    if (input.selectedDraft?.type === 'create_contribution') {
+      if (input.message.includes('sữa')) {
+        return call('prepareContribution', { projectId: input.selectedDraft.target.projectId, needItemId: DEMO_IDS.needs.sua, quantity: 6 })
+      }
+      const match = input.message.match(/(\d+)/)
+      if (match) {
+        return call('prepareContribution', {
+          projectId: input.selectedDraft.target.projectId,
+          needItemId: input.selectedDraft.target.needItemId,
+          quantity: Number(match[1]),
+        })
+      }
+    }
+    if (input.message === 'Đổi thành 8 phần') {
+      return call('prepareContribution', { projectId, needItemId: DEMO_IDS.needs.com, quantity: 8 })
+    }
+    if (input.message === 'Tôi muốn góp ở Linh Trung') {
+      return call('findProjects', { location: 'Linh Trung' })
+    }
+    if (input.message === 'Tôi muốn góp, cần thêm thông tin') return { role: 'assistant', content: '' }
+    if (input.message === 'Hoa Mai' || (input.context?.kind === 'project' && historyText.includes('Tôi muốn góp'))) {
+      if (input.context?.kind === 'project' || historyText.includes('Tôi muốn góp')) {
+        return call('prepareContribution', {
+          projectId: input.context?.kind === 'project' ? input.context.projectId : projectId,
+          needItemId: DEMO_IDS.needs.com,
+          quantity: 5,
+        })
+      }
+      return { role: 'assistant', content: '' }
+    }
     if (input.context?.kind === 'handover') {
       return call('prepareHandover', { contributionId: input.context.contributionId, note: 'Đã bàn giao tại điểm hẹn' })
     }

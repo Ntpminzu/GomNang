@@ -47,7 +47,7 @@ test('Admin directly reads eligible Agent messages and ordered metadata while gu
   assert.equal((await get(requestPath)).status, 401)
   for (const token of [user, verifier]) assert.equal((await get(requestPath, token)).status, 403)
 
-  for (const path of ['/api/agent/history', '/api/agent/interactions/pending']) {
+  for (const path of ['/api/agent/history', '/api/agent/interactions/pending', '/api/agent/drafts/pending']) {
     assert.equal((await get(path)).status, 401)
     assert.equal((await get(path, verifier)).status, 403)
     assert.equal((await get(path, admin)).status, 403)
@@ -59,7 +59,13 @@ test('Admin directly reads eligible Agent messages and ordered metadata while gu
   await finishAgentRequest(db, created, 'completed', 'Bạn hỏi rõ hơn nhé.', [
     { tool: 'findProjects', status: 'ok', durationMs: 12, errorCode: null, startedAt: new Date().toISOString() },
     { tool: 'getProjectProgress', status: 'error', durationMs: 3, errorCode: 'AGENT_TARGET_UNAVAILABLE', startedAt: new Date().toISOString() },
-  ])
+  ], new Date(), undefined, {
+    durationMs: 420, errorCode: null,
+    guardRuns: [
+      { purpose: 'routing', classifier: { state: 'ok', label: 'SAFE', durationMs: 8 }, judge: { state: 'ok', label: 'ALLOW', durationMs: 120 } },
+      { purpose: 'execution', classifier: { state: 'ok', label: 'SAFE', durationMs: 7 }, judge: { state: 'ok', label: 'ALLOW', durationMs: 115 } },
+    ],
+  })
   const guest = await beginAgentRequest(db, { rawMessage: 'tin nhắn khách', actor: null })
   await finishAgentRequest(db, guest, 'completed', 'lời đáp khách', [])
   await assert.rejects(beginAgentRequest(db, {
@@ -81,6 +87,7 @@ test('Admin directly reads eligible Agent messages and ordered metadata while gu
   const failure = adminAgentRequestDetail.parse(await (await get(requestPath + '/' + page.items[0].requestId, admin)).json())
   assert.equal(failure.userMessage, '  Guard chưa sẵn sàng  ')
   assert.equal(failure.assistantMessage, null)
+  assert.deepEqual(failure.telemetry?.guardRuns?.map(sample => sample.purpose), ['execution'])
 
   const response = await get(requestPath + '/' + created.requestId, admin)
   assert.equal(response.headers.get('cache-control'), 'no-store')
@@ -88,6 +95,7 @@ test('Admin directly reads eligible Agent messages and ordered metadata while gu
   assert.equal(detail.userMessage, '  Hỏi nguyên văn  ')
   assert.equal(detail.assistantMessage, 'Bạn hỏi rõ hơn nhé.')
   assert.deepEqual(detail.steps.map(step => step.tool), ['findProjects', 'getProjectProgress'])
+  assert.deepEqual(detail.telemetry?.guardRuns?.map(sample => sample.purpose), ['routing', 'execution'])
   const guestDetail = adminAgentRequestDetail.parse(await (await get(requestPath + '/' + guest.requestId, admin)).json())
   assert.equal(guestDetail.contentState, 'unavailable')
   assert.equal(guestDetail.userMessage, null)
@@ -116,7 +124,7 @@ test('Admin directly reads eligible Agent messages and ordered metadata while gu
   assert.equal(result.status, 200, await result.clone().text())
   const dashboard = await result.json() as AdminAiActivityPage
   assert.equal(dashboard.summary?.failed, 1)
-  assert.equal(dashboard.technical?.sampleCount, 1)
+  assert.equal(dashboard.technical?.sampleCount, 2)
   assert.equal(dashboard.items[0]?.status, 'failed')
   assert.equal(dashboard.items[0]?.latestRequest.errorCode, 'AGENT_GUARD_UNAVAILABLE')
   assert.ok(dashboard.nextCursor)
