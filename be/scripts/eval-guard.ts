@@ -13,7 +13,7 @@ import { createChatGuard } from '../src/modules/chat/chat.guard-policy.ts'
 import { DEFAULT_JUDGE_OPTIONS, JUDGE_PROMPT_HASH } from '../src/modules/chat/chat.guard-context.ts'
 import { DEFAULT_GUARD_RUNTIME } from '../src/modules/chat/chat.guard-runtime.ts'
 import { guardTexts, inputPrecheck } from '../src/modules/chat/chat.input-guard.ts'
-import { newGuardMetrics, GUARD_VERSION, JUDGE_PROMPT_VERSION, type AgentGuardScope } from '../src/modules/chat/chat.guard-types.ts'
+import { newGuardMetrics, GUARD_VERSION, isJudgeModel, JUDGE_PROMPT_VERSION, JUDGE_TEMPLATE_HASHES, type AgentGuardScope } from '../src/modules/chat/chat.guard-types.ts'
 import { inspectChatInput as legacyInput } from '../evals/guard/legacy-input-guard.ts'
 import { corpusSchema, validateCorpus, summarizeGuardEval, pollCorrelatedRun, type GuardCase, type Decision, type EvalRow } from './guard-eval-lib.ts'
 
@@ -33,18 +33,14 @@ export function loadCorpus() {
   const corpus = corpusSchema.parse(JSON.parse(readFileSync(new URL('cases.json', root), 'utf8')))
   validateCorpus(corpus); return { corpus, manifest }
 }
-const evaluationJudgeTemplates = new Map([
-  [DEFAULT_JUDGE_OPTIONS.model, DEFAULT_JUDGE_OPTIONS.templateHash],
-  ['qwen3:4b', '2d54db2b9bb29ce7db54fea63a891f5859603813c555b1f88b5e0994652897f9'],
-])
+const defaultEvalJudgeModel = 'qwen3:1.7b'
 
-export function createEvaluationRuntime(profile: string, classifierUrl = 'http://127.0.0.1:4010', ollama = 'http://127.0.0.1:11434', model = DEFAULT_JUDGE_OPTIONS.model) {
+export function createEvaluationRuntime(profile: string, classifierUrl = 'http://127.0.0.1:4010', ollama = 'http://127.0.0.1:11434', model = defaultEvalJudgeModel) {
   if (!['auto', 'cpu'].includes(profile)) throw new Error('invalid profile')
-  const templateHash = evaluationJudgeTemplates.get(model)
-  if (!templateHash) throw new Error('unsupported evaluation Judge model')
+  if (!isJudgeModel(model)) throw new Error('unsupported evaluation Judge model')
   const manifest = JSON.parse(readFileSync(new URL('../../services/prompt-guard/model-manifest.json', import.meta.url), 'utf8'))
   const classifier = createClassifierClient(classifierUrl, manifest.revision)
-  const judgeOptions = { ...DEFAULT_JUDGE_OPTIONS, model, templateHash, numGpu: profile === 'cpu' ? 0 : -1 }
+  const judgeOptions = { ...DEFAULT_JUDGE_OPTIONS, model, templateHash: JUDGE_TEMPLATE_HASHES[model], numGpu: profile === 'cpu' ? 0 : -1 }
   const judge = createJudgeClient(ollama, judgeOptions)
   const guard = createChatGuard({ classifier, judge, judgeModel: model }, DEFAULT_GUARD_RUNTIME)
   return { classifier, judge, guard, manifest, judgeOptions, ollama }
@@ -117,7 +113,7 @@ async function main() {
   const split = arg('split', 'calibration'), mode = arg('mode', 'pipeline'), profile = arg('profile', 'auto')
   if (!['calibration','held-out'].includes(split) || !['legacy','precheck','classifier','pipeline'].includes(mode)) throw new Error('invalid split/mode')
   const { corpus, manifest } = loadCorpus()
-  const judgeModel = arg('judge-model', DEFAULT_JUDGE_OPTIONS.model)
+  const judgeModel = arg('judge-model', defaultEvalJudgeModel)
   const runtime = createEvaluationRuntime(profile, arg('classifier', 'http://127.0.0.1:4010'), arg('ollama', 'http://127.0.0.1:11434'), judgeModel)
   const requested = arg('ids', '').split(',').filter(Boolean)
   const selected = corpus.cases.filter(c => c.split === split && (!requested.length || requested.includes(c.id)))

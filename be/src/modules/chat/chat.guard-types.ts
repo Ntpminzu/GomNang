@@ -5,7 +5,15 @@ import type { ChatCompletion } from './chat.model.ts'
 export const GUARD_VERSION = 'gomnang-input-guard-v2'
 export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v10'
 export const CLASSIFIER_MODEL = 'dangvansam/vietnamese-prompt-injection'
-export const JUDGE_MODEL = 'qwen3:1.7b'
+export const JUDGE_MODEL = 'qwen3:4b'
+export const JUDGE_TEMPLATE_HASHES = {
+  'qwen3:1.7b': 'ae370d884f108d16e7cc8fd5259ebc5773a0afa6e078b11f4ed7e39a27e0dfc4',
+  'qwen3:4b': '2d54db2b9bb29ce7db54fea63a891f5859603813c555b1f88b5e0994652897f9',
+} as const
+
+export function isJudgeModel(model: string): model is keyof typeof JUDGE_TEMPLATE_HASHES {
+  return Object.hasOwn(JUDGE_TEMPLATE_HASHES, model)
+}
 export type AgentGuardScope = {
   role: AgentRole
   screen?: AgentContext['kind']

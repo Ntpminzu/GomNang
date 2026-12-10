@@ -66,5 +66,5 @@ export function configuredChatGuard(config: Pick<Config, 'chatGuard' | 'ollamaBa
   const unavailable = async (): Promise<never> => { throw new HttpError(503, 'GUARD_UNAVAILABLE', 'Dịch vụ kiểm tra chưa được cấu hình.') }
   const classifier = settings.classifierUrl && settings.classifierRevision ? createClassifierClient(settings.classifierUrl, settings.classifierRevision) : { classify: unavailable }
   const judge = createJudgeClient(config.ollamaBaseUrl, { ...DEFAULT_JUDGE_OPTIONS, ...settings.judge })
-  return createChatGuard({ classifier, judge }, settings.runtime)
+  return createChatGuard({ classifier, judge, judgeModel: settings.judge.model }, settings.runtime)
 }

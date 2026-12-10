@@ -37,7 +37,7 @@ test('review F7 failed Judge output retains known sanitized usage without conten
 const verdict = { decision: 'ALLOW', reasonCode: 'SAFE_REQUEST', contextMode: 'standalone', clarificationKind: null }
 const classifier: ClassifierResult = { model: CLASSIFIER_MODEL, revision: 'a'.repeat(40), threshold: .5, label: 'INJECTION', injectionScore: .99, windowCount: 1, turns: [] }
 const template = '<|im_start|>{{ .Content }}<|im_end|>'
-const options = { ...DEFAULT_JUDGE_OPTIONS, templateHash: createHash('sha256').update(template).digest('hex') }
+const options = { ...DEFAULT_JUDGE_OPTIONS, model: 'qwen3:1.7b', templateHash: createHash('sha256').update(template).digest('hex') }
 
 test('Judge receives Agent location examples and the scope of the current request', () => {
   const input = { message: 'Tìm các dự án ở Đà Nẵng', history: [] }

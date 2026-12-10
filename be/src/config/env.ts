@@ -5,6 +5,7 @@
 
 import { DEFAULT_GUARD_RUNTIME, type GuardRuntimeOptions } from '../modules/chat/chat.guard-runtime.ts'
 import { DEFAULT_JUDGE_OPTIONS, type JudgeOptions } from '../modules/chat/chat.guard-context.ts'
+import { isJudgeModel, JUDGE_TEMPLATE_HASHES } from '../modules/chat/chat.guard-types.ts'
 
 export type Config = {
   agent: { enabled: boolean; model: string; timeoutMs: number }
@@ -37,7 +38,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const url = new URL(classifierUrl)
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('CHAT_CLASSIFIER_URL không hợp lệ.')
   }
-  if (env.CHAT_JUDGE_MODEL && env.CHAT_JUDGE_MODEL !== DEFAULT_JUDGE_OPTIONS.model) throw new Error('CHAT_JUDGE_MODEL không hợp lệ.')
+  const judgeModel = env.CHAT_JUDGE_MODEL || DEFAULT_JUDGE_OPTIONS.model
+  if (!isJudgeModel(judgeModel)) throw new Error('CHAT_JUDGE_MODEL không hợp lệ.')
   const keepAlive = env.CHAT_JUDGE_KEEP_ALIVE ?? '5m'
   if (!/^(?:0|[1-9][0-9]{0,2}[smh])$/.test(keepAlive)) throw new Error('CHAT_JUDGE_KEEP_ALIVE không hợp lệ.')
   const nodeEnv = env.NODE_ENV === 'production' ? 'production' : env.NODE_ENV === 'test' ? 'test' : 'development'
@@ -74,7 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         totalMs: integer('CHAT_GUARD_TIMEOUT_MS', DEFAULT_GUARD_RUNTIME.totalMs, 1, 299_999),
         queueWaitMs: integer('CHAT_GUARD_QUEUE_WAIT_MS', DEFAULT_GUARD_RUNTIME.queueWaitMs),
       },
-      judge: { ...DEFAULT_JUDGE_OPTIONS, keepAlive,
+      judge: { ...DEFAULT_JUDGE_OPTIONS, model: judgeModel, templateHash: JUDGE_TEMPLATE_HASHES[judgeModel], keepAlive,
         contextTokens: integer('CHAT_JUDGE_CONTEXT_TOKENS', DEFAULT_JUDGE_OPTIONS.contextTokens, 1024, 32768),
         outputTokens: integer('CHAT_JUDGE_MAX_OUTPUT_TOKENS', DEFAULT_JUDGE_OPTIONS.outputTokens, 64, 512),
         numGpu: integer('CHAT_JUDGE_NUM_GPU', -1, -1, 100),

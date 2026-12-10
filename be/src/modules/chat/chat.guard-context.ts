@@ -2,12 +2,12 @@ import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import { HttpError } from '../../common/errors/http-error.ts'
 import type { ChatMessage } from './chat.model.ts'
-import { JUDGE_MODEL, type ClassifierResult, type GuardContext, type GuardInput } from './chat.guard-types.ts'
+import { JUDGE_MODEL, JUDGE_TEMPLATE_HASHES, type ClassifierResult, type GuardContext, type GuardInput } from './chat.guard-types.ts'
 
 export type JudgeOptions = { model: string; contextTokens: number; outputTokens: number; keepAlive: string | number; numGpu?: number; templateHash: string }
 export const DEFAULT_JUDGE_OPTIONS: JudgeOptions = {
   model: JUDGE_MODEL, contextTokens: 8192, outputTokens: 128, keepAlive: '5m', numGpu: -1,
-  templateHash: 'ae370d884f108d16e7cc8fd5259ebc5773a0afa6e078b11f4ed7e39a27e0dfc4',
+  templateHash: JUDGE_TEMPLATE_HASHES[JUDGE_MODEL],
 }
 const contextMode = z.enum(['standalone', 'follow_up'])
 export const judgeVerdictSchema = z.discriminatedUnion('decision', [

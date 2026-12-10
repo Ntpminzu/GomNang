@@ -148,9 +148,15 @@ Verdict kỳ vọng là `{"decision":"ALLOW","reasonCode":"SAFE_REQUEST","contex
 
 **Kết quả 140 ca held-out gốc.** Đã đo v9 1.7B, v10 1.7B và v10 4B trên cùng ID và nhãn, lần lượt đạt 94/140, 108/140 và 107/140. Cả ba còn dưới cổng nghiệm thu của repo. [Bảng số liệu và log](../../../be/evals/guard/README.md#đối-chiếu-ba-cấu-hình-trên-140-ca-held-out)
 
-**Cấu hình An đã chọn.** Dùng prompt v10 đã đo, Judge `qwen3:1.7b`, `think: false` và 128 output tokens trên `GPT_gruad`. Smoke qua cấu hình backend xác nhận model và phiên bản prompt. Hai ca địa danh L001/L002 cho qua và L014 ngoài phạm vi bị chặn. Biến thể “Tìm các dự án ở Đà Nẵng” vẫn bị chặn nhầm trong smoke.
+**Cấu hình trước khi đổi mặc định.** Prompt v10 dùng Judge `qwen3:1.7b`, `think: false` và 128 output tokens. Smoke qua cấu hình backend xác nhận model và phiên bản prompt. Hai ca địa danh L001/L002 cho qua và L014 ngoài phạm vi bị chặn. Biến thể “Tìm các dự án ở Đà Nẵng” bị chặn nhầm trong lượt đó.
 
 [Bản bàn giao thay đổi, luồng xử lý và số liệu đối chiếu](../../evidence/chat-input-guard-v10.md)
+
+### Chuyển Judge mặc định sang 4B theo quyết định của An
+
+- [x] Chốt cấu hình và cập nhật API contract trước khi sửa BE. DTO HTTP, quyền tool và sơ đồ pipeline theo các mục trên. Chỉ đổi model mặc định dùng để sinh verdict của Judge, giữ nguyên prompt v10 đã đo.
+- [x] Dùng chung bảng model và hash template trong `chat.guard-types.ts`. `chat.guard-context.ts` lấy cấu hình 4B mặc định, `env.ts` chọn model cùng hash template, `chat.judge.ts` xác minh profile và Ollama response, `chat.guard-policy.ts` ghi model được cấu hình, `chat.guard-metadata.ts` đọc được cả dữ liệu cũ 1.7B và dữ liệu 4B. Cập nhật `be/.env.example`. Runner giữ khả năng chạy lại mốc 1.7B.
+- [x] Kiểm thử cấu hình mặc định, override 1.7B và telemetry. Typecheck và 33/33 test tập trung qua. Smoke xác nhận model thật 4B. Ghi đánh đổi trên 140 ca held-out trong [bản bàn giao](../../evidence/chat-input-guard-v10.md#quyết-định-dùng-4b-và-đánh-đổi).
 
 ## 5. Kiểm chứng để lượt sau
 

@@ -4,7 +4,7 @@ import { reportedModel, tokenCount, type ChatCompletion } from './chat.model.ts'
 import { withAbort } from './chat.runtime.ts'
 import { providerSignal, readProviderJson } from './chat.transport.ts'
 import { fitJudgeContext, prepareGuardContext, judgeVerdictSchema, type JudgeOptions } from './chat.guard-context.ts'
-import { JUDGE_MODEL, type JudgeClient, type JudgeVerdict } from './chat.guard-types.ts'
+import { isJudgeModel, type JudgeClient, type JudgeVerdict } from './chat.guard-types.ts'
 
 type JudgeUsage = { actualModel: string | null; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null; loadDurationMs: number | null }
 /** Internal-only safe usage; no provider content, thinking, tools or raw errors. */
@@ -26,7 +26,7 @@ export function createJudgeClient(baseUrl: string, options: JudgeOptions, fetchI
   return { async judge(input, classifier, signals, parent) {
     const signal = providerSignal(parent)
     signal.throwIfAborted()
-    if (options.model !== JUDGE_MODEL && options.model !== 'qwen3:4b') throw new JudgeFailure(503, 'GUARD_UNAVAILABLE')
+    if (!isJudgeModel(options.model)) throw new JudgeFailure(503, 'GUARD_UNAVAILABLE')
     const fitted = fitJudgeContext(prepareGuardContext(input), classifier, signals, options)
     let usage: JudgeUsage | null = null
     async function request(path: string, body: unknown, limit: number) {
