@@ -4,6 +4,28 @@ import { startLocalServers, stopLocalServers } from './local-servers.ts'
 test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers() })
 test.afterAll(stopLocalServers)
 
+test('help exposes all topics and reveals a cited FAQ answer on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/help')
+  const topics = page.getByRole('navigation', { name: 'Chủ đề hướng dẫn' })
+  await expect(topics.getByRole('link')).toHaveCount(9)
+  await topics.getByRole('link', { name: /Góp tiền/ }).click()
+  await expect(page).toHaveURL(/\/help#money-contributions$/)
+  await expect(page.locator('#money-contributions')).toContainText('Tôi đã góp tiền')
+
+  await page.goto('/help#faq-tien-chua-len-tien-do')
+  const answer = page.locator('#faq-tien-chua-len-tien-do')
+  await expect(answer).toBeVisible()
+  await expect(answer).toContainText('xác nhận đã nhận')
+  const question = page.getByText('Vì sao khoản góp chưa hiện trong tiến độ?', { exact: true })
+  await question.focus()
+  await page.keyboard.press('Enter')
+  await expect(answer).toBeHidden()
+  await page.keyboard.press('Space')
+  await expect(answer).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+})
+
 test('chat passes through Next proxy, supports follow-up history and opens cited source', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible()

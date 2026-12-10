@@ -48,6 +48,23 @@ test('guide retrieval uses persisted vectors and current async signature', async
   assert.equal(sources[0]?.id, 'guide:create-project')
 })
 
+test('the indexed contribution FAQ includes its answer and links to its own help anchor', async () => {
+  const question = 'Vì sao khoản góp chưa hiện trong tiến độ?'
+  const vector = (text: string) => Array.from({ length: 1024 }, (_, i) =>
+    i === (text.startsWith(question) ? 0 : 1) ? 1 : 0)
+  const embedder = {
+    ...fixtureEmbedder,
+    model: 'help-faq-fixture',
+    async embedDocuments(texts: string[]) { return texts.map(vector) },
+    async embedQuery(text: string) { return { embedding: vector(text), tokens: null } },
+  }
+  await createIndex(opened.db, embedder, buildChatChunks([]))
+  const sources = await retrieve(opened.db, embedder, question)
+  assert.equal(sources[0]?.id, 'guide:faq-tien-chua-len-tien-do')
+  assert.equal(sources[0]?.url, '/help#faq-tien-chua-len-tien-do')
+  assert.match(sources[0]?.excerpt ?? '', /xác nhận đã nhận/)
+})
+
 async function deps(complete: () => Promise<string>, sources: Parameters<typeof buildChatChunks>[0] = []): Promise<ChatDeps> {
   await createIndex(opened.db, fixtureEmbedder, buildChatChunks(sources))
   return { guard: fixtureGuard, db: opened.db, embedder: fixtureEmbedder,

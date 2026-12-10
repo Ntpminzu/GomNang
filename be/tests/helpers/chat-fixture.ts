@@ -27,8 +27,11 @@ export function fixtureCompletion(reply: string, status: 'answered' | 'refused' 
 }
 function vector(text: string, query: boolean) {
   const n = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')
+  const catalog = query
+    ? /(?:cac du an (?:hien co|cong khai)|thong tin ve cac du an|liet ke (?:cac )?du an)/.test(n)
+    : /^du an .+?\. trang thai: /.test(n)
   const bucket = n.includes('mua sen tim') ? 0 : n.includes('tao du an') ? 1 : /tim (theo ten|du an)|du an o dau|trang du an tai/.test(n) ? 2
-    : (!query && n.startsWith('du an ')) || /(?:cac du an (?:hien co|cong khai)|thong tin ve cac du an|liet ke (?:cac )?du an)/.test(n) ? 3 : query ? 1023 : 1022
+    : catalog ? 3 : query ? 1023 : 1022
   const values = Array<number>(1024).fill(0); values[bucket] = 1
   return values
 }

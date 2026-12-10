@@ -901,3 +901,8 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - An chọn v10 với `qwen3:1.7b` trên `GPT_gruad`. Codex xác minh cấu hình mặc định và chạy Guard thật cho một câu hướng dẫn, hai ca địa danh L001/L002 và ca ngoài phạm vi L014; cả bốn ra quyết định đúng. Một biến thể tìm dự án theo địa danh bị chặn nhầm. Kiểm tra đi qua `configuredChatGuard`, riêng khỏi web đang chạy.
 - An yêu cầu lưu summary và description trước khi commit. Codex ghi bản bàn giao kỹ thuật và kiểm tra typecheck backend cùng 50/50 test tập trung cho Guard, Agent và phiên chat. [Bản bàn giao](docs/evidence/chat-input-guard-v10.md)
 - An chọn đổi Judge mặc định sang `qwen3:4b` và yêu cầu ghi rõ đánh đổi kiến trúc. Codex dùng chung bảng model/hash giữa cấu hình và runner, giữ tùy chọn 1.7B và telemetry của hai model, giữ nguyên hash prompt v10. Typecheck và 33/33 test tập trung qua. Smoke thật xác nhận cấu hình 4B. [Quyết định và đánh đổi](docs/evidence/chat-input-guard-v10.md#quyết-định-dùng-4b-và-đánh-đổi)
+
+### 11/12/2026 · Hướng dẫn và câu hỏi thường gặp
+
+- An duyệt 9 ô, nội dung ngắn theo chủ đề và FAQ mở từng câu. Codex viết 8 nhóm hướng dẫn, 19 câu trả lời, đồng bộ trang `/help` với tài liệu Markdown và chia sẻ nguồn trích dẫn với RAG. Rà tên nút, điều kiện thao tác và quyền xem ảnh bill với luồng hiện tại.
+- Typecheck BE/FE, 467 test Node và 7 ca Playwright trên Chrome qua. Kiểm đối chiếu 29 nguồn với Markdown và xác nhận giữ 4 đường dẫn cũ. Smoke bằng Ollama trên PGlite tạm cùng Guard fixture trả lời đúng 3 câu thử, dẫn 2 FAQ và 1 bài hướng dẫn liên quan. [Hướng dẫn sử dụng](docs/huong-dan-su-dung.md)
