@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { fold } from '@gomnang/domain/catalog.ts'
+import { matchesLocation } from '@gomnang/domain/catalog.ts'
 import { buildDashboard } from '@gomnang/domain/dashboard.ts'
 import { isPublicProject } from '@gomnang/domain/public-projects.ts'
 import { allowedTransitions, canVerifyProject } from '@gomnang/domain/rules.ts'
@@ -132,7 +132,7 @@ export function createReadTools(deps: { db: Db; chatDb: Db; embedder: ChatEmbedd
         const results = await listProjects({ ...deps, projects }, {
           q, kind: needKind, page, pageSize: location ? 48 : 5,
         })
-        result.push(...results.items.filter(item => !location || fold(item.location).includes(fold(location))))
+        result.push(...results.items.filter(item => !location || matchesLocation(item.location, location)))
         if (page >= results.totalPages) break
         page += 1
       }

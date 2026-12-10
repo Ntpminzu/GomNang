@@ -5,7 +5,8 @@ import { toast } from 'sonner'
 import { RECEIPT_MAX_BYTES } from '@gomnang/domain/files.ts'
 import type { NeedItem } from '@gomnang/domain/types.ts'
 import { ApiError, submitMoney, type DemoMode } from '@/libs/api/index.ts'
-import { ErrorAlert, Field } from '@/presentation/components/index.ts'
+import { parseVndInput, VND_INPUT_ERROR, VND_INPUT_HINT } from '@/libs/utils/vnd-input.ts'
+import { ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/presentation/components/ui/dialog.tsx'
 import { Input } from '@/presentation/components/ui/input.tsx'
@@ -47,16 +48,23 @@ export function MoneyDeclarationDialog({ projectId, need, mode, onChanged }: {
   const [image, setImage] = useState<File | null>(null)
   const [anonymous, setAnonymous] = useState(false)
   const { busy, error, run, clear } = useAction()
+  const [invalidAmount, setInvalidAmount] = useState(false)
+  const amountError = invalidAmount ? VND_INPUT_ERROR : error?.details?.amountVnd
+  const amountInput = useRef<HTMLInputElement>(null)
   const attempt = useRef<{ image: File; prepared: File; amountVnd: number; anonymous: boolean; key: string } | null>(null)
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
     if (busy || !image) return
+    const amountVnd = parseVndInput(amount)
+    if (amountVnd === null) {
+      clear()
+      setInvalidAmount(true)
+      amountInput.current?.focus()
+      return
+    }
+    setInvalidAmount(false)
     void run(async () => {
-      const amountVnd = Number(amount)
-      if (!/^\d+$/.test(amount.trim()) || !Number.isSafeInteger(amountVnd) || amountVnd < 1) {
-        throw new ApiError(422, 'VALIDATION_FAILED', 'Nhập số tiền nguyên dương tính theo VND.')
-      }
       let previous = attempt.current
       if (!previous || previous.image !== image || previous.amountVnd !== amountVnd || previous.anonymous !== anonymous) {
         previous = { image, prepared: await prepareImage(image), amountVnd, anonymous, key: crypto.randomUUID() }
@@ -76,7 +84,7 @@ export function MoneyDeclarationDialog({ projectId, need, mode, onChanged }: {
   }
 
   return (
-    <Dialog open={opened} onOpenChange={(value) => { if (!busy) { setOpened(value); clear() } }}>
+    <Dialog open={opened} onOpenChange={(value) => { if (!busy) { setOpened(value); setInvalidAmount(false); clear() } }}>
       <DialogTrigger asChild><Button variant="cta">Tôi đã góp tiền</Button></DialogTrigger>
       <DialogContent className="max-h-dvh w-full overflow-y-auto sm:max-w-lg max-sm:fixed max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
         <DialogHeader>
@@ -84,10 +92,10 @@ export function MoneyDeclarationDialog({ projectId, need, mode, onChanged }: {
           <DialogDescription>Hạng mục {need.label}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
-          <ErrorAlert error={error} />
-          <Field id={`${id}-amount`} label="Số tiền đã chuyển (VND)">
-            <Input id={`${id}-amount`} inputMode="numeric" pattern="[0-9]+" value={amount}
-              onChange={(event) => setAmount(event.target.value)} required disabled={busy} />
+          <ErrorAlert error={error?.details?.amountVnd ? null : error} />
+          <Field id={`${id}-amount`} label="Số tiền đã chuyển (VND)" hint={VND_INPUT_HINT} error={amountError} required>
+            <Input {...a11yProps(`${id}-amount`, amountError, true)} ref={amountInput} inputMode="numeric" value={amount}
+              onChange={(event) => { setAmount(event.target.value); setInvalidAmount(false); clear() }} aria-required="true" disabled={busy} />
           </Field>
           <Field id={`${id}-image`} label="Ảnh bill">
             <Input id={`${id}-image`} type="file" accept={TYPES.join(',')} required={!image} disabled={busy}

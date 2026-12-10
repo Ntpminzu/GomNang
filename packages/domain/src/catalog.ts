@@ -20,6 +20,9 @@ export const PROJECT_SORTS = ['soon', 'needed', 'newest'] as const
 export type ProjectSort = (typeof PROJECT_SORTS)[number]
 export const SORT_LABEL: Record<ProjectSort, string> = { soon: 'Sắp diễn ra', needed: 'Còn thiếu nhiều nhất', newest: 'Mới đăng' }
 export const PAGE_SIZE = { default: 9, max: 48 } as const
+/** Giới hạn của query danh sách công khai; FE dùng cùng số để không gửi request máy chủ sẽ trả 400. */
+export const MAX_QUERY_LENGTH = 100
+export const MAX_PAGE = 10_000
 
 export type ProjectListQuery = {
   q?: string
@@ -43,6 +46,23 @@ export type ProjectPage = {
 /** So khớp không phân biệt hoa thường và dấu tiếng Việt: "thu duc" khớp "Thủ Đức". */
 export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
 
+const words = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+// ponytail: chỉ gộp cách viết của TP.HCM; thêm thành phố khác khi người dùng gặp lỗi tương tự.
+const cityAlias = (text: string) => text.replace(/\b(?:(?:thanh pho|tp) )?(?:ho chi minh|hcm|sai gon)\b|\btphcm\b/g, 'tphcm')
+
+/**
+ * So khớp ô tìm kiếm: không phân biệt hoa thường, dấu, dấu câu, khoảng trắng thừa; "TP.HCM", "TP HCM", "Hồ Chí Minh",
+ * "Sài Gòn" coi là một. Vẫn khớp một phần chữ đã lưu ("chi minh" trong "Hồ Chí Minh"). Từ khoá chỉ có dấu câu so nguyên văn.
+ */
+export function matchesLocation(field: string, query: string) {
+  if (fold(field).includes(fold(query.trim()))) return true
+  const q = words(query)
+  if (!q) return false
+  const f = words(field)
+  const alias = cityAlias(q)
+  return f.includes(q) || (alias.includes('tphcm') && cityAlias(f).includes(alias))
+}
+
 export function catalogStats(projects: readonly ProjectSummary[]): CatalogStats {
   const open = projects.filter((p) => p.status === 'published' || p.status === 'in_progress')
   const openNeeds = open.flatMap((p) => p.needs)
@@ -62,12 +82,13 @@ export function catalogStats(projects: readonly ProjectSummary[]): CatalogStats 
  */
 export function queryProjects(all: readonly ProjectSummary[], query: ProjectListQuery, today: string): ProjectPage {
   const visible = all.filter((p) => PUBLIC_PROJECT_STATUSES.includes(p.status))
-  const needle = fold(query.q?.trim() ?? '')
+  const needle = query.q?.trim() ?? ''
+  const folded = fold(needle)
   const sort = query.sort ?? 'soon'
   const pageSize = query.pageSize ?? PAGE_SIZE.default
   const matches = visible.filter(
     (p) =>
-      (!needle || [p.name, p.location, p.beneficiaryGroup].some((field) => fold(field).includes(needle))) &&
+      (!needle || fold(p.name).includes(folded) || fold(p.beneficiaryGroup).includes(folded) || matchesLocation(p.location, needle)) &&
       (!query.kind || p.needs.some((n) => n.kind === query.kind)) &&
       // Mặc định ẩn dự án đã huỷ; muốn xem thì lọc đúng trạng thái "Đã huỷ".
       (query.status ? p.status === query.status : p.status !== 'cancelled'),

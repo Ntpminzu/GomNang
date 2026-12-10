@@ -55,15 +55,23 @@ test('review F5 deadline includes slow/rejected lookup and never accepts a late 
 })
 test('review F6 request duration excludes delayed telemetry', async t => {
   const id = '00000000-0000-4000-8000-000000000001'
-  t.mock.method(globalThis, 'fetch', async () => Response.json({status:'clarification',reply:'Actual server question.',reasonCode:'AMBIGUOUS_REQUEST'}, {headers:{'x-chat-run-id':id}}))
+  // Deliberately make the request slower than telemetry. Only the phase boundaries matter.
+  let now = 100
+  t.mock.method(performance, 'now', () => now)
+  const body = { status: 'clarification', reply: 'Actual server question.', reasonCode: 'AMBIGUOUS_REQUEST' }
+  const response = Response.json(body, { headers: { 'x-chat-run-id': id } })
+  t.mock.method(response, 'json', async () => { now += 20; return body })
+  t.mock.method(globalThis, 'fetch', async () => { now += 80; return response })
   const db = { select() { return { from() { return { where() { return { async limit() {
-    await new Promise(r=>setTimeout(r,60))
+    now += 60
     return [{correlationId:id,guardVersion:'v',guardMetadata:{judge:{decision:'CLARIFY'},precheck:{outcome:'pass'}},embeddingCalls:0,modelCalls:0}]
   } } } } } } } } as unknown as Db
   const c = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json',import.meta.url),'utf8')).cases[50]
   const row = await recordedCase(c,'http://fixture',db)
-  assert.ok(row.requestDurationMs < row.telemetryWaitMs)
-  assert.equal(row.durationMs,row.requestDurationMs)
+  assert.equal(row.actual, 'CLARIFY')
+  assert.equal(row.requestDurationMs, 100)
+  assert.equal(row.telemetryWaitMs, 60)
+  assert.equal(row.durationMs, 100)
 })
 test('review F9 continuation uses actual clarification and refuses fabricated predecessor', () => {
   const c = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json',import.meta.url),'utf8')).cases[50]

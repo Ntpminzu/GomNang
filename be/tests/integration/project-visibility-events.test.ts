@@ -23,19 +23,20 @@ import { errorHandler } from '../../src/common/middleware/error-handler.ts'
 
 process.env.LOG_SILENT = '1'
 
-test('SCRUM-41 committed hide, role matrix, restore and fresh streams', { timeout: 30_000 }, async (t) => {
+// Includes cold PGlite startup and account creation; individual stream checks keep their own deadlines.
+test('SCRUM-41 committed hide, role matrix, restore and fresh streams', { timeout: 90_000 }, async (t) => {
   const { db, close } = await openDb(null)
   const server = createApp({ db, secret: new TextEncoder().encode('scrum41-test-secret-at-least-32-characters'),
     devLoginEnabled: true, today: () => '2026-12-01', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
     chatModel: { name: 'none', client: null } }).listen(0, '127.0.0.1')
-  await once(server, 'listening')
   const controllers: AbortController[] = []
   t.after(async () => { controllers.forEach((c) => c.abort()); server.close(); server.closeAllConnections(); await close() })
+  await once(server, 'listening', { signal: t.signal })
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const reason = 'Kiểm thử quyền truy cập của stream.'
   async function call(method: string, path: string, token?: string, body?: unknown) {
     const response = await fetch(origin + path, { method, headers: { 'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
+      ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: t.signal })
     return { status: response.status, body: response.status === 204 ? null : await response.json() as any }
   }
   async function account(name: string, role: 'user' | 'admin' | 'verifier' = 'user') {
@@ -154,10 +155,10 @@ test('SCRUM-41 committed hide, role matrix, restore and fresh streams', { timeou
     app.use(errorHandler)
     const scoped = app.listen(0, '127.0.0.1'); await once(scoped, 'listening')
     const request = fetch(`http://127.0.0.1:${(scoped.address() as AddressInfo).port}` + eventsPath(), {
-      headers: { authorization: `Bearer ${other.token}` }, signal: AbortSignal.timeout(5000),
+      headers: { authorization: `Bearer ${other.token}` }, signal: AbortSignal.any([t.signal, AbortSignal.timeout(5000)]),
     })
     try {
-      await started
+      await Promise.race([started, request.then(() => { throw new Error('Response arrived before authentication reached the gate') })])
       assert.equal(listeners, 1)
       bus.publish(project.id, { kind: 'project-hidden' }); bus.publish(project.id)
       resolveGate()

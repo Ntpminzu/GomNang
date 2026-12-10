@@ -1,4 +1,5 @@
 import { SHIFT_KINDS, type NeedKind, type PayoutInput, type ProjectDetail, type ProjectInput, type Shift } from '@gomnang/domain/types.ts'
+import { parseVndInput } from '../../../../libs/utils/vnd-input.ts'
 /** Trong form, số lượng giữ dạng chuỗi đúng như người dùng gõ; chỉ đổi sang số lúc gửi. */
 export type NeedDraft = { label: string; unit: string; kind: NeedKind; targetQty: string; shift: Shift | null }
 export type FormState = Omit<ProjectInput, 'treasurerId' | 'payout' | 'needItems'> & { payout: PayoutInput; needItems: NeedDraft[] }
@@ -28,7 +29,7 @@ export function toInput(form: FormState): ProjectInput {
     needItems: form.needItems.map((n) => ({
       ...n,
       unit: n.kind === 'money' ? 'VND' : n.unit,
-      targetQty: n.targetQty.trim() === '' ? Number.NaN : Number(n.targetQty),
+      targetQty: n.kind === 'money' ? (parseVndInput(n.targetQty) ?? Number.NaN) : Number(n.targetQty.trim() || 'NaN'),
       // Đổi loại nhu cầu sang loại không có ca thì bỏ ca đi, khỏi báo lỗi thừa.
       shift: SHIFT_KINDS.includes(n.kind) && n.shift ? { ...n.shift, place: n.shift.place.trim() } : null,
     })),

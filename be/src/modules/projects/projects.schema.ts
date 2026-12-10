@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PAGE_SIZE, PROJECT_SORTS } from '@gomnang/domain/catalog.ts'
+import { MAX_PAGE, MAX_QUERY_LENGTH, PAGE_SIZE, PROJECT_SORTS } from '@gomnang/domain/catalog.ts'
 import { NEED_KINDS, PROJECT_STATUSES } from '@gomnang/domain/types.ts'
 import { MAX_GOAL_LENGTH } from '@gomnang/domain/validate-project.ts'
 const str = (max: number) => z.string().trim().max(max)
@@ -12,11 +12,11 @@ export type ProjectDetailQuery = z.output<typeof projectDetailQuery>
 
 /** Query của danh sách công khai. Trạng thái không công khai không lỗi nhưng không trả dòng nào (lọc ở domain). */
 export const listQuery = z.object({
-  q: str(100).optional(),
+  q: str(MAX_QUERY_LENGTH).optional(),
   status: z.enum(PROJECT_STATUSES).optional(),
   kind: z.enum(NEED_KINDS).optional(),
   sort: z.enum(PROJECT_SORTS).default('soon'),
-  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),
   pageSize: z.coerce.number().int().min(1).max(PAGE_SIZE.max).default(PAGE_SIZE.default),
 })
 

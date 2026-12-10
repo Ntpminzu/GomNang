@@ -158,3 +158,17 @@ test('the live tools omit a hidden project and scope contribution reads to the a
   const own = await tools.getMyContributions!({ projectId: visible.id }, input, actor)
   assert.deepEqual(own.data, [])
 })
+
+test('findProjects matches a full city name against an abbreviated stored location', async t => {
+  const { db, close } = await openDb(null)
+  t.after(close)
+  await seedIfEmpty(db)
+  const visible = DEMO_PROJECTS.find(project => PUBLIC_PROJECT_STATUSES.includes(project.status) && project.status !== 'cancelled')!
+  await db.update(projectsTable).set({ location: 'Quận 3, TP.HCM' }).where(eq(projectsTable.id, visible.id))
+  const tools = createReadTools({ db, chatDb: db, embedder: fixtureEmbedder, today: () => '2026-12-05' })
+  const actor = DEMO_USERS.find(user => user.role === 'user')!
+  const ids = async (location: string) => ((await tools.findProjects!({ location }, input, actor)).data as { projectId: string }[]).map(row => row.projectId)
+  assert.deepEqual(await ids('Hồ Chí Minh'), [visible.id])
+  assert.deepEqual(await ids('TP HCM'), [visible.id])
+  assert.deepEqual(await ids('Hà Nội'), [])
+})
