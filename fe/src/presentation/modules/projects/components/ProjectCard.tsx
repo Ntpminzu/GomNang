@@ -40,7 +40,7 @@ export function ProjectCard({ project: p, mode }: { project: ProjectSummary; mod
           </li>
           <li className="flex items-center gap-1.5">
             <MapPin className="size-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{p.location}</span>
+            <span className="min-w-0 wrap-anywhere">{p.location}</span>
           </li>
           <li className="flex items-center gap-1.5">
             <CalendarDays className="size-4 shrink-0" aria-hidden="true" />

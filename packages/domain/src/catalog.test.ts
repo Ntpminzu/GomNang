@@ -41,6 +41,24 @@ test('tìm không phân biệt hoa thường và dấu tiếng Việt, theo tên
   assert.equal(queryProjects(all, { q: 'không có' }, TODAY).total, 0)
 })
 
+test('tìm địa điểm TP.HCM bằng tên đầy đủ hoặc viết tắt', () => {
+  const all = [
+    project('q3', { location: 'Quận 3, TP.HCM' }),
+    project('thu-duc', { location: 'Thành phố Hồ Chí Minh, TP. Thủ Đức' }),
+    project('ha-noi', { location: 'Quận Hoàng Mai, TP. Hà Nội' }),
+  ]
+  const ids = (q: string) => queryProjects(all, { q }, TODAY).items.map((p) => p.id).sort()
+  for (const q of ['HCM', 'TP.HCM', 'TP HCM', 'TPHCM', 'Hồ Chí Minh', 'ho chi minh', 'Thành phố Hồ Chí Minh', 'Sài Gòn', '  hồ   chí minh ']) {
+    assert.deepEqual(ids(q), ['q3', 'thu-duc'], q)
+  }
+  assert.deepEqual(ids('Quận 3 Hồ Chí Minh'), ['q3'])
+  assert.deepEqual(ids('TP. Thủ Đức'), ['thu-duc'])
+  assert.deepEqual(ids('Hà Nội'), ['ha-noi'])
+  assert.deepEqual(ids('chi minh'), ['thu-duc'], 'vẫn tìm được một phần địa chỉ đã lưu')
+  assert.deepEqual(ids('---'), [], 'dấu câu không phải là từ khoá rỗng')
+  assert.deepEqual(queryProjects([project('name', { name: 'Bữa cơm TP.HCM' })], { q: 'Hồ Chí Minh' }, TODAY).items, [], 'chỉ chuẩn hoá tên thành phố trong địa chỉ')
+})
+
 test('chỉ dự án công khai; mặc định ẩn đã huỷ, lọc đúng trạng thái thì hiện; lọc theo loại nhu cầu', () => {
   const statuses: ProjectStatus[] = ['draft', 'pending_verification', 'published', 'in_progress', 'completed', 'cancelled']
   const all = statuses.map((status) => project(status, { status, needs: [need(status === 'in_progress' ? 'money' : 'goods', 10, 0)] }))

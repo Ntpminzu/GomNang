@@ -49,15 +49,50 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
   await expect(card.getByRole('button', { name: 'Xem hướng dẫn chuyển khoản' })).toHaveCount(0)
   await card.getByRole('button', { name: 'Tôi đã góp tiền' }).click()
   const dialog = page.getByRole('dialog', { name: 'Tôi đã góp tiền' })
-  await dialog.getByLabel('Số tiền đã chuyển (VND)').fill('125000')
+  const amount = dialog.getByLabel('Số tiền đã chuyển (VND)')
   await dialog.getByLabel('Ảnh bill').setInputFiles({
     name: 'bill.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFIcAAAAASUVORK5CYII=', 'base64'),
   })
-  await dialog.getByRole('button', { name: 'Gửi ảnh bill' }).click()
+  const send = dialog.getByRole('button', { name: 'Gửi ảnh bill' })
+  await amount.fill('-125.000')
+  await send.click()
+  await expect(amount).toHaveAttribute('aria-invalid', 'true')
+  await expect(amount).toHaveValue('-125.000')
+  await expect(dialog.getByText('bill.png', { exact: true })).toBeVisible()
+  await amount.fill('125.000')
+  const uploaded = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`${url}/money-contributions`))
+  await send.click()
+  const upload = await uploaded
+  expect(upload.status()).toBe(201)
   await expect(page.getByText('Đã gửi, chờ chủ dự án xác nhận.')).toBeVisible()
   await expect(card.getByText(/đã xác nhận\s*0/)).toBeVisible()
-  await page.unroute('**' + url)
+  await page.unrouteAll({ behavior: 'wait' })
+
+  // Phản hồi từ BE đời trước vẫn mở wizard, không được tự đổi dấu trừ hoặc dấu phẩy thành chữ số.
+  await page.route('**' + url, async (route) => {
+    const response = await route.fetch()
+    const detail = await response.json()
+    delete detail.moneyContributionNeedIds
+    await route.fulfill({ response, json: detail })
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Góp tiền', exact: true }).click()
+  const wizard = page.getByRole('dialog', { name: 'Góp tiền' })
+  const wizardAmount = wizard.getByLabel('Số tiền (VND)')
+  const nextStep = wizard.getByRole('button', { name: 'Xem cách chuyển khoản' })
+  for (const invalid of ['', '-125.000', '1,5', '1.5', '9007199254740992']) {
+    await wizardAmount.fill(invalid)
+    await nextStep.click()
+    await expect(wizardAmount).toHaveAttribute('aria-invalid', 'true')
+    await expect(wizardAmount).toHaveValue(invalid)
+  }
+  await wizardAmount.fill('125.000')
+  await nextStep.click()
+  await expect(wizard.getByText(/125\.000/).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(wizard).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'wait' })
   await page.reload()
   await card.getByRole('button', { name: 'Xem hướng dẫn chuyển khoản' }).click()
   const instructions = page.getByRole('dialog', { name: 'Hướng dẫn chuyển khoản' })
@@ -69,6 +104,7 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
   const myContribution = page.locator('section[aria-labelledby="my-contributions-title"]').getByRole('listitem')
     .filter({ hasText: 'Tiền mua sách' })
   await expect(myContribution.getByText('Chờ xác nhận')).toBeVisible()
+  await expect(myContribution).toContainText(/125[.,\s]000/)
   expect((await page.request.post(url + '/start', { headers: owner })).status()).toBe(200)
   await loginAs(page, 'khanh@gomnang.test')
   await page.goto(url.replace('/api', '') + '?tab=reconcile')
@@ -117,6 +153,26 @@ test('người góp gửi số tiền và bill trên màn 375 px, khoản mới 
   } finally {
     await guest.close()
   }
+
+  // Dữ liệu giao dịch độc lập: rút khoản đang chờ, không huỷ khoản đã xác nhận ở trên.
+  const donor = await apiLogin('an@gomnang.test')
+  const extra = await publishedFixture(page, 'money')
+  const form = new FormData()
+  form.set('metadata', JSON.stringify({ needItemId: extra.needId, amountVnd: 34000 }))
+  form.set('image', new Blob([new Uint8Array(latestPng)], { type: 'image/png' }), 'bill-rut.png')
+  const pending = await page.request.post(`${extra.base}/money-contributions`, {
+    headers: { ...donor, 'Idempotency-Key': crypto.randomUUID() }, multipart: form,
+  })
+  expect(pending.status()).toBe(201)
+  await loginAs(page, 'an@gomnang.test')
+  await page.goto('/me')
+  const row = page.getByRole('region', { name: 'Khoản tiền tôi đã góp' }).getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: extra.name, exact: true }) })
+  await row.getByRole('button', { name: 'Rút khoản này' }).click()
+  await page.getByRole('dialog', { name: /^Rút khoản/ }).getByRole('button', { name: 'Rút khoản này' }).click()
+  await expect(page.getByText('Đã rút khoản tiền.', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(row.getByRole('list', { name: 'Trạng thái: Đã rút' })).toBeVisible()
 })
 
 async function loginAs(page: Page, email: string) {
@@ -353,6 +409,10 @@ test('mục tiêu ngắn và chỉ tiêu hiện vật trên 10 triệu qua tạo
   await kinds.getByRole('radio', { name: 'Tiền' }).click()
   await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
   await expect(qty).toHaveAccessibleDescription(/Mỗi hạng mục tiền tối đa 10\.000\.000 VND\./)
+  await qty.fill('-125.000')
+  await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
+  await expect(qty).toHaveValue('-125.000')
+  await expect(qty).toHaveAttribute('aria-invalid', 'true')
   await kinds.getByRole('radio', { name: 'Vật phẩm' }).click()
   await page.locator('[id="needItems.0.unit"]').fill('cuốn')
   await qty.fill('9007199254740991')
@@ -364,6 +424,54 @@ test('mục tiêu ngắn và chỉ tiêu hiện vật trên 10 triệu qua tạo
   const response = await submitted
   expect(response.status()).toBe(200)
   expect((await response.json()).needs[0].targetQty).toBe(9_007_199_254_740_991)
+})
+
+test('mẫu dự án trên điện thoại giữ dữ liệu khi huỷ thay mẫu và kiểm ngày, ca, tài khoản nhận tiền', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await loginAs(page, 'khanh@gomnang.test')
+  await page.goto('/projects/new')
+  const name = page.getByLabel('Tên dự án')
+  const label = page.locator('[id="needItems.0.label"]')
+  const title = `E2E mẫu dự án ${crypto.randomUUID().slice(0, 8)}`
+  await name.fill(title)
+  await label.fill('Hạng mục tự nhập')
+  const meal = page.getByRole('button', { name: 'Bữa cơm yêu thương' })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await meal.click()
+  await expect(label).toHaveValue('Hạng mục tự nhập')
+  page.once('dialog', (dialog) => dialog.accept())
+  await meal.click()
+  await expect(name).toHaveValue(title)
+  await expect(label).toHaveValue('Suất cơm')
+  await page.getByLabel('Mục tiêu').fill('Trao cơm và nước uống tại điểm sinh hoạt chung.')
+  await fillAddress(page)
+  const date = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10)
+  const end = page.getByLabel('Ngày kết thúc')
+  await page.getByLabel('Ngày bắt đầu').fill(date)
+  await expect(end).toHaveValue(date)
+  await end.fill('2020-01-01')
+  const create = page.getByRole('button', { name: 'Tạo bản nháp dự án' })
+  await create.click()
+  await expect(end).toHaveAttribute('aria-invalid', 'true')
+  await end.fill(date)
+  await page.getByLabel(/Có ca cụ thể/).check()
+  const startTime = page.locator('[id="needItems.2.shiftTime"]')
+  const endTime = page.locator('[id="needItems.2.shiftEnd"]')
+  await startTime.fill('10:00')
+  await endTime.fill('09:00')
+  await create.click()
+  await expect(endTime).toHaveAttribute('aria-invalid', 'true')
+  await endTime.fill('11:00')
+  const kinds = page.getByRole('radiogroup', { name: 'Loại nhu cầu của hạng mục 1' })
+  await kinds.getByRole('radio', { name: 'Tiền' }).click()
+  await create.click()
+  await expect(page.locator('[id="payout.accountNumber"]')).toHaveAttribute('aria-invalid', 'true')
+  await kinds.getByRole('radio', { name: 'Vật phẩm' }).click()
+  await page.locator('[id="needItems.0.unit"]').fill('phần')
+  await create.click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
 })
 
 test('đề nghị sửa gắn lỗi theo thứ tự hạng mục thực tế trong patch đã gửi', async ({ page }) => {
@@ -481,6 +589,22 @@ test('frontend → backend → database: tạo, duyệt và xác nhận đóng g
   await expect(page.getByText('Đã xác nhận', { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'Sổ ghi vết' }).click()
   await expect(page.getByText('Mọi thay đổi trạng thái đều được ghi lại và không sửa được.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Bắt đầu thực hiện', exact: true }).click()
+  await page.getByRole('button', { name: 'Hoàn thành dự án', exact: true }).click()
+  const closeout = page.getByRole('dialog', { name: 'Chốt sổ và công bố báo cáo' })
+  const report = closeout.getByLabel('Báo cáo tổng kết')
+  const finish = closeout.getByRole('button', { name: 'Chốt sổ dự án' })
+  await report.fill('  Xong  ')
+  await finish.click()
+  await expect(report).toHaveAttribute('aria-invalid', 'true')
+  const outcome = 'Đã chuẩn bị và bàn giao 30 phần cơm cho mái ấm. Điều phối xác nhận đủ 30 phần, không còn hiện vật dư.'
+  await report.fill(outcome)
+  await finish.click()
+  await expect(closeout).toHaveCount(0)
+  await loginAs(page, 'an@gomnang.test')
+  await page.goto(projectUrl)
+  await expect(page.getByText(outcome, { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Nhận phần này' })).toHaveCount(0)
 })
 
 test('người xác minh nhờ AI soát hồ sơ: lộ số điện thoại → Cần xem kỹ, người xác minh vẫn tự quyết định', async ({ page }) => {
@@ -545,6 +669,55 @@ test('US-3 danh sách: tìm không dấu, bộ lọc nằm trên URL, tải lạ
   await list.getByRole('button', { name: 'Xoá bộ lọc' }).last().click()
   await expect(page).toHaveURL(/\/$/)
   await expect(list.getByRole('heading', { name: '100 phần cơm cho mái ấm Hoa Mai' })).toBeVisible()
+})
+
+test('tìm theo địa chỉ: "Hồ Chí Minh" và "TP HCM" ra dự án ghi TP.HCM; dán chữ dài hay link trang quá lớn vẫn dùng được', async ({ page }) => {
+  const { name } = await publishedFixture(page, 'goods', 'Quận 3, TP.HCM')
+  const search = page.getByLabel('Tìm theo tên dự án, địa điểm hoặc nhóm thụ hưởng')
+  const list = page.locator('#projects')
+  const card = list.getByRole('heading', { name })
+  const searched = (q: string) => page.waitForResponse((r) => new URL(r.url()).pathname === '/api/projects' && new URL(r.url()).searchParams.get('q') === q)
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/?q=' + encodeURIComponent('Hồ Chí Minh'))
+  await expect(card).toBeVisible()
+  for (const q of ['TP HCM', 'Sài Gòn', 'ho chi minh']) {
+    const response = searched(q)
+    await search.fill(q)
+    expect((await response).status()).toBe(200)
+    await expect(card).toBeVisible()
+  }
+  const other = searched('Hà Nội')
+  await search.fill('Hà Nội')
+  await other
+  await expect(card).toHaveCount(0)
+
+  // Dán cả một đoạn địa chỉ dài: ô tìm cắt ở 100 ký tự như máy chủ cho phép, không rơi vào màn lỗi.
+  await search.fill('')
+  await search.focus()
+  await page.keyboard.insertText('Hồ Chí Minh '.repeat(15))
+  await expect(search).toHaveValue(('Hồ Chí Minh '.repeat(15)).slice(0, 100))
+  await expect(list.getByText('Không có dự án nào khớp bộ lọc')).toBeVisible()
+  await expect(list.getByText('Thử lại')).toHaveCount(0)
+
+  // Link cũ có số trang vượt giới hạn: về trang cuối thay vì màn lỗi.
+  await page.goto('/?page=99999')
+  await expect(list.getByRole('link').first()).toBeVisible()
+  await expect(list.getByText('Thử lại')).toHaveCount(0)
+
+  for (const [width, theme] of [[1366, 'Sáng'], [375, 'Tối']] as const) {
+    // Nút đổi theme chỉ hiện từ breakpoint sm; theme đã chọn giữ nguyên khi thu màn hình.
+    await page.setViewportSize({ width: 1366, height: 812 })
+    await page.goto('/?q=' + encodeURIComponent('Hồ Chí Minh'))
+    await page.getByRole('button', { name: 'Đổi giao diện sáng hoặc tối' }).click()
+    await page.getByRole('menuitemradio', { name: theme, exact: true }).click()
+    await page.setViewportSize({ width, height: 812 })
+    const projectLink = list.getByRole('link', { name: new RegExp(name) })
+    await expect(projectLink.getByText('Quận 3, TP.HCM')).toBeVisible()
+    await expect(page.locator('html')).toHaveClass(new RegExp(theme === 'Tối' ? 'dark' : 'light'))
+    expect(await projectLink.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    if (process.env.JOURNEY_OUT) await projectLink.screenshot({ path: `${process.env.JOURNEY_OUT}/catalog-cover-${width}.png` })
+  }
 })
 
 test('SCRUM-54: chủ ghi chi có hiệu lực ngay, khách mở được chứng từ', async ({ page, browser }) => {
@@ -650,7 +823,7 @@ test('owner contribution records completed goods and shows the declared source',
 })
 
 
-async function publishedFixture(page: Page, kind: 'money' | 'goods') {
+async function publishedFixture(page: Page, kind: 'money' | 'goods', location = 'Điểm trường Linh Trung') {
   async function headers(email: string) {
     const response = await page.request.post('/api/auth/login', { data: { email, password: E2E_PASSWORD } })
     expect(response.status()).toBe(200)
@@ -658,9 +831,10 @@ async function publishedFixture(page: Page, kind: 'money' | 'goods') {
   }
   const owner = await headers('khanh@gomnang.test')
   const verifier = await headers('tam@gomnang.test')
+  const name = `E2E Nhóm 1 ${kind} ${crypto.randomUUID().slice(0, 8)}`
   const created = await page.request.post('/api/projects', { headers: owner, data: {
-    name: `E2E Nhóm 1 ${kind}`, goal: 'Mua và trao sách cho thư viện điểm trường.',
-    address: E2E_PROJECT_ADDRESS, beneficiaryGroup: 'Học sinh', startDate: '2026-09-14', endDate: '2027-02-01',
+    name, goal: 'Mua và trao sách cho thư viện điểm trường.',
+    address: { ...E2E_PROJECT_ADDRESS, detail: location }, beneficiaryGroup: 'Học sinh', startDate: '2026-09-14', endDate: '2027-02-01',
     needItems: [{ label: 'Sách cho điểm trường', kind, unit: kind === 'money' ? 'VND' : 'cuốn', targetQty: 100_000 }],
     ...(kind === 'money' ? { payout: { bankCode: 'VCB', accountName: 'TEST ONLY', accountNumber: '009008000' } } : {}),
   } })
@@ -669,7 +843,7 @@ async function publishedFixture(page: Page, kind: 'money' | 'goods') {
   const base = `/api/projects/${detail.id}`
   expect((await page.request.post(`${base}/submit`, { headers: owner })).status()).toBe(200)
   expect((await page.request.post(`${base}/review`, { headers: verifier, data: { decision: 'approve', expectedSubmissionNo: 1 } })).status()).toBe(200)
-  return { base, owner, needId: detail.needs[0].id as string }
+  return { base, owner, name, needId: detail.needs[0].id as string }
 }
 
 test('SCRUM-31: huỷ có hiện vật đã nhận yêu cầu phương án và giữ lại sau khi tải lại', async ({ page }) => {

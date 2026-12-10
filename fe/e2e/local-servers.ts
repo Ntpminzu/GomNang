@@ -8,16 +8,24 @@ const feDir = join(rootDir, 'fe')
 const nextBin = join(rootDir, 'node_modules', 'next', 'dist', 'bin', 'next')
 const backendOrigin = 'http://127.0.0.1:4100', frontendOrigin = 'http://127.0.0.1:3100'
 let backend: ChildProcess | null = null, frontend: ChildProcess | null = null, dataDir: string | null = null
+let distDir: string | null = null
 let logs = ''
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 function capture(child: ChildProcess) {
-  for (const stream of [child.stdout, child.stderr]) stream?.on('data', (chunk: Buffer) => { logs = (logs + chunk.toString()).slice(-6000) })
+  for (const stream of [child.stdout, child.stderr]) stream?.on('data', (chunk: Buffer) => {
+    logs = (logs + chunk.toString()).slice(-6000)
+    if (process.env.E2E_SERVER_LOGS === '1') process.stderr.write(chunk)
+  })
 }
-async function waitUntilReady(url: string, child: ChildProcess, label: string) {
-  const deadline = Date.now() + 60_000
+async function waitUntilReady(url: string, child: ChildProcess, label: string, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(label + ' exited: ' + child.exitCode + '\n' + logs)
-    try { if ((await fetch(url, { signal: AbortSignal.timeout(1500) })).ok) return } catch {}
+    if (child.exitCode !== null || child.signalCode !== null) throw new Error(label + ' exited: ' + (child.exitCode ?? child.signalCode) + '\n' + logs)
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
+      await response.body?.cancel()
+      if (response.ok) return
+    } catch {}
     await pause(200)
   }
   throw new Error(label + ' readiness timeout\n' + logs)
@@ -60,14 +68,16 @@ export async function startLocalServers({ agent = false } = {}) {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })
     capture(backend)
-    await waitUntilReady(backendOrigin + '/health', backend, 'Backend E2E')
+    await waitUntilReady(backendOrigin + '/health', backend, 'Backend E2E', 80_000)
+    // Do not reuse route manifests or compiled files from a previous Next instance.
+    distDir = basename(mkdtempSync(join(feDir, '.next-e2e-run-')))
     frontend = spawn(process.execPath, [nextBin, 'dev', '--port', '3100'], {
       cwd: feDir, windowsHide: true,
-      env: { ...process.env, NODE_ENV: 'development', API_ORIGIN: backendOrigin, NEXT_PUBLIC_API_MODE: 'http', NEXT_DIST_DIR: '.next-e2e-us1' },
+      env: { ...process.env, NODE_ENV: 'development', API_ORIGIN: backendOrigin, NEXT_PUBLIC_API_MODE: 'http', NEXT_DIST_DIR: distDir },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     capture(frontend)
-    await waitUntilReady(frontendOrigin, frontend, 'Frontend E2E')
+    await waitUntilReady(frontendOrigin, frontend, 'Frontend E2E', 35_000)
   } catch (err) { await stopLocalServers(); throw err }
 }
 /** Restarts only the backend owned by this isolated E2E fixture; keeps its temporary database. */
@@ -102,6 +112,9 @@ export async function stopLocalServers() {
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith('gomnang-e2e-')) throw new Error('Refusing cleanup outside E2E temp directory')
     rmSync(target, { recursive: true, force: true })
   }
-  spawnSync(process.execPath, [nextBin, 'typegen'], { cwd: feDir, env: { ...process.env, NEXT_DIST_DIR: '.next' }, stdio: 'ignore', windowsHide: true })
-  backend = null; frontend = null; dataDir = null
+  if (distDir) {
+    spawnSync(process.execPath, [nextBin, 'typegen'], { cwd: feDir, env: { ...process.env, NEXT_DIST_DIR: '.next' }, stdio: 'ignore', windowsHide: true })
+    rmSync(join(feDir, distDir), { recursive: true, force: true, maxRetries: 3 })
+  }
+  backend = null; frontend = null; dataDir = null; distDir = null
 }

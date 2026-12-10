@@ -5,6 +5,7 @@ import { BANKS } from '@gomnang/domain/banks.ts'
 import { NEED_KIND_LABEL, NEED_KINDS, SHIFT_KINDS, type NeedKind, type PayoutInput, type ProjectInput, type ProjectWriteInput, type Shift } from '@gomnang/domain/types.ts'
 import { hasCompleteProjectAddress } from '@gomnang/domain/project-address.ts'
 import { MAX_GOAL_LENGTH, MAX_NON_MONEY_TARGET_QTY, type FieldErrors } from '@gomnang/domain/validate-project.ts'
+import { VND_INPUT_HINT } from '@/libs/utils/vnd-input.ts'
 import type { DemoMode } from '@/libs/api/index.ts'
 import { cn } from '@/libs/utils/cn.ts'
 import { Alert, AlertDescription, AlertTitle } from '@/presentation/components/ui/alert.tsx'
@@ -275,19 +276,17 @@ export function ProjectForm({ initial, demoBasePath, submitLabel, submittingLabe
                       label={need.kind === 'money' ? 'Số tiền (VND)' : 'Số lượng'}
                       required
                       error={errors[`needItems.${i}.targetQty`]}
+                      hint={need.kind === 'money' ? VND_INPUT_HINT : undefined}
                     >
                       <Input
-                        {...a11yProps(`needItems.${i}.targetQty`, errors[`needItems.${i}.targetQty`])}
-                        // Tiền hiện dấu chấm nghìn cho dễ đọc; trong state vẫn chỉ giữ chữ số.
+                        {...a11yProps(`needItems.${i}.targetQty`, errors[`needItems.${i}.targetQty`], need.kind === 'money')}
                         type={need.kind === 'money' ? 'text' : 'number'}
                         inputMode="numeric"
                         min={1}
                         max={need.kind === 'money' ? undefined : MAX_NON_MONEY_TARGET_QTY}
                         className="h-10 bg-card tabular-nums"
-                        value={need.kind === 'money' ? groupThousands(need.targetQty) : need.targetQty}
-                        onChange={(e) =>
-                          updateNeed(i, { targetQty: need.kind === 'money' ? e.target.value.replace(/\D/g, '') : e.target.value })
-                        }
+                        value={need.targetQty}
+                        onChange={(e) => updateNeed(i, { targetQty: e.target.value })}
                         placeholder={need.kind === 'money' ? '5.000.000' : '100'}
                       />
                     </Field>
@@ -491,6 +490,3 @@ function ShiftFields({
     </div>
   )
 }
-
-/** "5000000" → "5.000.000" (kiểu viết số tiền ở Việt Nam). */
-const groupThousands = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')

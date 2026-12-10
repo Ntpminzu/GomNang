@@ -60,19 +60,25 @@ test('event bus isolates projects/apps and failures; unsubscribe removes listene
   remove(); first.publish('a'); assert.equal(received, 1)
 })
 
-test('SSE HTTP: rights, post-commit transitions, rollback, project isolation, revocation and cancellation cascade', { timeout: 30_000 }, async () => {
+// The outer budget includes starting and seeding PGlite on a cold machine; SSE frame checks keep their own deadlines.
+test('SSE HTTP: rights, post-commit transitions, rollback, project isolation, revocation and cancellation cascade', { timeout: 90_000 }, async (t) => {
   const opened = await openDb(null)
-  await seedIfEmpty(opened.db)
+  await seedIfEmpty(opened.db).catch(async (err) => { await opened.close(); throw err })
   const server = createApp({ db: opened.db, secret: new TextEncoder().encode('events-test-only-0123456789abcdef'),
     devLoginEnabled: true, today: () => '2026-09-14', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder, chatModel: { name: 'none', client: null },
   }).listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const controllers: AbortController[] = []
+  t.after(async () => {
+    controllers.forEach((controller) => controller.abort())
+    server.close(); server.closeAllConnections()
+    await opened.close()
+  })
+  await once(server, 'listening', { signal: t.signal })
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const call = async (path: string, token?: string, body?: unknown) => {
     const response = await fetch(origin + path, { method: 'POST',
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify(body),
+      body: JSON.stringify(body), signal: t.signal,
     })
     return { status: response.status, body: response.status === 204 ? { id: '', status: '', token: '' } : await response.json() as { id: string; status: string; token: string } }
   }
@@ -136,7 +142,5 @@ test('SSE HTTP: rights, post-commit transitions, rollback, project isolation, re
     await other.close(); await member.close()
   } finally {
     controllers.forEach((controller) => controller.abort())
-    server.close(); server.closeAllConnections()
-    await opened.close()
   }
 })

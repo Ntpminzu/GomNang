@@ -226,3 +226,17 @@ test('location search uses administrative scope and keeps public catalog filters
     await assert.rejects(result.verify!(), { code: 'AGENT_TARGET_UNAVAILABLE' })
   })
 })
+
+test('findProjects matches a full city name against an abbreviated stored location', async t => {
+  const { db, close } = await openDb(null)
+  t.after(close)
+  await seedIfEmpty(db)
+  const visible = DEMO_PROJECTS.find(project => PUBLIC_PROJECT_STATUSES.includes(project.status) && project.status !== 'cancelled')!
+  await db.update(projectsTable).set({ location: 'Quận 3, TP.HCM', wardCode: null, addressDetail: null }).where(eq(projectsTable.id, visible.id))
+  const tools = createReadTools({ db, chatDb: db, embedder: fixtureEmbedder, today: () => '2026-12-05' })
+  const actor = DEMO_USERS.find(user => user.role === 'user')!
+  const ids = async (location: string) => ((await tools.findProjects!({ keyword: visible.name, location }, input, actor)).data as { projectId: string }[]).map(row => row.projectId)
+  assert.deepEqual(await ids('Hồ Chí Minh'), [visible.id])
+  assert.deepEqual(await ids('TP HCM'), [visible.id])
+  assert.deepEqual(await ids('Hà Nội'), [])
+})

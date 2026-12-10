@@ -45,6 +45,9 @@ const assessmentModel = {
   },
 }
 const app = express()
+// Do not let Next's proxy pool reuse fixture sockets across aborted requests or backend restarts.
+// Connection: close still lets SSE responses stream until they end.
+app.use((_req, res, next) => { res.set('Connection', 'close'); next() })
 await opened.db.insert(chatRequests).values({ embeddingModel: 'fixture', promptVersion: 'legacy', queryPromptVersion: 'legacy',
   status: 'refused', reasonCode: 'E2E_LEGACY', httpStatus: 200, origin: 'rule', modelCalls: 0, embeddingCalls: 0, latencyMs: 1, startedAt: new Date(), finishedAt: new Date() })
 app.get('/__e2e/chat-runs/:id', async (req, res) => {

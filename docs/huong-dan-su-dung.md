@@ -1,5 +1,11 @@
 # Hướng dẫn sử dụng GOM NẮNG
 
+## Mới ngày 10/12/2026 — Tìm dự án và khai báo số tiền
+
+- **Tìm theo địa chỉ:** Trên trang chủ, nhập `Hồ Chí Minh`, `TP.HCM`, `HCM` hoặc `Sài Gòn` để tìm dự án có địa chỉ tương ứng. Có thể nhập `Quận 3 Hồ Chí Minh` để thu hẹp kết quả. Nếu không thấy dự án, chọn **Xoá bộ lọc** rồi thử lại với địa chỉ ngắn hơn.
+- **Khai báo góp tiền:** Chọn **Tôi đã góp tiền**, nhập `125000` hoặc `125.000` cho 125 nghìn đồng rồi chọn ảnh bill. Nếu số tiền sai định dạng, sửa ngay tại ô nhập; không cần chọn lại ảnh.
+- **Ảnh bìa:** Hình theo loại nhu cầu là minh hoạ, không phải ảnh chụp tại dự án hoặc chứng từ.
+
 ## Mới ngày 06/12/2026 — Quản lý tài khoản, báo cáo dự án
 
 - **Admin:** Vào **Quản lý tài khoản** → tìm theo tên/email, lọc vai trò/trạng thái → **Xem chi tiết** → xem số dự án đang chạy và số khoản tiền đang chờ trước khi khóa. Phải ghi lý do khi khóa hoặc mở khóa. Người bị khóa bị đăng xuất ở lần thao tác tiếp theo và thấy thông báo ở màn đăng nhập; sau khi mở khóa phải đăng nhập lại.

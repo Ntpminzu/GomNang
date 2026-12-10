@@ -6,7 +6,7 @@ import { useSession } from '@/presentation/providers/SessionProvider.tsx'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, ChevronLeft, ChevronRight, ClipboardList, Plus, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
-import { PROJECT_SORTS, SORT_LABEL, type ProjectPage, type ProjectSort } from '@gomnang/domain/catalog.ts'
+import { MAX_PAGE, MAX_QUERY_LENGTH, PROJECT_SORTS, SORT_LABEL, type ProjectPage, type ProjectSort } from '@gomnang/domain/catalog.ts'
 import { NEED_KIND_LABEL, NEED_KINDS, PUBLIC_PROJECT_STATUSES, STATUS_LABEL, type NeedKind, type ProjectStatus } from '@gomnang/domain/types.ts'
 import { listProjects, withDemoMode } from '@/libs/api/index.ts'
 import { useLoad } from '@/presentation/hooks/use-load.ts'
@@ -34,11 +34,12 @@ function readFilters(): Filters {
   const sort = q.get('sort')
   const page = Number(q.get('page'))
   return {
-    query: q.get('q') ?? '',
+    // Link chia sẻ có thể bị sửa tay: cắt theo đúng giới hạn máy chủ để không rơi vào màn lỗi.
+    query: (q.get('q') ?? '').slice(0, MAX_QUERY_LENGTH),
     kind: (NEED_KINDS as readonly string[]).includes(kind ?? '') ? (kind as NeedKind) : null,
     status: PUBLIC_PROJECT_STATUSES.includes(status as ProjectStatus) ? (status as ProjectStatus) : null,
     sort: (PROJECT_SORTS as readonly string[]).includes(sort ?? '') ? (sort as ProjectSort) : 'soon',
-    page: Number.isInteger(page) && page > 1 ? page : 1,
+    page: Number.isInteger(page) && page > 1 ? Math.min(page, MAX_PAGE) : 1,
   }
 }
 
@@ -218,6 +219,7 @@ export default function ProjectListPage() {
               type="search"
               className="h-11 pl-9 text-base"
               placeholder="Tìm theo tên, phường, nhóm thụ hưởng…"
+              maxLength={MAX_QUERY_LENGTH}
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
             />

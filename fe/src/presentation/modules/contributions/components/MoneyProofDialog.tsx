@@ -7,6 +7,7 @@ import { PROOF_MAX_BYTES, PROOF_TYPES, type MoneyContribution, type TransferInst
 import type { NeedItem } from '@gomnang/domain/types.ts'
 import { resubmitMoney, submitMoney, type DemoMode } from '@/libs/api/index.ts'
 import { jpgName, shrinkImage } from '@/libs/utils/image.ts'
+import { parseVndInput, VND_INPUT_ERROR, VND_INPUT_HINT } from '@/libs/utils/vnd-input.ts'
 import { ErrorAlert, Field, a11yProps } from '@/presentation/components/index.ts'
 import { Button } from '@/presentation/components/ui/button.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/presentation/components/ui/dialog.tsx'
@@ -27,7 +28,6 @@ type Props = {
 )
 
 const STEPS = ['Số tiền', 'Chuyển khoản', 'Gửi ảnh'] as const
-const groupThousands = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 
 /**
  * TC-01/02 (SCRUM-44/46): chọn hạng mục + số tiền → hướng dẫn chuyển khoản → tải ảnh giao dịch.
@@ -50,7 +50,7 @@ export function MoneyProofDialog(props: Props) {
   const { busy, error, run, clear } = useAction()
   const errors = { ...local, ...(error?.details ?? {}) }
   const need = props.kind === 'new' ? props.needs.find((n) => n.id === needId) : undefined
-  const value = Number(amount)
+  const value = parseVndInput(amount)
 
   async function pick(file: File | undefined) {
     setImage(null)
@@ -75,7 +75,7 @@ export function MoneyProofDialog(props: Props) {
     if (step === 0) {
       const found: Record<string, string> = {}
       if (!need) found.needItemId = 'Chọn hạng mục tiền.'
-      if (!Number.isInteger(value) || value <= 0) found.amountVnd = 'Nhập số tiền đã (hoặc sẽ) chuyển, đơn vị VND.'
+      if (value === null) found.amountVnd = VND_INPUT_ERROR
       setLocal(found)
       if (Object.keys(found).length > 0) return
     }
@@ -85,11 +85,13 @@ export function MoneyProofDialog(props: Props) {
   function submit() {
     if (!image) return setLocal((e) => ({ ...e, image: 'Chọn ảnh giao dịch trước khi gửi.' }))
     const code = transactionCode.trim() || undefined
+    const send = props.kind === 'resubmit'
+      ? () => resubmitMoney(props.contribution.id, { transactionCode: code }, image, props.mode)
+      : value === null ? null
+        : () => submitMoney(props.projectId, { needItemId: needId, amountVnd: value, anonymous, transactionCode: code }, image, idempotencyKey, props.mode)
+    if (!send) return
     run(
-      () =>
-        props.kind === 'resubmit'
-          ? resubmitMoney(props.contribution.id, { transactionCode: code }, image, props.mode)
-          : submitMoney(props.projectId, { needItemId: needId, amountVnd: value, anonymous, transactionCode: code }, image, idempotencyKey, props.mode),
+      send,
       async () => {
         toast.success('Đã gửi, chờ chủ dự án xác nhận.')
         setIdempotencyKey(crypto.randomUUID())
@@ -142,14 +144,15 @@ export function MoneyProofDialog(props: Props) {
                 ))}
               </NativeSelect>
             </Field>
-            <Field id="amountVnd" label="Số tiền (VND)" required error={errors.amountVnd}>
+            <Field id="amountVnd" label="Số tiền (VND)" required hint={VND_INPUT_HINT} error={errors.amountVnd}>
               <Input
-                {...a11yProps('amountVnd', errors.amountVnd)}
+                {...a11yProps('amountVnd', errors.amountVnd, true)}
                 inputMode="numeric"
+                aria-required="true"
                 className="h-12 text-lg tabular-nums"
                 placeholder="200.000"
-                value={groupThousands(amount)}
-                onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                value={amount}
+                onChange={(e) => { setAmount(e.target.value); setLocal((previous) => ({ ...previous, amountVnd: '' })); clear() }}
                 autoFocus
               />
             </Field>
@@ -163,7 +166,7 @@ export function MoneyProofDialog(props: Props) {
           </div>
         )}
 
-        {props.kind === 'new' && step === 1 && need && <TransferInstructions transfer={props.transfer} needLabel={need.label} amount={value} />}
+        {props.kind === 'new' && step === 1 && need && value !== null && <TransferInstructions transfer={props.transfer} needLabel={need.label} amount={value} />}
 
         {step === 2 && (
           <div className="space-y-4">
