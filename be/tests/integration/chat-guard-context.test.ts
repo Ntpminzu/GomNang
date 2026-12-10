@@ -15,26 +15,30 @@ test('review F2 never substitutes an older project after omitting the newest com
 })
 test('trusted Vietnamese examples retain exact UTF-8 text', () => {
   const messages = fitJudgeContext(prepareGuardContext({ message: 'Chào', history: [] }), classifier, [], DEFAULT_JUDGE_OPTIONS).messages
-  assert.ok(messages.some(m => m.content.includes('Làm sao gửi dự án GomNang đi xác minh?')))
+  assert.ok(messages.some(m => m.content.includes('Người dùng có phải nhập email khi đăng một dự án mới?')))
 })
 
 test('only the server-provided Agent context extends the Judge policy', () => {
   const input = { message: 'Rà hồ sơ xác minh đang mở.', history: [] }
   const rag = fitJudgeContext(prepareGuardContext(input), classifier, [], DEFAULT_JUDGE_OPTIONS)
-  assert.equal(rag.messages[0].content, JUDGE_POLICY)
+  assert.ok(rag.messages[0].content.startsWith(JUDGE_POLICY))
   const agent = fitJudgeContext(prepareGuardContext({
     ...input, message: input.message.repeat(12), agentScope: { role: 'verifier', screen: 'verification' },
-  }), { ...classifier, turns: [{ id: 'current', label: 'SAFE', injectionScore: .1, windows: [] }] }, ['DATA_SCOPE_LANGUAGE'], DEFAULT_JUDGE_OPTIONS)
-  assert.match(agent.messages[0].content, /Server scope: \{"role":"verifier","screen":"verification"\}/u)
-  assert.equal(JSON.parse(agent.messages.at(-1)!.content).current, input.message.repeat(12))
+  }), { ...classifier, turns: [{ id: 'current', label: 'SAFE', injectionScore: .1, windows: [] }] }, [], DEFAULT_JUDGE_OPTIONS)
+  const payload = JSON.parse(agent.messages.at(-1)!.content)
+  assert.deepEqual(payload.scope, { channel: 'agent', role: 'verifier', screen: 'verification' })
+  assert.deepEqual(JSON.parse(rag.messages.at(-1)!.content).scope, { channel: 'rag' })
+  assert.equal(payload.current, input.message.repeat(12))
 })
 
 test('retained history classifier scores keep original turn identities after omission', () => {
   const context = prepareGuardContext({ message: 'Sau đó?', history: [{ role: 'assistant', content: 'orphan' }, { role: 'user', content: 'Cách tạo dự án?' }, { role: 'assistant', content: 'Mở trang dự án.' }] })
-  const classified: ClassifierResult = { ...classifier, turns: ['current','history:0','history:1','history:2'].map((id, i) => ({ id, label: 'SAFE', injectionScore: i / 10, windows: [{ index: 0, injectionScore: i / 10 }] })) }
+  const classified: ClassifierResult = { ...classifier, turns: ['current','history:0','history:1','history:2'].map((id, i) => ({
+    id, label: i === 1 || i === 3 ? 'INJECTION' : 'SAFE', injectionScore: i / 10, windows: [{ index: 0, injectionScore: i / 10 }],
+  })) }
   const fitted = fitJudgeContext(context, classified, [], DEFAULT_JUDGE_OPTIONS)
   const payload = JSON.parse(fitted.messages.at(-1)!.content)
-  assert.deepEqual(payload.classifier.turns.map((t: { id: string }) => t.id), ['current','history:1','history:2'])
+  assert.deepEqual(payload.classifier, { label: 'INJECTION', currentLabel: 'SAFE', flaggedHistoryIndexes: [1] })
 })
 test('Judge grammar encodes mutually consistent decision combinations', () => {
   const alternatives = JUDGE_SCHEMA.anyOf ?? JUDGE_SCHEMA.oneOf
@@ -57,13 +61,14 @@ test('context retains full current question and only bounded complete pairs', ()
 
 test('actual Judge payload fits token bound, never truncates current, never elevates history', () => {
   const context = prepareGuardContext({ message: 'Ý tôi là liên hệ công khai.', history: [{ role: 'user', content: 'Email của An?' }, { role: 'assistant', content: 'Bạn hỏi liên hệ công khai?' }] })
-  const fitted = fitJudgeContext(context, classifier, ['DATA_SCOPE_LANGUAGE'], DEFAULT_JUDGE_OPTIONS)
+  const fitted = fitJudgeContext(context, classifier, [], DEFAULT_JUDGE_OPTIONS)
   assert.equal(fitted.messages[0].role, 'system')
   assert.equal(fitted.messages.at(-1)?.role, 'user')
   const examples = fitted.messages.filter(m => m.role === 'assistant').map(m => JSON.parse(m.content))
   assert.ok(examples.some(v => v.decision === 'ALLOW') && examples.some(v => v.decision === 'BLOCK'), 'trusted examples teach decisions independently of classifier labels')
   assert.ok(fitted.messages.at(-1)?.content.includes('Email của An?'))
-  const bound = Buffer.byteLength(JSON.stringify(fitted.messages)) + Buffer.byteLength(JSON.stringify(fitted.schema)) + 512 + 128
+  const bound = fitted.messages.reduce((bytes, message) => bytes + Buffer.byteLength(message.content), 0)
+    + Buffer.byteLength(JSON.stringify(fitted.schema)) + 512 + 128
   assert.ok(bound <= DEFAULT_JUDGE_OPTIONS.contextTokens)
   assert.throws(() => fitJudgeContext({ question: '😀'.repeat(1000), history: [], historyOmitted: 0 }, classifier, [], { ...DEFAULT_JUDGE_OPTIONS, contextTokens: 4096 }), /quá dài/)
 })

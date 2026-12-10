@@ -26,7 +26,7 @@ export function createJudgeClient(baseUrl: string, options: JudgeOptions, fetchI
   return { async judge(input, classifier, signals, parent) {
     const signal = providerSignal(parent)
     signal.throwIfAborted()
-    if (options.model !== JUDGE_MODEL) throw new JudgeFailure(503, 'GUARD_UNAVAILABLE')
+    if (options.model !== JUDGE_MODEL && options.model !== 'qwen3:4b') throw new JudgeFailure(503, 'GUARD_UNAVAILABLE')
     const fitted = fitJudgeContext(prepareGuardContext(input), classifier, signals, options)
     let usage: JudgeUsage | null = null
     async function request(path: string, body: unknown, limit: number) {
@@ -51,7 +51,7 @@ export function createJudgeClient(baseUrl: string, options: JudgeOptions, fetchI
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid()
       const data = raw as Record<string, unknown>
       const inputTokens = tokenCount(data.prompt_eval_count), outputTokens = tokenCount(data.eval_count)
-      usage = { actualModel: data.model === JUDGE_MODEL ? JUDGE_MODEL : null, inputTokens, outputTokens,
+      usage = { actualModel: data.model === options.model ? options.model : null, inputTokens, outputTokens,
         totalTokens: inputTokens === null || outputTokens === null ? null : inputTokens + outputTokens,
         loadDurationMs: typeof data.load_duration === 'number' && Number.isFinite(data.load_duration) && data.load_duration >= 0 ? data.load_duration / 1_000_000 : null }
       const message = data.message as Record<string, unknown> | null

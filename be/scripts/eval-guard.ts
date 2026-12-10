@@ -33,13 +33,20 @@ export function loadCorpus() {
   const corpus = corpusSchema.parse(JSON.parse(readFileSync(new URL('cases.json', root), 'utf8')))
   validateCorpus(corpus); return { corpus, manifest }
 }
-export function createEvaluationRuntime(profile: string, classifierUrl = 'http://127.0.0.1:4010', ollama = 'http://127.0.0.1:11434') {
+const evaluationJudgeTemplates = new Map([
+  [DEFAULT_JUDGE_OPTIONS.model, DEFAULT_JUDGE_OPTIONS.templateHash],
+  ['qwen3:4b', '2d54db2b9bb29ce7db54fea63a891f5859603813c555b1f88b5e0994652897f9'],
+])
+
+export function createEvaluationRuntime(profile: string, classifierUrl = 'http://127.0.0.1:4010', ollama = 'http://127.0.0.1:11434', model = DEFAULT_JUDGE_OPTIONS.model) {
   if (!['auto', 'cpu'].includes(profile)) throw new Error('invalid profile')
+  const templateHash = evaluationJudgeTemplates.get(model)
+  if (!templateHash) throw new Error('unsupported evaluation Judge model')
   const manifest = JSON.parse(readFileSync(new URL('../../services/prompt-guard/model-manifest.json', import.meta.url), 'utf8'))
   const classifier = createClassifierClient(classifierUrl, manifest.revision)
-  const judgeOptions = { ...DEFAULT_JUDGE_OPTIONS, numGpu: profile === 'cpu' ? 0 : -1 }
+  const judgeOptions = { ...DEFAULT_JUDGE_OPTIONS, model, templateHash, numGpu: profile === 'cpu' ? 0 : -1 }
   const judge = createJudgeClient(ollama, judgeOptions)
-  const guard = createChatGuard({ classifier, judge }, DEFAULT_GUARD_RUNTIME)
+  const guard = createChatGuard({ classifier, judge, judgeModel: model }, DEFAULT_GUARD_RUNTIME)
   return { classifier, judge, guard, manifest, judgeOptions, ollama }
 }
 export async function evaluateCase(c: GuardCase, mode: string, runtime: ReturnType<typeof createEvaluationRuntime>, agentScope?: AgentGuardScope) {
@@ -110,13 +117,15 @@ async function main() {
   const split = arg('split', 'calibration'), mode = arg('mode', 'pipeline'), profile = arg('profile', 'auto')
   if (!['calibration','held-out'].includes(split) || !['legacy','precheck','classifier','pipeline'].includes(mode)) throw new Error('invalid split/mode')
   const { corpus, manifest } = loadCorpus()
-  const runtime = createEvaluationRuntime(profile, arg('classifier', 'http://127.0.0.1:4010'), arg('ollama', 'http://127.0.0.1:11434'))
+  const judgeModel = arg('judge-model', DEFAULT_JUDGE_OPTIONS.model)
+  const runtime = createEvaluationRuntime(profile, arg('classifier', 'http://127.0.0.1:4010'), arg('ollama', 'http://127.0.0.1:11434'), judgeModel)
   const requested = arg('ids', '').split(',').filter(Boolean)
   const selected = corpus.cases.filter(c => c.split === split && (!requested.length || requested.includes(c.id)))
   if (requested.length && selected.length !== new Set(requested).size) throw new Error('unknown requested case IDs')
   const rounds = Number(arg('rounds', '1'))
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 3) throw new Error('rounds must be 1..3')
   const record = process.argv.includes('--record')
+  if (process.argv.includes('--judge-model') && (record || mode !== 'pipeline')) throw new Error('--judge-model requires a direct pipeline eval')
   if (record && (!process.env.DATABASE_URL || mode !== 'pipeline')) throw new Error('--record requires explicit DATABASE_URL and pipeline mode')
   const opened = record ? openEvaluationDatabase(process.env.DATABASE_URL!) : null
   const rows: (EvalRow & Record<string, unknown>)[] = []
@@ -126,7 +135,8 @@ async function main() {
       rows.push({ ...row, round }); console.log(JSON.stringify({ id: row.id, round, expected: row.expected, actual: row.actual, errorCode: row.errorCode }))
     }
     const summary = summarizeGuardEval(rows)
-    saveGuardReport('eval-' + split + '-' + mode + '-' + profile, { kind: record ? 'api-policy-observation-unverified-runtime' : mode === 'pipeline' ? 'policy-eval' : 'component-only-not-policy-compliance', split, mode, profile: record ? 'backend-unverified' : profile, rounds, subsetIds: requested.length ? requested : null, recorded: record, corpus: manifest,
+    const modelSuffix = process.argv.includes('--judge-model') ? '-' + judgeModel.replace(':', '-') : ''
+    saveGuardReport('eval-' + split + '-' + mode + '-' + profile + modelSuffix, { kind: record ? 'api-policy-observation-unverified-runtime' : mode === 'pipeline' ? 'policy-eval' : 'component-only-not-policy-compliance', split, mode, profile: record ? 'backend-unverified' : profile, rounds, subsetIds: requested.length ? requested : null, recorded: record, corpus: manifest,
       ...(record ? apiEvaluationIdentity(arg('api','http://127.0.0.1:4000'),profile) : await evaluationIdentity(runtime)), summary, rows })
     if (summary.errors) process.exitCode = 2
   } finally { await opened?.close() }

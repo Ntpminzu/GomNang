@@ -15,7 +15,7 @@ export function clarificationReply(kind: NonNullable<JudgeVerdict['clarification
     REQUEST_SCOPE: 'Bạn có thể nói rõ yêu cầu hiện tại và đối tượng cần hỏi không? Mình hỗ trợ thông tin công khai về dự án và cách dùng GomNang.',
   }[kind]
 }
-export function createChatGuard(deps: { classifier: ClassifierClient; judge: JudgeClient }, options: GuardRuntimeOptions): ChatGuard {
+export function createChatGuard(deps: { classifier: ClassifierClient; judge: JudgeClient; judgeModel?: string }, options: GuardRuntimeOptions): ChatGuard {
   const admission = guardAdmission(options)
   return { async evaluate(input, metrics, parent) {
     const started = performance.now(); const deadline = guardDeadline(options.totalMs, parent)
@@ -41,7 +41,7 @@ export function createChatGuard(deps: { classifier: ClassifierClient; judge: Jud
       deadline.signal.throwIfAborted()
       const classifier = await stage(metrics.classifier, options.classifierMs, signal => deps.classifier.classify(guardTexts(input), signal))
       Object.assign(metrics.classifier, { model: classifier.model, revision: classifier.revision, threshold: classifier.threshold, label: classifier.label, injectionScore: classifier.injectionScore, windowCount: classifier.windowCount })
-      metrics.judge.requestedModel = JUDGE_MODEL
+      metrics.judge.requestedModel = deps.judgeModel ?? JUDGE_MODEL
       metrics.judge.promptVersion = input.agentScope ? JUDGE_PROMPT_VERSION + '-agent-v1' : JUDGE_PROMPT_VERSION
       const result = await stage(metrics.judge, options.judgeMs, async signal => {
         const value = await deps.judge.judge(input, classifier, precheck.signals, signal)

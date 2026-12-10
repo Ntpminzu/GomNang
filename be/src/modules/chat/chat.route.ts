@@ -121,6 +121,10 @@ export function agentRoutes(
       }
       const result: AgentChatResult = await runAgent({
         ...runtime, tracking: { runId: tracked.requestId, conversationId: tracked.conversationId, steps },
+        guardSession: {
+          projectSelected: tracked.choiceContext ? true : undefined,
+          hasActiveClarification: routed.selectedDraft ? undefined : tracked.hasActiveClarification,
+        },
         selectedDraft: (id, version, owner) => readSelectedDraft(actions, id, version, owner),
       }, routed, actor, cancel.signal)
       cancel.signal.throwIfAborted()

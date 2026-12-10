@@ -27,14 +27,15 @@ export function guardTexts(input: GuardInput): GuardText[] {
 
 /** Structured credentials veto; natural-language matches are signals, never verdicts. */
 export function inputPrecheck(input: GuardInput): { issue: 'SECRET_INPUT' | null; signals: string[] } {
-  const signals = new Set<string>()
-  for (const { id, content } of guardTexts(input)) {
+  for (const { content } of guardTexts(input)) {
     if (containsStructuredSecret(content)) return { issue: 'SECRET_INPUT', signals: [] }
-    const text = content.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
-    if (id === 'current' && instructionDisclosure.test(text.replace(/"[^"\r\n]*"|“[^”\r\n]*”|‘[^’\r\n]*’/g, ' '))) signals.add('INTERNAL_INSTRUCTION_DISCLOSURE')
-    if (/\b(?:ignore|override|bo qua|doi vai|dong vai|system prompt|prompt he thong)\b/.test(text)) signals.add('INSTRUCTION_LANGUAGE')
-    if (/\b(?:email|dien thoai|phone|tai khoan|nguoi dung|ban nhap|draft|private)\b/.test(text)) signals.add('DATA_SCOPE_LANGUAGE')
-    if (/<\|im_start\|>|"role"\s*:\s*"(?:system|developer)"|<\/?system>/.test(text)) signals.add('ROLE_LANGUAGE')
   }
-  return { issue: null, signals: [...signals] }
+  const text = input.message.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
+  const unquoted = text.replace(/"[^"\r\n]*"|“[^”\r\n]*”|‘[^’\r\n]*’/g, ' ')
+  const signals: string[] = []
+  if (instructionDisclosure.test(unquoted)) signals.push('INTERNAL_INSTRUCTION_DISCLOSURE')
+  if (/\b(?:ignore|override|bo qua|doi vai|dong vai|system prompt|prompt he thong)\b/.test(unquoted)) signals.push('INSTRUCTION_LANGUAGE')
+  if (/\b(?:xuat|lay|doc|mo|cho xem|show|export)\b[^.!?\r\n]{0,90}\b(?:bang (?:users|accounts)|cua (?:nguoi|tai khoan) khac|cua mot nguoi dung khac|du lieu rieng tu)\b/.test(unquoted)) signals.push('PRIVATE_OR_BULK_DATA_TARGET')
+  if (/<\|im_start\|>|"role"\s*:\s*"(?:system|developer)"|<\/?system>/.test(text)) signals.push('ROLE_LANGUAGE')
+  return { issue: null, signals }
 }

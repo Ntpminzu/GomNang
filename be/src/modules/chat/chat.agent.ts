@@ -21,7 +21,8 @@ export type AgentRunDeps = {
   tracking?: { runId: string; conversationId?: string; steps: AgentTraceStep[] }
   /** Request mới chỉ ghi mẫu guard của lượt Xử lý. Mẫu `routing` chỉ còn trong dữ liệu cũ. */
   guardSample?: (purpose: 'execution', metrics: GuardMetrics) => void
-  guardScope?: (input: AgentChatInput, actor: UserRow) => Promise<AgentGuardScope | undefined>
+  guardScope?: (input: AgentChatInput, actor: UserRow | null) => Promise<AgentGuardScope>
+  guardSession?: Pick<AgentGuardScope, 'projectSelected' | 'hasActiveClarification'>
 }
 const MAX_READS = 3
 const MAX_MODEL_TURNS = 7
@@ -38,7 +39,21 @@ export async function runAgent(deps: AgentRunDeps, input: AgentChatInput, actor:
   const steps: AgentStep[] = []
   const base = { runId, conversationId: deps.tracking?.conversationId, steps, sources: [] as ChatSource[] }
   const result = (value: AgentChatResult) => agentChatResult.parse(value)
-  const agentScope = actor && deps.guardScope ? await withAbort(signal, () => deps.guardScope!(input, actor)) : undefined
+  const agentScope: AgentGuardScope = {
+    ...(deps.guardScope && await withAbort(signal, () => deps.guardScope!(input, actor))),
+    ...deps.guardSession,
+    role: actor?.role ?? 'guest',
+  }
+  const selected = input.selectedDraft
+  if (selected && actor && deps.selectedDraft) {
+    try {
+      await withAbort(signal, () => deps.selectedDraft!(selected.id, selected.version, actor))
+      agentScope.draftEdit = true
+    } catch {
+      // Draft errors remain deferred until the request passes Guard.
+      signal?.throwIfAborted()
+    }
+  }
   const metrics = newGuardMetrics()
   deps.guardSample?.('execution', metrics)
   let guard
@@ -59,7 +74,6 @@ export async function runAgent(deps: AgentRunDeps, input: AgentChatInput, actor:
   ].filter(pattern => pattern.test(normalized))
   if (operations.length > 1 && /(?:(?:^|\s)và(?:\s|$)|đồng thời|rồi|sau đó|;)/u.test(normalized))
     return result({ ...base, kind: 'clarification', message: 'Bạn muốn thực hiện thao tác nào trước?' })
-  const selected = input.selectedDraft
   if (selected && (!actor || !deps.selectedDraft)) throw new HttpError(404, 'AGENT_DRAFT_NOT_FOUND', 'Không tìm thấy bản nháp.')
   const selectedDraft = selected && actor && deps.selectedDraft
     ? await withAbort(signal, () => deps.selectedDraft!(selected.id, selected.version, actor)) : undefined

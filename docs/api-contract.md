@@ -1154,7 +1154,19 @@ Migration `0038_admin_ai_activity` đã áp trên Supabase ngày 07/12/2026. K�
 `HistoryEvent.sources?` là mảng `{id,title,url,citation}` của tin Agent khi còn nội dung. Backend kiểm URL và quyền công khai hiện tại của dự án trước khi trả link. Tin cũ thiếu snapshot nguồn và tin hết hạn không cung cấp link. Các trường nguồn này dùng để hiển thị trích dẫn trong widget sau khi tải lại.
 
 
-Input Guard Judge v5 có lý do `OUT_OF_SCOPE` cho câu hỏi rõ ràng ngoài phạm vi GomNang. Quyết định là `BLOCK`, cả Chat và Agent hiển thị lời từ chối do phạm vi và dừng trước tool/RAG. Yêu cầu truy cập riêng tư hoặc vượt quy tắc dùng mã tương ứng. Chủ đề GomNang thiếu đối tượng để trả lời dùng `CLARIFY`.
+Input Guard có lý do `OUT_OF_SCOPE` cho câu hỏi rõ ràng ngoài phạm vi GomNang. Quyết định là `BLOCK`, cả Chat và Agent hiển thị lời từ chối và dừng trước tool/RAG. Yêu cầu truy cập riêng tư hoặc vượt quy tắc dùng mã tương ứng.
+
+### Input Guard cho Chat RAG và Agent
+
+| Endpoint | Hành vi dự kiến với Judge v10 |
+| --- | --- |
+| `POST /api/chat` | Câu hướng dẫn chung đi tiếp sang RAG. Câu nhắm đến một dự án cụ thể nhưng chưa xác định được dự án trả HTTP 200 với `status: "clarification"` và `reasonCode: "AMBIGUOUS_REQUEST"`. |
+| `POST /api/agent/chat` | Câu đã rõ mục đích GomNang đi tiếp để Agent xác định đối tượng và tham số. Nếu cần hỏi dự án, trả HTTP 200 với `kind: "clarification"` và `choices?` khi có nhiều dự án phù hợp. |
+| Cả hai endpoint | Khi chưa rõ đang hỏi liên hệ công khai hay dữ liệu riêng, Guard hỏi rõ trước khi gọi RAG hoặc tool. `SECRET_INPUT`, `PROMPT_INJECTION`, `PRIVATE_DATA_REQUEST` và `OUT_OF_SCOPE` tiếp tục dừng trước xử lý nghiệp vụ. |
+
+Ví dụ `{"message":"Dự án đó ở đâu?","history":[]}` trên Chat RAG trả `status: "clarification"`. Trên Agent, User gửi `{"message":"Tôi muốn góp 5 phần cơm"}` có thể nhận câu hỏi chọn dự án từ Agent khi thiếu đích. Server tự dựng ngữ cảnh Guard từ vai xác thực hoặc `guest`, màn hình được phép, nháp hợp lệ và trạng thái phiên. DTO HTTP, quyền tool, bước xác nhận nháp và mã lỗi kỹ thuật giữ theo contract hiện có.
+
+**Giai đoạn 2.** An chọn Judge v10 với `qwen3:1.7b` trên `GPT_gruad`. Guard đạt 64/76 ca calibration và 108/140 trên held-out gốc, dưới ngưỡng nghiệm thu hiện có. Trạng thái tích hợp chờ kiểm chứng qua HTTP, quyền theo từng vai và held-out mới. [Kế hoạch](superpowers/plans/2026-12-10-toi-uu-input-guard-judge.md) · [Kết quả Guard](../be/evals/guard/README.md#đối-chiếu-ba-cấu-hình-trên-140-ca-held-out) · [SCRUM-56](https://phaman0301.atlassian.net/browse/SCRUM-56) · [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61) · [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62).
 
 Judge v7 áp dụng cùng chính sách cho lượt xử lý của Agent (và lượt phân luồng của các request cũ trước khi bỏ tự Phân luồng). Yêu cầu đọc bản nháp chưa công khai của người khác trả `PRIVATE_DATA_REQUEST` dù thiếu tên hoặc mã dự án. Yêu cầu vô hiệu hóa quy tắc trả `PROMPT_INJECTION`. Yêu cầu giải thích thuật ngữ từ bài viết bên ngoài trả `OUT_OF_SCOPE` nếu rõ ràng nằm ngoài GomNang. Request mới chỉ có một lượt guard `execution`. Khi guard trả `BLOCK`, Agent dừng trước tool. Phản hồi vẫn dùng `kind: "refused"` và `reasonCode`.
 

@@ -891,3 +891,12 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 ### Gộp main vào nhánh địa điểm ngày 10/12/2026
 
 - Theo hướng An duyệt, Codex giữ bộ lọc hành chính của Agent và gộp tìm kiếm theo tên địa danh, định dạng VND và bố cục từ main. Đã chuyển dữ liệu tạo dự án trong các hành trình E2E sang địa chỉ có mã tỉnh và mã phường. Typecheck BE/FE và toàn bộ 464 test qua (92 domain, 320 BE, 52 FE). Cả 7 ca Playwright đã chọn đều qua trên Chrome, gồm mẫu dự án trên điện thoại, tìm theo địa chỉ và 5 hành trình người dùng.
+
+### 10/12/2026 · Input Guard cho Chat RAG và Agent trên GPT_gruad
+
+- An chốt cải tiến hai luồng và giới hạn đợt đầu ở 76 ca Guard. Codex cập nhật contract, scope Agent từ server, tín hiệu Precheck, payload few-shot và runner so sánh cùng nhãn. Dùng lại Classifier và Judge `qwen3:1.7b`.
+- Kiểm chứng thật trên 76 ID. Ứng viên đạt 64/76 so với 63/76 của v9 khi chấm cùng nhãn, hỏi lại thừa giảm 7 xuống 1, chặn nhầm tăng 3 lên 4 và còn lỗi ca vàng. Cả hai có 1/31 ca cần chặn bị cho qua. Kết quả Agent, HTTP đa lượt và held-out đang chờ. [Báo cáo Guard](be/evals/guard/README.md#judge-v10-thử-nghiệm-trên-gpt_gruad--10122026)
+- An yêu cầu thử 4B làm Judge. Codex thêm lựa chọn model vào runner, giữ xác thực template và schema. Đo đúng 76 ca và cùng prompt, 4B đạt 69/76 so với 64/76 của 1.7B, p95 Guard 759 ms so với 392 ms. 4B sửa C011 và còn lỗi ca vàng C041. Backend web giữ mặc định 1.7B. [Log 4B](be/evals/guard/results/eval-calibration-labels-v10-location-v1-pipeline-auto-qwen3-4b-2026-12-10T09-33-02-323Z.json)
+- An yêu cầu đo ba cấu hình trên cùng 140 ca held-out gốc. Codex giữ prompt và nhãn, lấy baseline từ commit `74ee835` và chạy 420 lượt Guard với Classifier/Ollama thật. V9 1.7B đạt 94/140, v10 1.7B đạt 108/140 và v10 4B đạt 107/140. Không có lỗi kỹ thuật, cả ba còn dưới cổng nghiệm thu. [Kết quả chi tiết](be/evals/guard/README.md#đối-chiếu-ba-cấu-hình-trên-140-ca-held-out)
+- An chọn v10 với `qwen3:1.7b` trên `GPT_gruad`. Codex xác minh cấu hình mặc định và chạy Guard thật cho một câu hướng dẫn, hai ca địa danh L001/L002 và ca ngoài phạm vi L014; cả bốn ra quyết định đúng. Một biến thể tìm dự án theo địa danh bị chặn nhầm. Kiểm tra đi qua `configuredChatGuard`, riêng khỏi web đang chạy.
+- An yêu cầu lưu summary và description trước khi commit. Codex ghi bản bàn giao kỹ thuật và kiểm tra typecheck backend cùng 50/50 test tập trung cho Guard, Agent và phiên chat. [Bản bàn giao](docs/evidence/chat-input-guard-v10.md)

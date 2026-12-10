@@ -15,6 +15,7 @@ type TrackRequest = {
   history?: ChatTurn[]
   /** Ngữ cảnh dựng từ projectChoice đã kiểm. */
   choiceContext?: AgentContext
+  hasActiveClarification?: true
 }
 
 export type AgentTraceStep = AdminAgentRequestDetail['steps'][number]
@@ -125,13 +126,15 @@ export async function beginAgentRequest(db: Db, input: {
     }
     let history: ChatTurn[] | undefined
     let choiceContext: AgentContext | undefined
+    let hasActiveClarification: true | undefined
     if (input.mode && role === 'user' && owner && conversationId) {
       // Ngữ cảnh và câu hỏi còn hiệu lực đọc trước khi ghi request mới, dưới khóa User và khóa phiên.
       const rows = existingConversation ? await sessionRows(tx, owner, conversationId, startedAt) : []
       if (input.mode === 'chat' && existingConversation && await runningChat(tx, conversationId, startedAt))
         throw new HttpError(409, 'AGENT_MESSAGE_PENDING', 'Phiên đang xử lý một tin khác. Hãy tải lại rồi gửi tiếp.')
+      const active = input.mode === 'chat' && !chat?.interactionId ? activeClarificationOf(rows) : null
+      if (active) hasActiveClarification = true
       if (chat?.projectChoice) {
-        const active = activeClarificationOf(rows)
         const { requestId: questionId, projectId } = chat.projectChoice
         if (!active || active.requestId !== questionId || !active.choices.some(choice => choice.id === projectId)) throw choiceChanged()
         choiceContext = { kind: 'project', projectId }
@@ -159,7 +162,7 @@ export async function beginAgentRequest(db: Db, input: {
     if (conversationId) {
       await tx.insert(agentRequestContents).values({ requestId, conversationId, userMessage: safeHistoryText(input.rawMessage), context: choiceContext ?? chat?.context, actorId: owner, clientMessageId: chat?.clientMessageId, inputHash: hash, chatMode: input.mode })
     }
-    return { requestId, conversationId, interactionId, previous, history, choiceContext }
+    return { requestId, conversationId, interactionId, previous, history, choiceContext, hasActiveClarification }
   })
 }
 

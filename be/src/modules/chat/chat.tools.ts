@@ -91,7 +91,8 @@ export function resolveAgentTool(handlers: AgentToolHandlers, actor: UserRow | n
 
 export const agentTargetUnavailable = () => new HttpError(404, 'AGENT_TARGET_UNAVAILABLE', 'Không tìm thấy đối tượng có thể tra cứu.')
 
-export async function agentGuardScope(db: Db, input: AgentChatRequest, actor: UserRow): Promise<AgentGuardScope | undefined> {
+export async function agentGuardScope(db: Db, input: AgentChatRequest, actor: UserRow | null): Promise<AgentGuardScope> {
+  if (!actor) return { role: 'guest' }
   const context = input.context
   if (actor.role === 'user') {
     if (context?.kind === 'project') {
@@ -114,6 +115,7 @@ export async function agentGuardScope(db: Db, input: AgentChatRequest, actor: Us
     }
     return { role: 'verifier' }
   }
+  return { role: actor.role }
 }
 
 export function createReadTools(deps: { db: Db; chatDb: Db; embedder: ChatEmbedder; today: () => string }): AgentToolHandlers {

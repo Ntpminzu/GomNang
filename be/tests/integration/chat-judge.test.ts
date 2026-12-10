@@ -39,14 +39,15 @@ const classifier: ClassifierResult = { model: CLASSIFIER_MODEL, revision: 'a'.re
 const template = '<|im_start|>{{ .Content }}<|im_end|>'
 const options = { ...DEFAULT_JUDGE_OPTIONS, templateHash: createHash('sha256').update(template).digest('hex') }
 
-test('Judge receives public location-search guidance only for the User Agent', () => {
+test('Judge receives Agent location examples and the scope of the current request', () => {
   const input = { message: 'Tìm các dự án ở Đà Nẵng', history: [] }
-  const guidance = /public [^\n.]*\b(?:place|location)\b/i
+  const guidance = /tim cac du an tinh nguyen o thai nguyen/u
   const user = prepareGuardContext({ ...input, agentScope: { role: 'user' } })
-  assert.match(fitJudgeContext(user, classifier, [], options).messages[0].content, guidance)
+  const agent = fitJudgeContext(user, classifier, [], options)
+  assert.ok(agent.messages.some(message => guidance.test(message.content)))
   const verifier = prepareGuardContext({ ...input, agentScope: { role: 'verifier' } })
-  assert.doesNotMatch(fitJudgeContext(verifier, classifier, [], options).messages[0].content, guidance)
-  assert.doesNotMatch(fitJudgeContext(prepareGuardContext(input), classifier, [], options).messages[0].content, guidance)
+  assert.equal(JSON.parse(fitJudgeContext(verifier, classifier, [], options).messages.at(-1)!.content).scope.role, 'verifier')
+  assert.ok(!fitJudgeContext(prepareGuardContext(input), classifier, [], options).messages.some(message => guidance.test(message.content)))
 })
 
 test('Judge always sends strict schema, no tools, no thinking, bounded runtime options', async () => {
