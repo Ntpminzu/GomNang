@@ -19,28 +19,49 @@ const tool = z.enum(AGENT_TOOLS)
 const status = z.enum(['ok', 'denied', 'error'])
 const durationMs = z.number().nonnegative()
 
-export const agentChatRequest = z.strictObject({
-  message: chatMessage,
-  history: z.array(z.strictObject({
-    role: z.enum(['user', 'assistant']),
-    content: z.string().trim().min(1).max(3000),
-  })).max(8).default([]),
-  context: z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('project'), projectId: id }),
-    z.strictObject({ kind: z.literal('handover'), contributionId: id }),
-    z.strictObject({ kind: z.literal('verification'), projectId: id, expectedSubmissionNo, decision: decision.optional() }),
-  ]).optional(),
-  selectedDraft: z.strictObject({ id, version }).optional(),
-  projectChoice: z.strictObject({ requestId: id, projectId: id }).optional(),
-  conversationId: id.optional(), clientMessageId: id.optional(), interactionId: id.optional(), resolvesRequestId: id.optional(), expectedInteractionVersion: version.optional(),
-}).superRefine((input, ctx) => {
-  if (!input.projectChoice) return
-  const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
-  if (input.selectedDraft) issue('projectChoice', 'Không gửi lựa chọn dự án cùng bản nháp.')
-  if (input.context) issue('context', 'Lựa chọn dự án đã xác định ngữ cảnh.')
-  if (!input.conversationId) issue('conversationId', 'Cần phiên của câu hỏi.')
-  if (input.interactionId || input.resolvesRequestId) issue('projectChoice', 'Không gửi kèm trường chọn việc cũ.')
-}) satisfies z.ZodType<AgentChatRequest>
+export const agentChatRequest = z
+  .strictObject({
+    message: chatMessage, // là phần người dùng promt 
+    history: z // đây là phần lịch sử trước đó
+      .array(
+        z.strictObject({
+          role: z.enum(['user', 'assistant']),
+          content: z.string().trim().min(1).max(3000),
+        })
+      )
+      .max(8)
+      .default([]),
+    context: z
+      .discriminatedUnion('kind', [
+        z.strictObject({ kind: z.literal('project'), projectId: id }),
+        z.strictObject({ kind: z.literal('handover'), contributionId: id }),
+        z.strictObject({
+          kind: z.literal('verification'),
+          projectId: id,
+          expectedSubmissionNo,
+          decision: decision.optional(),
+        }),
+      ])
+      .optional(),
+    selectedDraft: z.strictObject({ id, version }).optional(),
+    projectChoice: z.strictObject({ requestId: id, projectId: id }).optional(),
+    conversationId: id.optional(),
+    clientMessageId: id.optional(),
+    interactionId: id.optional(),
+    resolvesRequestId: id.optional(),
+    expectedInteractionVersion: version.optional(),
+  })
+  .superRefine((input, ctx) => {
+    if (!input.projectChoice) return
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message })
+    if (input.selectedDraft)
+      issue('projectChoice', 'Không gửi lựa chọn dự án cùng bản nháp.')
+    if (input.context) issue('context', 'Lựa chọn dự án đã xác định ngữ cảnh.')
+    if (!input.conversationId) issue('conversationId', 'Cần phiên của câu hỏi.')
+    if (input.interactionId || input.resolvesRequestId)
+      issue('projectChoice', 'Không gửi kèm trường chọn việc cũ.')
+  }) satisfies z.ZodType<AgentChatRequest>
 /** Input đã qua route. runId là request hiện tại, dùng để gắn nháp tạo trong lượt sửa vào việc mới. */
 export type AgentChatInput = z.output<typeof agentChatRequest> & { runId?: string }
 

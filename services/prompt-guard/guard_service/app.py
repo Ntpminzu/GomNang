@@ -13,6 +13,7 @@ class BusyError(Exception):
 
 class InferenceWorker:
     """Caller cancellation cannot release a slot still occupied by a CPU thread."""
+
     def __init__(self, engine):
         self.engine, self.busy = engine, False
 
@@ -28,7 +29,9 @@ class InferenceWorker:
                 self.busy = False
 
         task = asyncio.create_task(complete())
-        task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        task.add_done_callback(
+            lambda t: t.exception() if not t.cancelled() else None
+        )
         return await asyncio.shield(task)
 
 
@@ -54,12 +57,15 @@ def create_app(engine=None, loader=load_engine):
                 state["worker"] = InferenceWorker(await asyncio.to_thread(loader))
             except Exception:
                 pass  # Ready remains 503; never log model/config exceptions with input.
+
         task = asyncio.create_task(load()) if state["worker"] is None else None
         yield
         if task:
             await task
 
-    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
 
     def fail(code, status):
         return JSONResponse({"error": {"code": code}}, status_code=status)
@@ -71,8 +77,15 @@ def create_app(engine=None, loader=load_engine):
     @app.get("/health/ready")
     async def ready():
         worker = state["worker"]
-        return ({"status": "ready", "model": MODEL_ID, "revision": worker.engine.revision}
-                if worker else fail("GUARD_NOT_READY", 503))
+        return (
+            {
+                "status": "ready",
+                "model": MODEL_ID,
+                "revision": worker.engine.revision,
+            }
+            if worker
+            else fail("GUARD_NOT_READY", 503)
+        )
 
     @app.post("/classify")
     async def classify(request: Request):
@@ -82,9 +95,16 @@ def create_app(engine=None, loader=load_engine):
             if len(body) > 100_000:
                 return fail("GUARD_INPUT_TOO_LARGE", 413)
         try:
-            texts = [turn.model_dump() for turn in Payload.model_validate_json(body).texts]
+            texts = [
+                turn.model_dump()
+                for turn in Payload.model_validate_json(body).texts
+            ]
             current = [turn for turn in texts if turn["id"] == "current"]
-            if len(current) != 1 or current[0]["role"] != "user" or len(current[0]["content"]) > 1000:
+            if (
+                len(current) != 1
+                or current[0]["role"] != "user"
+                or len(current[0]["content"]) > 1000
+            ):
                 return fail("GUARD_INPUT_INVALID", 400)
             if len({turn["id"] for turn in texts}) != len(texts):
                 return fail("GUARD_INPUT_INVALID", 400)

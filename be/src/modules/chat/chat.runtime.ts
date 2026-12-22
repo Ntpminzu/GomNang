@@ -25,18 +25,35 @@ export function normalizeChatFailure(error: unknown): HttpError {
 }
 
 /** Không khởi động bước mới sau abort; bước đã chạy có thể cần thời gian để tự dừng. */
-export async function withAbort<T>(signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T> {
+export async function withAbort<T>(
+  signal: AbortSignal | undefined,
+  operation: () => Promise<T>
+): Promise<T> {
   signal?.throwIfAborted()
   if (!signal) return operation()
   return new Promise<T>((resolve, reject) => {
     const cleanup = () => signal.removeEventListener('abort', onAbort)
-    const onAbort = () => { cleanup(); reject(signal.reason) }
-    signal.addEventListener('abort', onAbort, { once: true })
-    Promise.resolve().then(() => { signal.throwIfAborted(); return operation() }).then((value) => {
+    const onAbort = () => {
       cleanup()
-      if (signal.aborted) reject(signal.reason)
-      else resolve(value)
-    }, (error: unknown) => { cleanup(); reject(error) })
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    Promise.resolve()
+      .then(() => {
+        signal.throwIfAborted()
+        return operation()
+      })
+      .then(
+        (value) => {
+          cleanup()
+          if (signal.aborted) reject(signal.reason)
+          else resolve(value)
+        },
+        (error: unknown) => {
+          cleanup()
+          reject(error)
+        }
+      )
   })
 }
  

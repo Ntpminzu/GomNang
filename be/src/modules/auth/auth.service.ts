@@ -21,24 +21,57 @@ export async function signToken(userId: string, secret: Uint8Array, session: Pic
     .setProtectedHeader({ alg: 'HS256' }).setSubject(userId).setIssuer(ISSUER).setIssuedAt()
     .setExpirationTime(Math.floor(session.expiresAt.getTime() / 1000)).sign(secret)
 }
-export async function authenticate(header: string | undefined, deps: AuthDeps): Promise<AuthContext | null> {
+export async function authenticate(
+  header: string | undefined,
+  deps: AuthDeps
+): Promise<AuthContext | null> {
   if (!header) return null
   const parts = header.split(' ')
-  if (parts.length !== 2 || parts[0] !== 'Bearer' || !parts[1]) throw invalidSession()
+  if (parts.length !== 2 || parts[0] !== 'Bearer' || !parts[1])
+    throw invalidSession()
   let claims
   try {
-    claims = (await jwtVerify(parts[1], deps.secret, { issuer: ISSUER, algorithms: ['HS256'] })).payload
-  } catch { throw invalidSession() }
+    claims = (
+      await jwtVerify(parts[1], deps.secret, {
+        issuer: ISSUER,
+        algorithms: ['HS256'],
+      })
+    ).payload
+  } catch {
+    throw invalidSession()
+  }
   // Never upgrade an old limited token merely because its DB purpose column was removed.
-  if (claims.purpose !== undefined && claims.purpose !== 'full') throw invalidSession()
-  if (!z.uuid().safeParse(claims.sub).success || !z.uuid().safeParse(claims.sid).success) throw invalidSession()
+  if (claims.purpose !== undefined && claims.purpose !== 'full')
+    throw invalidSession()
+  if (
+    !z.uuid().safeParse(claims.sub).success ||
+    !z.uuid().safeParse(claims.sid).success
+  )
+    throw invalidSession()
   // DB failures are 5xx, not evidence that a token is invalid.
   const account = await deps.auth.findAccount(deps.db, claims.sub as string)
   const session = await deps.auth.findSession(deps.db, claims.sid as string)
-  if (!session || session.userId !== claims.sub || session.expiresAt.getTime() <= Date.now()) throw invalidSession()
+  if (
+    !session ||
+    session.userId !== claims.sub ||
+    session.expiresAt.getTime() <= Date.now()
+  )
+    throw invalidSession()
   if (account?.lockedAt) throw accountLocked()
-  if (!account || session.revokedAt || (account.role !== 'user' && session.method !== 'password')) throw invalidSession()
-  return { user: { ...sessionUser(account), displayName: account.displayName, phone: account.phone }, session }
+  if (
+    !account ||
+    session.revokedAt ||
+    (account.role !== 'user' && session.method !== 'password')
+  )
+    throw invalidSession()
+  return {
+    user: {
+      ...sessionUser(account),
+      displayName: account.displayName,
+      phone: account.phone,
+    },
+    session,
+  }
 }
 /** Password authentication and credential changes hold the same user lock. */
 export async function issueSession(exec: Exec, account: typeof users.$inferSelect, method: 'password' | 'google' | 'dev', deps: AuthDeps): Promise<LoginResult> {

@@ -28,20 +28,42 @@ const GREETINGS = new Set(['chào', 'chào bạn', 'xin chào', 'xin chào bạn
 export const NO_CHAT_EVIDENCE = 'Mình chưa tìm thấy nguồn công khai đủ để trả lời câu hỏi này. Bạn có thể xem trang Dự án hoặc hỏi cụ thể hơn.'
 const MODEL_REFUSAL = 'Mình chưa thể trả lời yêu cầu này trong phạm vi nguồn công khai của GomNang. Bạn có thể hỏi cụ thể về dự án hoặc cách sử dụng website.'
 
-export async function answerQuestion(deps: ChatDeps, input: ChatInput, run: ChatRun = newChatRun(deps), signal?: AbortSignal): Promise<ChatReply> {
+export async function answerQuestion(
+  deps: ChatDeps,
+  input: ChatInput,
+  run: ChatRun = newChatRun(deps),
+  signal?: AbortSignal
+): Promise<ChatReply> {
   // Kiểm tra xem signal có bị hủy không, nếu có thì ném ra lỗi
   signal?.throwIfAborted()
   // base là lưu thông tin phiên bản pronmt version và query promt version
   const base = { promptVersion: PROMPT_VERSION }
-  const normalizedGreeting = input.message.normalize('NFC').toLowerCase().trim().replace(/[.!?]+$/, '').trimEnd().replace(/\s+/g, ' ')
+  const normalizedGreeting = input.message
+    .normalize('NFC')
+    .toLowerCase()
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .trimEnd()
+    .replace(/\s+/g, ' ')
   if (GREETINGS.has(normalizedGreeting)) {
     const started = performance.now()
     if (!inputPrecheck(input).issue) {
-      Object.assign(run.guardMetadata.precheck, { status: 'ok', outcome: 'pass', durationMs: performance.now() - started })
+      Object.assign(run.guardMetadata.precheck, {
+        status: 'ok',
+        outcome: 'pass',
+        durationMs: performance.now() - started,
+      })
       run.guardMetadata.durationMs = run.guardMetadata.precheck.durationMs
       run.origin = 'rule'
-      return { ...base, status: 'answered', reasonCode: 'GREETING', sources: [], generatedByModel: false,
-        reply: 'Chào bạn! Mình có thể giúp bạn tìm dự án, tìm hiểu cách đóng góp hoặc sử dụng GOM NẮNG.' }
+      return {
+        ...base,
+        status: 'answered',
+        reasonCode: 'GREETING',
+        sources: [],
+        generatedByModel: false,
+        reply:
+          'Chào bạn! Mình có thể giúp bạn tìm dự án, tìm hiểu cách đóng góp hoặc sử dụng GOM NẮNG.',
+      }
     }
   }
   // Kiểm tra xem input bằng hàm inspectChatInput có vấn đề gì không, nếu có thì trả về phản hồi từ GUARD_REPLIES
@@ -51,12 +73,26 @@ export async function answerQuestion(deps: ChatDeps, input: ChatInput, run: Chat
   // Nếu input có vấn đề, cập nhật run.origin thành 'rule' và trả về phản hồi từ GUARD_REPLIES
   if (inputIssue) {
     run.origin = 'rule'
-    return { ...base, reply: GUARD_REPLIES[inputIssue], sources: [], generatedByModel: false, status: 'refused', reasonCode: inputIssue }
-  // GUARD_REPLIES: các câu trả lời có sẵn ứng với từng lý do từ chối.
+    return {
+      ...base,
+      reply: GUARD_REPLIES[inputIssue],
+      sources: [],
+      generatedByModel: false,
+      status: 'refused',
+      reasonCode: inputIssue,
+    }
+    // GUARD_REPLIES: các câu trả lời có sẵn ứng với từng lý do từ chối.
   }
   if (decision.kind === 'clarify') {
     run.origin = 'rule'
-    return { ...base, reply: clarificationReply(decision.clarificationKind), sources: [], generatedByModel: false, status: 'clarification', reasonCode: 'AMBIGUOUS_REQUEST' }
+    return {
+      ...base,
+      reply: clarificationReply(decision.clarificationKind),
+      sources: [],
+      generatedByModel: false,
+      status: 'clarification',
+      reasonCode: 'AMBIGUOUS_REQUEST',
+    }
   }
   if (decision.kind !== 'allow') throw new HttpError(502, 'GUARD_OUTPUT_INVALID', 'Kết quả kiểm tra không hợp lệ.')
   // nếu ổn sẽ lấy client từ deps.model.client, nếu client = null => throw lỗi 503

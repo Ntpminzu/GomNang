@@ -24,7 +24,8 @@ export function currentUser(res: Response): AuthUser {
   return res.locals.user as AuthUser
 }
 export const currentAuth = (res: Response) => res.locals.auth as AuthContext
-export const maybeUser = (res: Response) => (res.locals.user as AuthUser | null | undefined) ?? null
+export const maybeUser = (res: Response) =>
+  (res.locals.user as AuthUser | null | undefined) ?? null
 export const requireAdmin: RequestHandler = (_req, res, next) => {
   if (currentUser(res).role !== 'admin') throw new HttpError(403, 'ADMIN_REQUIRED', 'Chỉ quản trị viên được sử dụng chức năng này.')
   next()

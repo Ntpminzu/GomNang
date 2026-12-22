@@ -91,26 +91,42 @@ export function resolveAgentTool(handlers: AgentToolHandlers, actor: UserRow | n
 
 export const agentTargetUnavailable = () => new HttpError(404, 'AGENT_TARGET_UNAVAILABLE', 'Không tìm thấy đối tượng có thể tra cứu.')
 
-export async function agentGuardScope(db: Db, input: AgentChatRequest, actor: UserRow | null): Promise<AgentGuardScope> {
+export async function agentGuardScope(
+  db: Db,
+  input: AgentChatRequest,
+  actor: UserRow | null
+): Promise<AgentGuardScope> {
   if (!actor) return { role: 'guest' }
   const context = input.context
   if (actor.role === 'user') {
     if (context?.kind === 'project') {
       const project = await projects.findProject(db, context.projectId)
-      if (project && isPublicProject(project)) return { role: 'user', screen: context.kind }
+      if (project && isPublicProject(project))
+        return { role: 'user', screen: context.kind }
     }
     if (context?.kind === 'handover') {
-      const contribution = await contributions.findContribution(db, context.contributionId)
-      const project = contribution?.contributorId === actor.id ? await projects.findProject(db, contribution.projectId) : null
-      if (project && isPublicProject(project)) return { role: 'user', screen: context.kind }
+      const contribution = await contributions.findContribution(
+        db,
+        context.contributionId
+      )
+      const project =
+        contribution?.contributorId === actor.id
+          ? await projects.findProject(db, contribution.projectId)
+          : null
+      if (project && isPublicProject(project))
+        return { role: 'user', screen: context.kind }
     }
     return { role: 'user' }
   }
   if (actor.role === 'verifier') {
     if (context?.kind === 'verification') {
       const project = await projects.findProject(db, context.projectId)
-      if (project && canVerifyProject(project, actor).ok &&
-        await verification.findLatestSubmissionNo(db, project.id) === context.expectedSubmissionNo)
+      if (
+        project &&
+        canVerifyProject(project, actor).ok &&
+        (await verification.findLatestSubmissionNo(db, project.id)) ===
+          context.expectedSubmissionNo
+      )
         return { role: 'verifier', screen: context.kind }
     }
     return { role: 'verifier' }

@@ -13,8 +13,10 @@ import { agentActionDraft } from './agent.schema.ts'
 export const retentionDays = 90
 export function agentContentCutoff(now: Date) { return new Date(+now - retentionDays * 86400000) }
 export function safeHistoryText(text: string) {
-  return inspectChatText(text) === 'SECRET_INPUT' || inputPrecheck({ message: text, history: [] }).issue
-    ? '[Nội dung chứa thông tin xác thực đã được ẩn]' : text
+  return inspectChatText(text) === 'SECRET_INPUT' ||
+    inputPrecheck({ message: text, history: [] }).issue
+    ? '[Nội dung chứa thông tin xác thực đã được ẩn]'
+    : text
 }
 export type PageInput = { limit: number; cursor?: string }
 export function cursorBoundary(cursor?: string) {
@@ -170,12 +172,15 @@ export function sessionHistory(rows: SessionRow[]): ChatTurn[] {
     }
     if (row.contextMode === null) break
     if (row.kind !== 'clarification' || clarificationOpen) picked.push(row)
-    if (row.contextMode === 'standalone' || picked.length === SESSION_CONTEXT_PAIRS) break
+    if (row.contextMode === 'standalone' || picked.length === SESSION_CONTEXT_PAIRS)
+      break
   }
-  return selectHistory(picked.reverse().flatMap(row => [
-    { role: 'user' as const, content: safeHistoryText(row.question) },
-    { role: 'assistant' as const, content: safeHistoryText(row.answer!) },
-  ]))
+  return selectHistory(
+    picked.reverse().flatMap((row) => [
+      { role: 'user' as const, content: safeHistoryText(row.question) },
+      { role: 'assistant' as const, content: safeHistoryText(row.answer!) },
+    ])
+  )
 }
 /** Kiểm phiên thuộc chủ và còn hạn trước khi trả snapshot cho GET history. */
 export async function conversationSnapshot(db: Exec, actorId: string, conversationId: string, now = new Date()) {

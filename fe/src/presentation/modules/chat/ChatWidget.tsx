@@ -302,35 +302,70 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
     return () => window.removeEventListener(AGENT_OPEN, openFromScreen)
   }, [])
 
-  useEffect(() => { setChosenContext(undefined) }, [pathname])
+  useEffect(() => {
+    setChosenContext(undefined)
+  }, [pathname])
   useEffect(() => {
     if (!open || isMockMode) return
     let active = true
     const request = new AbortController()
-    getAgentModel(request.signal).then(async (agent) => {
-      if (!active) return
-      const info = agent ?? await getChatModel()
-      if (active) { setModel(info); setAgentMode(!!agent); setModelError(null) }
-    })
-      .catch((err) => { if (active) setModelError(toApiError(err).message) })
-    return () => { active = false; request.abort() }
+    getAgentModel(request.signal)
+      .then(async (agent) => {
+        if (!active) return
+        const info = agent ?? (await getChatModel())
+        if (active) {
+          setModel(info)
+          setAgentMode(!!agent)
+          setModelError(null)
+        }
+      })
+      .catch((err) => {
+        if (active) setModelError(toApiError(err).message)
+      })
+    return () => {
+      active = false
+      request.abort()
+    }
   }, [open])
 
   const canChat = model?.available
 
-  async function sendMessage(message: string, context?: AgentContext, projectChoice?: AgentProjectChoice, retry?: AgentChatRequest) {
-    if (!message.trim() || pending.current || isMockMode || !canChat || confirmUncertain) return
+  async function sendMessage(
+    message: string,
+    context?: AgentContext,
+    projectChoice?: AgentProjectChoice,
+    retry?: AgentChatRequest
+  ) {
+    if (
+      !message.trim() ||
+      pending.current ||
+      isMockMode ||
+      !canChat ||
+      confirmUncertain
+    )
+      return
     if (projectChoice && !conversationId) return
-    if (sendUncertain && !retry && (!projectChoice || activeClarification?.requestId !== projectChoice.requestId)) return
+    if (
+      sendUncertain &&
+      !retry &&
+      (!projectChoice || activeClarification?.requestId !== projectChoice.requestId)
+    )
+      return
     const controller = new AbortController()
     pending.current = controller
     const history = buildChatHistory(messages)
     const previousTyped = draft
-    const selectedDraft = retry ? retry.selectedDraft : !projectChoice
-      ? (isUser
-        ? (editingDraft ? { id: editingDraft.id, version: editingDraft.version } : undefined)
-        : (localDraft ? { id: localDraft.id, version: localDraft.version } : undefined))
-      : undefined
+    const selectedDraft = retry
+      ? retry.selectedDraft
+      : !projectChoice
+        ? isUser
+          ? editingDraft
+            ? { id: editingDraft.id, version: editingDraft.version }
+            : undefined
+          : localDraft
+            ? { id: localDraft.id, version: localDraft.version }
+            : undefined
+        : undefined
     const ordinaryUserTurn = agentMode && isUser && !selectedDraft
     if (ordinaryUserTurn) {
       historyAbort.current?.abort()
@@ -342,20 +377,36 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
     setBusy(true)
     try {
       if (agentMode) {
-        const effectiveContext = retry ? retry.context : projectChoice || (isUser && selectedDraft)
-          ? undefined
-          : (context ?? chosenContext ?? (screenProject && isUser ? { kind: 'project', projectId: screenProject } : undefined))
-        const signature = JSON.stringify([message.trim(), conversationId ?? null, selectedDraft ?? null, projectChoice ?? null, effectiveContext ?? null])
-        const saved = retryKey.current?.signature === signature ? retryKey.current.request : undefined
-        const request: AgentChatRequest = retry ?? saved ?? {
-          message,
-          history: isUser ? [] : history,
-          context: effectiveContext,
-          selectedDraft,
-          projectChoice,
-          conversationId,
-          ...(isUser ? { clientMessageId: crypto.randomUUID() } : {}),
-        }
+        const effectiveContext = retry
+          ? retry.context
+          : projectChoice || (isUser && selectedDraft)
+            ? undefined
+            : (context ??
+              chosenContext ??
+              (screenProject && isUser
+                ? { kind: 'project', projectId: screenProject }
+                : undefined))
+        const signature = JSON.stringify([
+          message.trim(),
+          conversationId ?? null,
+          selectedDraft ?? null,
+          projectChoice ?? null,
+          effectiveContext ?? null,
+        ])
+        const saved =
+          retryKey.current?.signature === signature
+            ? retryKey.current.request
+            : undefined
+        const request: AgentChatRequest = retry ??
+          saved ?? {
+            message,
+            history: isUser ? [] : history,
+            context: effectiveContext,
+            selectedDraft,
+            projectChoice,
+            conversationId,
+            ...(isUser ? { clientMessageId: crypto.randomUUID() } : {}),
+          }
         retryKey.current = { signature, request }
         const answer = await askAgent(request, controller.signal)
         controller.signal.throwIfAborted()
@@ -365,19 +416,33 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
         retryKey.current = undefined
         setLastResult(answer)
         if (projectChoice) {
-          setChosenContext(previous => previous && (previous.kind !== 'project' || previous.projectId !== projectChoice.projectId)
-            ? { kind: 'project', projectId: projectChoice.projectId }
-            : (screenProject && screenProject !== projectChoice.projectId ? { kind: 'project', projectId: projectChoice.projectId } : previous))
+          setChosenContext((previous) =>
+            previous &&
+            (previous.kind !== 'project' ||
+              previous.projectId !== projectChoice.projectId)
+              ? { kind: 'project', projectId: projectChoice.projectId }
+              : screenProject && screenProject !== projectChoice.projectId
+                ? { kind: 'project', projectId: projectChoice.projectId }
+                : previous
+          )
         } else {
-          setChosenContext(previous => previous?.kind === 'verification' && previous.decision ? {
-            kind: 'verification', projectId: previous.projectId, expectedSubmissionNo: previous.expectedSubmissionNo,
-          } : previous)
+          setChosenContext((previous) =>
+            previous?.kind === 'verification' && previous.decision
+              ? {
+                  kind: 'verification',
+                  projectId: previous.projectId,
+                  expectedSubmissionNo: previous.expectedSubmissionNo,
+                }
+              : previous
+          )
         }
         if (ordinaryUserTurn) {
           historyAbort.current?.abort()
-          setActiveClarification(answer.kind === 'clarification' && answer.choices?.length
-            ? { requestId: answer.runId, choices: answer.choices }
-            : null)
+          setActiveClarification(
+            answer.kind === 'clarification' && answer.choices?.length
+              ? { requestId: answer.runId, choices: answer.choices }
+              : null
+          )
         }
         if (answer.kind === 'action_draft') {
           if (isUser) {
@@ -391,16 +456,36 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
         } else if (!isUser) {
           setLocalDraft(null)
         }
-        setMessages(current => [...current.slice(0, -1), { role: 'user', content: message, eventId: answer.runId + ':0' }, {
-          eventId: answer.runId + ':1', role: 'assistant', content: answer.message, sources: answer.sources,
-          status: answer.kind === 'refused' || answer.kind === 'clarification' ? answer.kind : 'answered',
-          reasonCode: 'reasonCode' in answer ? answer.reasonCode : undefined,
-        }])
-        if (personal) refresh(n => n + 1)
+        setMessages((current) => [
+          ...current.slice(0, -1),
+          { role: 'user', content: message, eventId: answer.runId + ':0' },
+          {
+            eventId: answer.runId + ':1',
+            role: 'assistant',
+            content: answer.message,
+            sources: answer.sources,
+            status:
+              answer.kind === 'refused' || answer.kind === 'clarification'
+                ? answer.kind
+                : 'answered',
+            reasonCode: 'reasonCode' in answer ? answer.reasonCode : undefined,
+          },
+        ])
+        if (personal) refresh((n) => n + 1)
       } else {
         const answer = await askChat(message, history, controller.signal)
         controller.signal.throwIfAborted()
-        setMessages((current) => [...current, { role: 'assistant', content: answer.reply, modelName: answer.generatedByModel ? model?.name : undefined, sources: answer.sources, status: answer.status, reasonCode: answer.reasonCode }])
+        setMessages((current) => [
+          ...current,
+          {
+            role: 'assistant',
+            content: answer.reply,
+            modelName: answer.generatedByModel ? model?.name : undefined,
+            sources: answer.sources,
+            status: answer.status,
+            reasonCode: answer.reasonCode,
+          },
+        ])
       }
     } catch (err) {
       if (pending.current !== controller) return
@@ -409,7 +494,7 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
       if (ordinaryUserTurn) {
         historyAbort.current?.abort()
         setActiveClarification(null)
-        refresh(n => n + 1)
+        refresh((n) => n + 1)
       }
       if (controller.signal.aborted) retryKey.current = undefined
       if (!controller.signal.aborted) {
@@ -418,12 +503,13 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
           dropConversation()
           setMessages([])
         }
-        if (!UNCERTAIN_SEND_CODES.includes(failure.code)) retryKey.current = undefined
+        if (!UNCERTAIN_SEND_CODES.includes(failure.code))
+          retryKey.current = undefined
         if (failure.code === 'AGENT_INTERACTION_CHANGED') {
           setActiveClarification(null)
-          if (!ordinaryUserTurn) refresh(n => n + 1)
+          if (!ordinaryUserTurn) refresh((n) => n + 1)
         }
-        if (DRAFT_CONFLICT_CODES.includes(failure.code)) refresh(n => n + 1)
+        if (DRAFT_CONFLICT_CODES.includes(failure.code)) refresh((n) => n + 1)
         setError(failure)
       }
     } finally {
@@ -582,12 +668,42 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
       </div>
       <form ref={formRef} className="flex items-end gap-2 p-3" onSubmit={send}>
         <label htmlFor="chat-question" className="sr-only">Câu hỏi cho trợ lý</label>
-        <Textarea id="chat-question" className="max-h-32 min-h-11 flex-1 resize-none text-sm" ref={inputRef} value={draft} onChange={(event) => {
-          setDraft(event.target.value)
-        }} maxLength={1000} rows={2} placeholder={editingDraft ? 'Nhập thay đổi cho bản nháp…' : 'Bạn muốn hỏi gì?'} disabled={busy || isMockMode || confirmUncertain} onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
-        }} />
-        <Button type="submit" size="icon-lg" aria-label="Gửi câu hỏi" disabled={busy || isMockMode || !canChat || !draft.trim() || confirmUncertain || sendUncertain}><Send /></Button>
+        <Textarea
+          id="chat-question"
+          className="max-h-32 min-h-11 flex-1 resize-none text-sm"
+          ref={inputRef}
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value)
+          }}
+          maxLength={1000}
+          rows={2}
+          placeholder={
+            editingDraft ? 'Nhập thay đổi cho bản nháp…' : 'Bạn muốn hỏi gì?'
+          }
+          disabled={busy || isMockMode || confirmUncertain}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }
+          }}
+        />
+        <Button
+          type="submit"
+          size="icon-lg"
+          aria-label="Gửi câu hỏi"
+          disabled={
+            busy ||
+            isMockMode ||
+            !canChat ||
+            !draft.trim() ||
+            confirmUncertain ||
+            sendUncertain
+          }
+        >
+          <Send />
+        </Button>
       </form>
       <p className="px-4 pb-3 text-[11px] text-muted-foreground">Câu hỏi được gửi tới AI Qwen trên máy chủ của nhóm. Hãy kiểm tra trang dự án; kết quả tìm được có thể chỉ là một phần danh sách.</p>
     </section>}
