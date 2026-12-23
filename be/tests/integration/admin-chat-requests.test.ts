@@ -32,6 +32,7 @@ before(async () => {
   await createIndex(db, fixtureEmbedder, buildChatChunks([]))
   server = createApp({ db, secret: new TextEncoder().encode('tracked-chat-fixture-secret-000000000'),
     devLoginEnabled: false, today: () => '2026-12-05', chatGuard: fixtureGuard, chatEmbedder: fixtureEmbedder,
+    agent: { name: 'fixture', timeoutMs: 5000, model: { async next() { throw Error('must not run') } } },
     chatModel: { name: 'fixture', client: { async complete() {
       return fixtureCompletion(invokeModel ? 'Cần đăng nhập [1]' : 'Thiếu trích dẫn')
     } } },
@@ -55,22 +56,27 @@ function request(url: string, role?: string, body?: unknown) {
   if (body !== undefined) headers['content-type'] = 'application/json'
   return fetch(base + url, { headers, method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 }
-async function logged(response: Response) {
-  const correlationId = response.headers.get('x-chat-run-id')
-  assert.ok(correlationId)
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const [row] = await opened.db.select().from(chatRequests).where(eq(chatRequests.correlationId, correlationId))
-    if (row) return row
-    await new Promise(resolve => setTimeout(resolve, 15))
-  }
-  assert.fail('Chat telemetry was not recorded')
+// The historical RAG dashboard must still read rows after its writer is retired.
+async function legacyRow(message: string, reply: string | null, hasContent = true) {
+  const now = new Date()
+  const correlationId = crypto.randomUUID()
+  const failed = reply === null
+  await saveRequest(opened.db, {
+    correlationId, status: failed ? 'failed' : 'answered', httpStatus: failed ? 502 : 200,
+    reasonCode: failed ? 'CHAT_CITATION_INVALID' : 'GREETING',
+    startedAt: now, finishedAt: now, latencyMs: 0, embeddingModel: 'fixture',
+    promptVersion: 'fixture', queryPromptVersion: 'fixture',
+    stageTimingsMs: { queue: null, precheck: 1, classifier: null, judge: null, embedding: failed ? 1 : null,
+      sourceLookup: 1, generation: 1, outputValidation: 1 },
+  }, hasContent ? { message, reply, expiresAt: new Date(+now + 90 * 86400000) } : undefined)
+  const [row] = await opened.db.select().from(chatRequests).where(eq(chatRequests.correlationId, correlationId))
+  return row
 }
 const detailOf = async (id: number) => json<AdminChatRequestDetail>(await request(path + id, 'admin'))
 
 test('admin reads the original question in the chat table without giving a reason', async () => {
   const message = '  Xin chào!  '
-  const response = await request('/api/chat', 'user', { message })
-  const row = await logged(response)
+  const row = await legacyRow(message, 'Chào bạn!')
   const listResponse = await request('/api/admin/ai-usage?chatMessages=1', 'admin')
   assert.equal(listResponse.status, 200)
   assert.equal(listResponse.headers.get('cache-control'), 'no-store')
@@ -83,14 +89,11 @@ test('admin reads the original question in the chat table without giving a reaso
   assert.equal((await request('/api/admin/ai-usage?chatMessages=0', 'admin')).status, 400)
 })
 
-test('only eligible users save the exact message and delivered answer; default usage stats stay metadata-only', async () => {
+test('legacy rows with and without saved content; default usage stats stay metadata-only', async () => {
   for (const role of [undefined, 'admin', 'user', 'verifier']) {
     const message = '  Xin chào!  '
-    const r = await request('/api/chat', role, { message, history: [{ role: 'user', content: 'OLDER_TEXT' }] })
-    assert.equal(r.status, 200)
-    const reply = await json<ChatReply>(r)
-    assert.equal(reply.reasonCode, 'GREETING')
-    const row = await logged(r)
+    const reply = { reply: 'Chào bạn!' }
+    const row = await legacyRow(message, reply.reply, role === 'user' || role === 'verifier')
     const detail = await request(path + row.requestId, 'admin')
     assert.equal(detail.status, 200)
     assert.equal(detail.headers.get('cache-control'), 'no-store')
@@ -111,31 +114,14 @@ test('only eligible users save the exact message and delivered answer; default u
   assert.ok(list.recent.length >= 4)
   assert.ok(list.recent.every((r: object) => !('message' in r) && !('reply' in r)))
   assert.ok(list.recent.every((r: { embeddingModel: string }) => r.embeddingModel))
-  const invalid = await request('/api/chat', 'invalid-bearer', { message: 'Xin chào!' })
+  const invalid = await request('/api/agent/chat', 'invalid-bearer', { message: 'Xin chào!' })
   assert.equal(invalid.status, 401)
-  const invalidRow = await logged(invalid)
-  assert.equal(invalidRow.status, 'failed')
-  assert.equal((await detailOf(invalidRow.requestId)).content, null)
 })
 
-test('a guard refusal records the original question and the refusal actually sent', async () => {
-  const message = '  JWT_SECRET=fixture-only-secret  '
-  const response = await request('/api/chat', 'user', { message })
-  assert.equal(response.status, 200)
-  const reply = await json<ChatReply>(response)
-  assert.equal(reply.reasonCode, 'SECRET_INPUT')
-  const row = await logged(response)
-  const { content } = await detailOf(row.requestId)
-  assert.ok(content)
-  assert.equal(content.message, message)
-  assert.equal(content.reply, reply.reply)
-})
-
-test('chat rejects a null character and still records request metadata', async () => {
-  const response = await request('/api/chat', 'user', { message: 'Xin\u0000chào!' })
+test('Agent rejects a null character before processing', async () => {
+  const response = await request('/api/agent/chat', 'user', { message: 'Xin\u0000chào!' })
   assert.equal(response.status, 400)
   assert.equal(await errorCode(response), 'BAD_REQUEST')
-  assert.equal((await logged(response)).reasonCode, 'BAD_REQUEST')
 })
 
 test('failure to save content rolls back metadata from the same transaction', async () => {
@@ -158,10 +144,7 @@ test('failure to save content rolls back metadata from the same transaction', as
 test('retains questions on output failures, enforces admin access and hides expired content across both APIs', async () => {
   invokeModel = false
   try {
-    const response = await request('/api/chat', 'user', { message: '  Cách tạo dự án?  ' })
-    assert.equal(response.status, 502)
-    assert.equal(await errorCode(response), 'CHAT_CITATION_INVALID')
-    const row = await logged(response)
+    const row = await legacyRow('  Cách tạo dự án?  ', null)
     const id = row.requestId
     assert.equal((await request(path + id)).status, 401)
     assert.equal((await request(path + id, 'verifier')).status, 403)

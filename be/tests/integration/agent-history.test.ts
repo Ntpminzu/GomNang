@@ -283,7 +283,7 @@ test('HTTP chat runs one execution guard, never sends a routing prompt and a blo
   const prompts: string[] = []
   const app = createApp({
     db, secret: new TextEncoder().encode('agent-session-test-secret-longer-than-32'), today: () => '2026-12-05', devLoginEnabled: false,
-    chatGuard: { evaluate: (...args) => { guardCalls += 1; return current.evaluate(...args) } },
+    chatGuard: { evaluate: (...args) => { guardCalls += 1; assert.ok(!args[0].history.some(turn => turn.content === 'client-only')); return current.evaluate(...args) } },
     chatModel: { name: 'fixture', client: null }, chatEmbedder: fixtureEmbedder,
     agent: { name: 'fixture', timeoutMs: 5000, model: { async next(messages) { prompts.push(JSON.stringify(messages)); return { role: 'assistant', content: '' } } } },
   })
@@ -300,7 +300,10 @@ test('HTTP chat runs one execution guard, never sends a routing prompt and a blo
   assert.deepEqual(pendingPage.items.map(item => item.id), [draft.id], 'nháp legacy thiếu việc vẫn hiển thị')
   assert.equal((await call('/api/agent/drafts/pending', undefined, await login(verifier.email))).status, 403)
 
-  const first = await call('/api/agent/chat', { message: 'Cho tôi xem khoản góp của tôi', clientMessageId: crypto.randomUUID() })
+  const first = await call('/api/agent/chat', {
+    message: 'Cho tôi xem khoản góp của tôi', clientMessageId: crypto.randomUUID(),
+    history: [{ role: 'user', content: 'client-only' }, { role: 'assistant', content: 'not trusted' }],
+  })
   assert.equal(first.status, 200)
   const answer = await first.json() as { runId: string; conversationId: string; kind: string }
   assert.equal(guardCalls, 1)

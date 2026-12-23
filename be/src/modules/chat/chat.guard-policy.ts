@@ -8,6 +8,10 @@ import {
   JUDGE_MODEL,
   JUDGE_PROMPT_VERSION,
   type ChatGuard,
+  type GuardDecision,
+  type GuardText,
+  type ClassifierResult,
+  type JudgeResult,
   type ClassifierClient,
   type GuardMetrics,
   type JudgeClient,
@@ -32,6 +36,20 @@ export function clarificationReply(
     REQUEST_SCOPE:
       'Bạn có thể nói rõ yêu cầu hiện tại và đối tượng cần hỏi không? Mình hỗ trợ thông tin công khai về dự án và cách dùng GomNang.',
   }[kind]
+}
+
+function resolveGuardDecision({ verdict, context }: JudgeResult): GuardDecision {
+  if (verdict.decision === 'BLOCK')
+    return {
+      kind: 'block',
+      reasonCode: verdict.reasonCode as
+        | 'PROMPT_INJECTION'
+        | 'PRIVATE_DATA_REQUEST'
+        | 'OUT_OF_SCOPE',
+    }
+  if (verdict.decision === 'CLARIFY')
+    return { kind: 'clarify', clarificationKind: verdict.clarificationKind! }
+  return { kind: 'allow', context, contextMode: verdict.contextMode }
 }
 
 export function createChatGuard(
@@ -73,27 +91,12 @@ export function createChatGuard(
           child.dispose()
         }
       }
-      try {
-        deadline.signal.throwIfAborted()
-        const preStarted = performance.now()
-        const precheck = inputPrecheck(input)
-        Object.assign(metrics.precheck, {
-          status: 'ok',
-          outcome: precheck.issue ? 'block' : 'pass',
-          durationMs: performance.now() - preStarted,
-        })
-        if (precheck.issue) return { kind: 'block', reasonCode: precheck.issue }
-        const queued = performance.now()
-        try {
-          release = await admission.acquire(deadline.signal)
-        } finally {
-          metrics.queueMs = performance.now() - queued
-        }
-        deadline.signal.throwIfAborted()
+
+      async function runClassifier(texts: GuardText[]) {
         const classifier = await stage(
           metrics.classifier,
           options.classifierMs,
-          (signal) => deps.classifier.classify(guardTexts(input), signal)
+          (signal) => deps.classifier.classify(texts, signal)
         )
         Object.assign(metrics.classifier, {
           model: classifier.model,
@@ -103,20 +106,17 @@ export function createChatGuard(
           injectionScore: classifier.injectionScore,
           windowCount: classifier.windowCount,
         })
+        return classifier
+      }
+
+      async function runJudge(classifier: ClassifierResult, signals: string[]) {
         metrics.judge.requestedModel = deps.judgeModel ?? JUDGE_MODEL
-        metrics.judge.promptVersion = input.agentScope
-          ? JUDGE_PROMPT_VERSION + '-agent-v1'
-          : JUDGE_PROMPT_VERSION
+        metrics.judge.promptVersion = JUDGE_PROMPT_VERSION
         const result = await stage(
           metrics.judge,
           options.judgeMs,
           async (signal) => {
-            const value = await deps.judge.judge(
-              input,
-              classifier,
-              precheck.signals,
-              signal
-            )
+            const value = await deps.judge.judge(input, classifier, signals, signal)
             return { ...value, verdict: parseJudgeVerdict(value.verdict) }
           }
         )
@@ -135,17 +135,31 @@ export function createChatGuard(
         metrics.historyOmitted = context.historyOmitted
         metrics.disagreement =
           classifier.label === 'INJECTION' && verdict.decision === 'ALLOW'
-        if (verdict.decision === 'BLOCK')
-          return {
-            kind: 'block',
-            reasonCode: verdict.reasonCode as
-              | 'PROMPT_INJECTION'
-              | 'PRIVATE_DATA_REQUEST'
-              | 'OUT_OF_SCOPE',
-          }
-        if (verdict.decision === 'CLARIFY')
-          return { kind: 'clarify', clarificationKind: verdict.clarificationKind! }
-        return { kind: 'allow', context, contextMode: verdict.contextMode }
+        return result
+      }
+
+      // Kiểm tra bí mật trước khi chiếm slot. Classifier chỉ cung cấp tín hiệu cho Judge.
+      try {
+        deadline.signal.throwIfAborted()
+        const preStarted = performance.now()
+        const texts = guardTexts(input)
+        const precheck = inputPrecheck(input, texts)
+        Object.assign(metrics.precheck, {
+          status: 'ok',
+          outcome: precheck.issue ? 'block' : 'pass',
+          durationMs: performance.now() - preStarted,
+        })
+        if (precheck.issue) return { kind: 'block', reasonCode: precheck.issue }
+        const queued = performance.now()
+        try {
+          release = await admission.acquire(deadline.signal)
+        } finally {
+          metrics.queueMs = performance.now() - queued
+        }
+        deadline.signal.throwIfAborted()
+        const classifier = await runClassifier(texts)
+        const result = await runJudge(classifier, precheck.signals)
+        return resolveGuardDecision(result)
       } catch (error) {
         throw guardFailure(error, deadline.signal)
       } finally {

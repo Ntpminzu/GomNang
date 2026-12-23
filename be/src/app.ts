@@ -10,7 +10,7 @@ import { projectsRoutes } from './modules/projects/projects.route.ts'
 import { projectLocationRoutes } from './modules/projects/project-locations.route.ts'
 import { verificationRoutes } from './modules/verification/verification.route.ts'
 import { contributionsRoutes } from './modules/contributions/contributions.route.ts'
-import { agentRoutes, chatRoutes } from './modules/chat/chat.route.ts'
+import { agentRoutes } from './modules/chat/chat.route.ts'
 import { agentGuardScope, createReadTools } from './modules/chat/chat.tools.ts'
 import { createActionTools } from './modules/chat/agent-actions.service.ts'
 import { createVerifierTools } from './modules/chat/agent-verifier.ts'
@@ -61,7 +61,6 @@ export function createApp(deps: AppDeps) {
   app.use(moneyContributionRoutes({ ...deps, projects, contributions, audit, events }, auth))
   app.use(transparencyRoutes({ ...deps, projects, transparency, audit }, auth, guest))
   app.use(dashboardRoutes({ ...deps, users, dashboard }, auth))
-  app.use(chatRoutes({ db: chatDb, model: deps.chatModel, embedder: deps.chatEmbedder, guard: deps.chatGuard }, guest))
   const verificationDeps = { ...deps, projects, users, verification, audit }
   const agentActions = { db: deps.db, projects, contributions, audit, events, review: reviewProjectInTransaction.bind(null, verificationDeps) }
   app.use(agentRoutes(deps.agent, {

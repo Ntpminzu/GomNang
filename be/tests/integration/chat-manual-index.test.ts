@@ -1,3 +1,4 @@
+import { knowledgeTurn } from '../helpers/knowledge-agent.ts'
 import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -5,8 +6,6 @@ import { eq } from 'drizzle-orm'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { chatChunks, projects, users } from '../../src/infrastructure/database/schema.ts'
 import { buildChatChunks, createIndex, retrieve } from '../../src/modules/chat/chat.retrieval.ts'
-import { answerQuestion, type ChatDeps } from '../../src/modules/chat/chat.service.ts'
-import { newChatRun } from '../../src/modules/chat/chat.telemetry.ts'
 import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 test('chat reads old indexed public content without rebuilding it, and excludes a project made private', async () => {
@@ -22,25 +21,18 @@ test('chat reads old indexed public content without rebuilding it, and excludes 
     assert.equal(second.unchanged, chunks.length)
     await opened.db.update(projects).set({ goal: 'Mục tiêu mới.' }).where(eq(projects.id, project.id))
     let modelCalls = 0
-    const deps: ChatDeps = { guard: fixtureGuard, db: opened.db,
-      embedder: { ...fixtureEmbedder, async embedDocuments() { throw new Error('chat must never index documents') } },
-      model: { name: 'fixture', client: { async complete(messages) {
-        modelCalls++
-        assert.ok(messages.at(-1)!.content.includes('Mục tiêu cũ.'))
-        assert.ok(!messages.at(-1)!.content.includes('Mục tiêu mới.'))
-        return fixtureCompletion('Mục tiêu cũ [1].')
-      } } },
-    }
     const input = { message: 'Mục tiêu Mùa Sen Tím?', history: [] }
-    const run = newChatRun(deps)
-    const answer = await answerQuestion(deps, input, run)
-    assert.equal(answer.status, 'answered')
-    assert.equal('embeddedDocuments' in run, false)
-    assert.equal(run.embeddingCalls, 1)
+    const answer = await knowledgeTurn(opened.db, input, data => {
+      modelCalls++
+      assert.match(data, /Mục tiêu cũ/)
+      assert.doesNotMatch(data, /Mục tiêu mới/)
+      return 'Mục tiêu cũ [1].'
+    }, { ...fixtureEmbedder, async embedDocuments() { throw new Error('must never index documents') } })
+    assert.equal(answer.kind, 'reply')
     assert.equal(modelCalls, 1)
     const before = await opened.db.select().from(chatChunks).orderBy(chatChunks.id)
     await opened.db.update(projects).set({ status: 'draft' }).where(eq(projects.id, project.id))
-    assert.equal((await answerQuestion(deps, input)).reasonCode, 'NO_EVIDENCE')
+    assert.deepEqual((await knowledgeTurn(opened.db, input, () => '')).sources, [])
     assert.equal(modelCalls, 1)
     assert.deepEqual(await opened.db.select().from(chatChunks).orderBy(chatChunks.id), before)
     await assert.rejects(createIndex(opened.db, fixtureEmbedder, buildChatChunks([]), async () => { throw new Error('source changed') }), /source changed/)

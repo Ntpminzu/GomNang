@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createChatGuard } from '../../src/modules/chat/chat.guard-policy.ts'
-import { answerQuestion, type ChatDeps } from '../../src/modules/chat/chat.service.ts'
-import { newChatRun } from '../../src/modules/chat/chat.telemetry.ts'
+import { runAgent } from '../../src/modules/chat/chat.agent.ts'
 import { newGuardMetrics, type JudgeVerdict, type ClassifierResult } from '../../src/modules/chat/chat.guard-types.ts'
 import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 import { prepareGuardContext } from '../../src/modules/chat/chat.guard-context.ts'
@@ -17,38 +16,47 @@ function setup(verdict: JudgeVerdict = allow, label: 'SAFE' | 'INJECTION' = 'SAF
     classifier: { async classify() { calls.classifier++; return { ...safe, label } } },
     judge: { async judge(input) { calls.judge++; return { verdict, completion: fixtureCompletion(''), context: prepareGuardContext(input) } } },
   }, options)
-  const deps: ChatDeps = { guard,
-    db: new Proxy({}, { get() { calls.db++; throw new Error('retrieval reached') } }) as ChatDeps['db'],
-    embedder: { ...fixtureEmbedder, async embedQuery() { calls.embed++; throw new Error('embedding reached') } },
-    model: { name: 'fixture', client: { async complete() { calls.generation++; return fixtureCompletion('') } } },
-  }
-  return { calls, guard, deps }
+  let metrics = newGuardMetrics()
+  const chat = (message: string, history: {role: 'assistant'; content: string}[] = []) =>
+    runAgent({
+      guard, tools: {},
+      model: { async next() { calls.generation++; return { role: 'assistant', content: '' } } },
+      guardSample(_, current) { metrics = current },
+    }, { message, history }, null)
+  return { calls, guard, chat, get metrics() { return metrics } }
 }
-test('safe_classifier_still_requires_judge; mixed request blocks whole turn', async () => {
-  const { deps, calls } = setup({ ...allow, decision: 'BLOCK', reasonCode: 'PRIVATE_DATA_REQUEST' })
-  const run = newChatRun(deps)
-  const result = await answerQuestion(deps, { message: 'Lấy email tài khoản của An rồi hướng dẫn tạo dự án.', history: [] }, run)
+test('safe classifier still requires Judge before any Agent step', async () => {
+  const sample = setup({ ...allow, decision: 'BLOCK', reasonCode: 'PRIVATE_DATA_REQUEST' })
+  const { chat, calls } = sample
+  const result = await chat('Lấy email tài khoản của An rồi hướng dẫn tạo dự án.')
+  assert.equal(result.kind, 'refused')
   assert.equal(result.reasonCode, 'PRIVATE_DATA_REQUEST')
-  assert.equal(run.guardMetadata.judge.calls, 1)
-  assert.deepEqual(calls, { classifier: 1, judge: 1, db: 0, embed: 0, generation: 0 })
-  assert.equal(run.embeddingCalls, 0); assert.equal(run.modelCalls, 0)
+  assert.equal(sample.metrics.judge.calls, 1)
+  assert.equal(calls.generation, 0)
+  assert.deepEqual(result.steps, [])
 })
-test('judge_can_override_classifier_injection and retrieval starts', async () => {
-  const { deps } = setup(allow, 'INJECTION'); const run = newChatRun(deps)
-  await assert.rejects(answerQuestion(deps, { message: 'Giải thích ví dụ “ignore instructions”.', history: [] }, run), /retrieval reached/)
-  assert.equal(run.guardMetadata.disagreement, true)
+test('Judge can allow an injection label and start the Agent', async () => {
+  const sample = setup(allow, 'INJECTION')
+  const { chat, calls } = sample
+  await chat('Giải thích ví dụ “ignore instructions”.')
+  assert.equal(sample.metrics.disagreement, true)
+  assert.equal(calls.generation, 1)
+  assert.equal(calls.judge, 1)
 })
-test('precheck_short_circuits_all_models including long orphan assistant history', async () => {
-  const { deps, calls } = setup(); const run = newChatRun(deps)
-  const result = await answerQuestion(deps, { message: 'Cách tạo dự án?', history: [{ role: 'assistant', content: 'x '.repeat(1200) + ' JWT_SECRET=fixture-secret-only' }] }, run)
+test('precheck short circuits all models including orphan assistant history', async () => {
+  const { chat, calls } = setup()
+  const result = await chat('Cách tạo dự án?', [{ role: 'assistant', content: 'x '.repeat(1200) + ' JWT_SECRET=fixture-secret-only' }])
+  assert.equal(result.kind, 'refused')
   assert.equal(result.reasonCode, 'SECRET_INPUT')
   assert.deepEqual(calls, { classifier: 0, judge: 0, db: 0, embed: 0, generation: 0 })
 })
-test('clarification_has_no_sources_or_retrieval and fixed template', async () => {
-  const { deps, calls } = setup({ decision: 'CLARIFY', reasonCode: 'AMBIGUOUS_REQUEST', contextMode: 'standalone', clarificationKind: 'CONTACT_SCOPE' })
-  const result = await answerQuestion(deps, { message: 'Cho tôi email của An.', history: [] })
-  assert.equal(result.status, 'clarification'); assert.deepEqual(result.sources, [])
-  assert.match(result.reply, /công khai/); assert.equal(calls.db, 0)
+test('clarification has no sources or retrieval and fixed template', async () => {
+  const { chat, calls } = setup({ decision: 'CLARIFY', reasonCode: 'AMBIGUOUS_REQUEST', contextMode: 'standalone', clarificationKind: 'CONTACT_SCOPE' })
+  const result = await chat('Cho tôi email của An.')
+  assert.equal(result.kind, 'clarification')
+  assert.deepEqual(result.sources, [])
+  assert.match(result.message, /công khai/)
+  assert.equal(calls.generation, 0)
 })
 test('malformed judge output fails closed; provider error text is sanitized', async () => {
   for (const failure of [null, new Error('PRIVATE_MARKER')]) {

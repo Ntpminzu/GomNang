@@ -1,7 +1,7 @@
 import { isMockMode } from '../config/env.ts'
 import { request } from './client.ts'
 import { ApiError } from './errors.ts'
-import type { ChatModelInfo, ChatReply, ChatRequest } from '@gomnang/domain/types.ts'
+import type { ChatModelInfo } from '@gomnang/domain/types.ts'
 import type { AgentHistoryPage, AgentPage, PendingInteraction, AgentActionDraft, AgentActionReceipt, AgentChatRequest, AgentChatResult, AgentDraftUpdate } from '@gomnang/domain/agent.ts'
 
 export type { ChatTurn } from '@gomnang/domain/types.ts'
@@ -35,34 +35,6 @@ export function updateAgentDraft(id: string, body: AgentDraftUpdate): Promise<Ag
 
 export function confirmAgentDraft(id: string, version: number): Promise<AgentActionReceipt> {
   return request<AgentActionReceipt>(`/api/agent/drafts/${encodeURIComponent(id)}/confirm`, { method: 'POST', body: { version } })
-}
-
-export function getChatModel(): Promise<ChatModelInfo | null> {
-  if (isMockMode) return Promise.resolve(null)
-  return request<ChatModelInfo>('/api/chat/model', { anonymous: true })
-}
-
-export function askChat(
-  message: string,
-  history: NonNullable<ChatRequest['history']>,
-  signal?: AbortSignal
-): Promise<ChatReply> {
-  if (isMockMode) {
-    throw new ApiError(
-      503,
-      'CHAT_REQUIRES_BACKEND',
-      'Trợ lý cần backend và Ollama đang chạy. Hãy chuyển sang chế độ HTTP.'
-    )
-  }
-  return request<ChatReply>('/api/chat', {
-    method: 'POST',
-    body: {
-      message,
-      history: history.slice(-8).map(({ role, content }) => ({ role, content })),
-    } satisfies ChatRequest,
-    timeoutMs: 310_000,
-    signal,
-  })
 }
 
 export function getAgentHistory(

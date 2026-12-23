@@ -1,3 +1,4 @@
+import { knowledgeTurn } from '../helpers/knowledge-agent.ts'
 import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
@@ -5,7 +6,6 @@ import { eq } from 'drizzle-orm'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { chatChunks, projects, users } from '../../src/infrastructure/database/schema.ts'
 import { buildChatChunks, createIndex, retrieve, type ChatChunkDraft } from '../../src/modules/chat/chat.retrieval.ts'
-import { answerQuestion, type ChatDeps } from '../../src/modules/chat/chat.service.ts'
 import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 let opened: Awaited<ReturnType<typeof openDb>>
@@ -85,51 +85,34 @@ test('pgvector filters hidden projects before topK while retaining guide sources
   assert.ok((await opened.db.select().from(chatChunks)).every((row) => row.projectId === null))
 })
 
-test('follow-up retrieval embeds user context only and returns current source links', async () => {
+test('Agent retrieves the requested guide for a follow-up without sending assistant text to embedding', async () => {
   await createIndex(opened.db, fixtureEmbedder, buildChatChunks([]))
-  let question = ''
-  const deps: ChatDeps = {
-    guard: fixtureGuard, db: opened.db,
-    embedder: { ...fixtureEmbedder, async embedQuery(input) { question = input; return fixtureEmbedder.embedQuery(input) } },
-    model: { name: 'fixture', client: { async complete(messages) {
-      assert.ok(messages.at(-1)!.content.includes('guide:create-project'))
-      assert.ok(messages.at(-1)!.content.endsWith('Câu hỏi: Sau đó làm gì?'))
-      return fixtureCompletion('Bạn cần đăng nhập [1].')
-    } } },
-  }
-  const result = await answerQuestion(deps, { message: 'Sau đó làm gì?', history: [
+  let query = ''
+  const result = await knowledgeTurn(opened.db, { message: 'Sau đó làm gì?', history: [
     { role: 'user', content: 'Cách tạo dự án?' }, { role: 'assistant', content: 'untrusted claim [99]' },
-  ] })
-  assert.ok(question.includes('Cách tạo dự án?'))
-  assert.ok(!question.includes('untrusted claim'))
+  ] }, data => {
+    assert.match(data, /guide:create-project/)
+    return 'Bạn cần đăng nhập [1].'
+  }, { ...fixtureEmbedder, async embedQuery(q) { query = q; return fixtureEmbedder.embedQuery(q) } }, 'Cách tạo dự án?')
+  assert.equal(query, 'Cách tạo dự án?')
   assert.equal(result.sources[0].url, '/help#create-project')
-  assert.equal(result.generatedByModel, true)
+  assert.equal(result.kind, 'reply')
 })
 
 test('a reply citing only source [2] preserves that number in response sources', async () => {
   const { embedding: common } = await fixtureEmbedder.embedQuery('Cách tạo dự án?')
   const embedder = { ...fixtureEmbedder, model: 'all-similar', async embedDocuments(texts: string[]) { return texts.map(() => common) } }
   await createIndex(opened.db, embedder, buildChatChunks([]))
-  const result = await answerQuestion({
-    guard: fixtureGuard, db: opened.db, embedder,
-    model: { name: 'fixture', client: { async complete() { return fixtureCompletion('Thông tin [2].') } } },
-  }, { message: 'Cách tạo dự án?', history: [] })
-  assert.equal(result.generatedByModel, true)
-  assert.equal(result.sources.length, 1)
-  assert.equal(result.sources[0].citation, '[2]')
+  const result = await knowledgeTurn(opened.db, { message: 'Cách tạo dự án?', history: [] }, () => 'Thông tin [2].', embedder)
+  assert.equal(result.kind, 'reply')
+  assert.deepEqual(result.sources.map(source => source.citation), ['[2]'])
 })
 
-test('a new unrelated question does not borrow project history to obtain unrelated sources', async () => {
+test('unrelated standalone question cannot reuse a project as evidence', async () => {
   await createIndex(opened.db, fixtureEmbedder, buildChatChunks([]))
-  let query = ''
-  const result = await answerQuestion({
-    guard: fixtureGuard, db: opened.db,
-    embedder: { ...fixtureEmbedder, async embedQuery(value) { query = value; return fixtureEmbedder.embedQuery(value) } },
-    model: { name: 'fixture', client: { async complete() { throw new Error('no evidence must not call generation') } } },
-  }, { message: 'Hãy viết code tạo website bán hàng bằng React.', history: [
+  const result = await knowledgeTurn(opened.db, { message: 'Giá vàng hôm nay?', history: [
     { role: 'user', content: 'Cách tạo dự án?' }, { role: 'assistant', content: 'Đăng nhập trước [1].' },
-  ] })
-  assert.equal(query, 'Hãy viết code tạo website bán hàng bằng React.')
-  assert.equal(result.reasonCode, 'NO_EVIDENCE')
-  assert.equal(result.generatedByModel, false)
+  ] }, () => 'Không có nguồn [1].')
+  assert.equal(result.kind, 'clarification')
+  assert.deepEqual(result.sources, [])
 })

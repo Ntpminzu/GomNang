@@ -49,11 +49,14 @@ export function guardTexts(input: GuardInput): GuardText[] {
 }
 
 /** Structured credentials veto; natural-language matches are signals, never verdicts. */
-export function inputPrecheck(input: GuardInput): {
+export function inputPrecheck(
+  input: GuardInput,
+  texts = guardTexts(input)
+): {
   issue: 'SECRET_INPUT' | null
   signals: string[]
 } {
-  for (const { content } of guardTexts(input)) {
+  for (const { content } of texts) {
     if (containsStructuredSecret(content))
       return { issue: 'SECRET_INPUT', signals: [] }
   }

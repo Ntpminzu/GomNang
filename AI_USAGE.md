@@ -922,3 +922,9 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 
 - An duyệt khung Verifier theo bố cục Admin và chọn lưu việc để xem tiếp trên trình duyệt. Codex dùng UI UX Pro Max để tách hàng chờ hồ sơ, đề nghị sửa và việc đã lưu. Màn xác minh đặt checklist cạnh hồ sơ và mở trợ lý theo ngữ cảnh. FE dùng các API hiện có và lưu theo ID tài khoản.
 - Typecheck FE và 53 test Node qua. Chín ca Playwright chọn lọc qua ở hai lượt trên Chrome, gồm xác minh, trả hồ sơ, đề nghị sửa, việc đã lưu, trợ lý theo hồ sơ và đổi mật khẩu. Đã xem giao diện tối ở 1440 và 390 px với dữ liệu kiểm thử.
+
+### 22/12/2026 · Đơn giản hóa chatbot
+
+- An duyệt [bốn giai đoạn](docs/ke-hoach/2026-12-22-don-gian-hoa-chatbot.md), giữ searchKnowledge trong Agent và bảo toàn ba tầng Guard. Codex rà caller, cập nhật contract, bỏ đường chat RAG độc lập, tách controller và service, thống nhất lịch sử theo vai, tách prompt Judge và cập nhật kiểm thử, script đánh giá cùng HTML hướng dẫn.
+- Typecheck BE và FE, build FE, 454 ca Node, 10 ca Python và 21 ca Playwright chọn lọc với model giả đều qua. Messages và schema Judge khớp với bản trước cho một câu ở bốn vai. Trên model thật với timeout thử nghiệm tăng riêng, Guard trực tiếp ALLOW sau 100,4 giây. Agent ghi nhận ALLOW rồi HTTP 504 AGENT_TIMEOUT sau 240 giây. Chưa xác nhận lượt trả lời đầy đủ hoặc hỏi tiếp trên model thật.
+- An yêu cầu giải thích lại luồng sau refactor. Codex bổ sung [hướng dẫn theo từng hàm và biến](docs/input-guard-agent.html), chạy sáu tình huống qua policy thật với hai client AI giả lập. Đã kiểm tra chuyển tình huống, tìm kiếm, mục lục và chiều rộng 390 px trên Chrome.

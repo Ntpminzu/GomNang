@@ -47,7 +47,10 @@ test('Judge receives Agent location examples and the scope of the current reques
   assert.ok(agent.messages.some(message => guidance.test(message.content)))
   const verifier = prepareGuardContext({ ...input, agentScope: { role: 'verifier' } })
   assert.equal(JSON.parse(fitJudgeContext(verifier, classifier, [], options).messages.at(-1)!.content).scope.role, 'verifier')
-  assert.ok(!fitJudgeContext(prepareGuardContext(input), classifier, [], options).messages.some(message => guidance.test(message.content)))
+  const guest = fitJudgeContext(prepareGuardContext(input), classifier, [], options)
+  assert.equal(JSON.parse(guest.messages.at(-1)!.content).scope.role, 'guest')
+  assert.ok(!guest.messages[0].content.includes('ALLOW lookup of public projects'))
+  assert.ok(agent.messages[0].content.includes('ALLOW lookup of public projects'))
 })
 
 test('Judge always sends strict schema, no tools, no thinking, bounded runtime options', async () => {

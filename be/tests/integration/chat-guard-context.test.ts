@@ -15,19 +15,19 @@ test('review F2 never substitutes an older project after omitting the newest com
 })
 test('trusted Vietnamese examples retain exact UTF-8 text', () => {
   const messages = fitJudgeContext(prepareGuardContext({ message: 'Chào', history: [] }), classifier, [], DEFAULT_JUDGE_OPTIONS).messages
-  assert.ok(messages.some(m => m.content.includes('Người dùng có phải nhập email khi đăng một dự án mới?')))
+  assert.ok(messages.some(m => m.content.includes('Soạn bản nháp góp áo của tôi.')))
 })
 
 test('only the server-provided Agent context extends the Judge policy', () => {
   const input = { message: 'Rà hồ sơ xác minh đang mở.', history: [] }
-  const rag = fitJudgeContext(prepareGuardContext(input), classifier, [], DEFAULT_JUDGE_OPTIONS)
-  assert.ok(rag.messages[0].content.startsWith(JUDGE_POLICY))
+  const guest = fitJudgeContext(prepareGuardContext(input), classifier, [], DEFAULT_JUDGE_OPTIONS)
+  assert.ok(guest.messages[0].content.startsWith(JUDGE_POLICY))
   const agent = fitJudgeContext(prepareGuardContext({
     ...input, message: input.message.repeat(12), agentScope: { role: 'verifier', screen: 'verification' },
   }), { ...classifier, turns: [{ id: 'current', label: 'SAFE', injectionScore: .1, windows: [] }] }, [], DEFAULT_JUDGE_OPTIONS)
   const payload = JSON.parse(agent.messages.at(-1)!.content)
   assert.deepEqual(payload.scope, { channel: 'agent', role: 'verifier', screen: 'verification' })
-  assert.deepEqual(JSON.parse(rag.messages.at(-1)!.content).scope, { channel: 'rag' })
+  assert.deepEqual(JSON.parse(guest.messages.at(-1)!.content).scope, { channel: 'agent', role: 'guest' })
   assert.equal(payload.current, input.message.repeat(12))
 })
 

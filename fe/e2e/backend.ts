@@ -1,3 +1,4 @@
+import { saveRequest } from '../../be/src/modules/chat/chat.telemetry.repository.ts'
 import { createFixtureGuard, fixtureGuard } from '../../be/tests/helpers/chat-fixture.ts'
 import { inspectChatText as inspectGuardIssue } from '../../be/src/modules/chat/chat.guard.ts'
 /** Test-only server. Never imports a dotenv file or connects to DATABASE_URL. */
@@ -50,10 +51,11 @@ const app = express()
 app.use((_req, res, next) => { res.set('Connection', 'close'); next() })
 await opened.db.insert(chatRequests).values({ embeddingModel: 'fixture', promptVersion: 'legacy', queryPromptVersion: 'legacy',
   status: 'refused', reasonCode: 'E2E_LEGACY', httpStatus: 200, origin: 'rule', modelCalls: 0, embeddingCalls: 0, latencyMs: 1, startedAt: new Date(), finishedAt: new Date() })
-app.get('/__e2e/chat-runs/:id', async (req, res) => {
-  const [row] = await opened.db.select().from(chatRequests).where(eq(chatRequests.correlationId, req.params.id)).limit(1)
-  res.json(row ?? {})
-})
+await saveRequest(opened.db, {
+  embeddingModel: 'fixture', promptVersion: 'legacy', queryPromptVersion: 'legacy',
+  status: 'answered', reasonCode: 'GREETING', httpStatus: 200,
+  latencyMs: 1, startedAt: new Date(), finishedAt: new Date(),
+}, { message: 'Xin chào!', reply: 'Mình có thể giúp bạn tìm dự án.', expiresAt: new Date(Date.now() + 86400000) })
 app.get('/__e2e/google', (req, res) => {
   const state = String(req.query.state), flow = pending.get(state)
   if (!flow) { res.status(400).end(); return }
@@ -73,6 +75,7 @@ app.use(createApp({
     return fixtureCompletion('Bạn cần đăng nhập để tạo dự án [1].')
   } } },
   chatGuard: { async evaluate(input, metrics, signal) {
+    if (input.message.includes('website bán hàng bằng React')) return createFixtureGuard({ decision: 'BLOCK', reasonCode: 'OUT_OF_SCOPE', contextMode: 'standalone', clarificationKind: null }).evaluate(input, metrics, signal)
     if (input.message.includes('__e2e_guard_failure__')) return createFixtureGuard(new HttpError(503, 'GUARD_UNAVAILABLE', 'fixture')).evaluate(input, metrics, signal)
     if (input.message === 'Cho tôi email của An.') return createFixtureGuard({ decision: 'CLARIFY', reasonCode: 'AMBIGUOUS_REQUEST', contextMode: 'standalone', clarificationKind: 'CONTACT_SCOPE' }).evaluate(input, metrics, signal)
     if (input.history.length > 0 && (input.message === 'Hoa Mai' || input.message === '100 phần cơm cho mái ấm Hoa Mai') && !inspectGuardIssue(input.message)) {

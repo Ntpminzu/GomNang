@@ -1,3 +1,4 @@
+import { knowledgeTurn } from '../helpers/knowledge-agent.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { eq } from 'drizzle-orm'
@@ -5,7 +6,6 @@ import { openDb } from '../../src/infrastructure/database/client.ts'
 import { chatChunks, projects, users } from '../../src/infrastructure/database/schema.ts'
 import { listPublicChatSources } from '../../src/modules/projects/projects.repository.ts'
 import { buildChatChunks, createIndex, retrieve } from '../../src/modules/chat/chat.retrieval.ts'
-import { answerQuestion } from '../../src/modules/chat/chat.service.ts'
 import { fixtureGuard, fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 test('RAG checks hidden/deleted at retrieval and after model, restoring retained chunks only', async () => {
@@ -27,13 +27,14 @@ test('RAG checks hidden/deleted at retrieval and after model, restoring retained
     assert.ok((await db.select().from(chatChunks).where(eq(chatChunks.projectId, project.id))).length > 0)
     await restore()
     assert.ok((await query()).length > 0)
-    const result = await answerQuestion({ db, guard: fixtureGuard, embedder: fixtureEmbedder, model: { name: 'fixture', client: {
-      async complete() { await hide(); return fixtureCompletion('Dự án Mùa sen tím tặng sách đến trường. [1]') },
-    } } }, { message: 'Mùa sen tím làm gì?', history: [] })
-    assert.equal(result.status, 'refused')
+    const result = await knowledgeTurn(db, { message: 'Mùa sen tím làm gì?', history: [] }, async () => {
+      await hide()
+      return 'Dự án Mùa sen tím tặng sách đến trường. [1]'
+    })
+    assert.equal(result.kind, 'refused')
     assert.equal(result.reasonCode, 'NO_EVIDENCE')
     assert.deepEqual(result.sources, [])
-    assert.equal(result.reply.includes('Mùa sen tím'), false)
+    assert.equal(result.message.includes('Mùa sen tím'), false)
     await index()
     assert.equal((await db.select().from(chatChunks).where(eq(chatChunks.projectId, project.id))).length, 0)
     await restore()

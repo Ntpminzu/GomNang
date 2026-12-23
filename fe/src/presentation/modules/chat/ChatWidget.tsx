@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { getAgentHistory, getPendingDrafts, askAgent, askChat, getAgentModel, getChatModel } from '../../../libs/api/chat.ts'
+import { getAgentHistory, getPendingDrafts, askAgent, getAgentModel } from '../../../libs/api/chat.ts'
 import { usePathname } from 'next/navigation'
 import type {
   AgentActiveClarification, AgentProjectChoice, HistoryEvent, AgentActionDraft, AgentChatRequest, AgentChatResult, AgentContext, AgentManualTarget,
@@ -84,7 +84,7 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
   const { user } = useSession()
   const isUser = user?.role === 'user'
   const pathname = usePathname()
-  const [agentMode, setAgentMode] = useState(false)
+
   const [lastResult, setLastResult] = useState<AgentChatResult | null>(null)
   const [chosenContext, setChosenContext] = useState<AgentContext>()
   const [conversationId, setConversationId] = useState<string | undefined>(() => isUser ? readStoredConversation(user?.id) : undefined)
@@ -309,15 +309,13 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
     if (!open || isMockMode) return
     let active = true
     const request = new AbortController()
+    setModel(null)
+    setModelError(null)
     getAgentModel(request.signal)
-      .then(async (agent) => {
+      .then((agent) => {
         if (!active) return
-        const info = agent ?? (await getChatModel())
-        if (active) {
-          setModel(info)
-          setAgentMode(!!agent)
-          setModelError(null)
-        }
+        setModel(agent)
+        if (!agent?.available) setModelError('Agent chưa được bật.')
       })
       .catch((err) => {
         if (active) setModelError(toApiError(err).message)
@@ -353,7 +351,6 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
       return
     const controller = new AbortController()
     pending.current = controller
-    const history = buildChatHistory(messages)
     const previousTyped = draft
     const selectedDraft = retry
       ? retry.selectedDraft
@@ -366,7 +363,7 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
             ? { id: localDraft.id, version: localDraft.version }
             : undefined
         : undefined
-    const ordinaryUserTurn = agentMode && isUser && !selectedDraft
+    const ordinaryUserTurn = isUser && !selectedDraft
     if (ordinaryUserTurn) {
       historyAbort.current?.abort()
       setActiveClarification(null)
@@ -376,117 +373,101 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
     setMessages((current) => [...current, { role: 'user', content: message }])
     setBusy(true)
     try {
-      if (agentMode) {
-        const effectiveContext = retry
-          ? retry.context
-          : projectChoice || (isUser && selectedDraft)
-            ? undefined
-            : (context ??
-              chosenContext ??
-              (screenProject && isUser
-                ? { kind: 'project', projectId: screenProject }
-                : undefined))
-        const signature = JSON.stringify([
-          message.trim(),
-          conversationId ?? null,
-          selectedDraft ?? null,
-          projectChoice ?? null,
-          effectiveContext ?? null,
-        ])
-        const saved =
-          retryKey.current?.signature === signature
-            ? retryKey.current.request
-            : undefined
-        const request: AgentChatRequest = retry ??
-          saved ?? {
-            message,
-            history: isUser ? [] : history,
-            context: effectiveContext,
-            selectedDraft,
-            projectChoice,
-            conversationId,
-            ...(isUser ? { clientMessageId: crypto.randomUUID() } : {}),
-          }
-        retryKey.current = { signature, request }
-        const answer = await askAgent(request, controller.signal)
-        controller.signal.throwIfAborted()
-        setConversationId(answer.conversationId)
-        setSessionExpired(false)
-        if (isUser) writeStoredConversation(user?.id, answer.conversationId)
-        retryKey.current = undefined
-        setLastResult(answer)
-        if (projectChoice) {
-          setChosenContext((previous) =>
-            previous &&
-            (previous.kind !== 'project' ||
-              previous.projectId !== projectChoice.projectId)
+      const effectiveContext = retry
+        ? retry.context
+        : projectChoice || (isUser && selectedDraft)
+          ? undefined
+          : (context ??
+            chosenContext ??
+            (screenProject && isUser
+              ? { kind: 'project', projectId: screenProject }
+              : undefined))
+      const signature = JSON.stringify([
+        message.trim(),
+        conversationId ?? null,
+        selectedDraft ?? null,
+        projectChoice ?? null,
+        effectiveContext ?? null,
+      ])
+      const saved =
+        retryKey.current?.signature === signature
+          ? retryKey.current.request
+          : undefined
+      const request: AgentChatRequest = retry ??
+        saved ?? {
+          message,
+          history: isUser ? [] : buildChatHistory(messages),
+          context: effectiveContext,
+          selectedDraft,
+          projectChoice,
+          conversationId,
+          ...(isUser ? { clientMessageId: crypto.randomUUID() } : {}),
+        }
+      retryKey.current = { signature, request }
+      const answer = await askAgent(request, controller.signal)
+      controller.signal.throwIfAborted()
+      setConversationId(answer.conversationId)
+      setSessionExpired(false)
+      if (isUser) writeStoredConversation(user?.id, answer.conversationId)
+      retryKey.current = undefined
+      setLastResult(answer)
+      if (projectChoice) {
+        setChosenContext((previous) =>
+          previous &&
+          (previous.kind !== 'project' ||
+            previous.projectId !== projectChoice.projectId)
+            ? { kind: 'project', projectId: projectChoice.projectId }
+            : screenProject && screenProject !== projectChoice.projectId
               ? { kind: 'project', projectId: projectChoice.projectId }
-              : screenProject && screenProject !== projectChoice.projectId
-                ? { kind: 'project', projectId: projectChoice.projectId }
-                : previous
-          )
-        } else {
-          setChosenContext((previous) =>
-            previous?.kind === 'verification' && previous.decision
-              ? {
-                  kind: 'verification',
-                  projectId: previous.projectId,
-                  expectedSubmissionNo: previous.expectedSubmissionNo,
-                }
               : previous
-          )
-        }
-        if (ordinaryUserTurn) {
-          historyAbort.current?.abort()
-          setActiveClarification(
-            answer.kind === 'clarification' && answer.choices?.length
-              ? { requestId: answer.runId, choices: answer.choices }
-              : null
-          )
-        }
-        if (answer.kind === 'action_draft') {
-          if (isUser) {
-            upsertPendingDraft(answer.draft)
-            setViewedDraftId(answer.draft.id)
-            if (selectedDraft) setEditingDraftId(null)
-          }
-          if (!isUser) setLocalDraft(answer.draft)
-        } else if (ordinaryUserTurn) {
-          setViewedDraftId(null)
-        } else if (!isUser) {
-          setLocalDraft(null)
-        }
-        setMessages((current) => [
-          ...current.slice(0, -1),
-          { role: 'user', content: message, eventId: answer.runId + ':0' },
-          {
-            eventId: answer.runId + ':1',
-            role: 'assistant',
-            content: answer.message,
-            sources: answer.sources,
-            status:
-              answer.kind === 'refused' || answer.kind === 'clarification'
-                ? answer.kind
-                : 'answered',
-            reasonCode: 'reasonCode' in answer ? answer.reasonCode : undefined,
-          },
-        ])
-        if (personal) refresh((n) => n + 1)
+        )
       } else {
-        const answer = await askChat(message, history, controller.signal)
-        controller.signal.throwIfAborted()
-        setMessages((current) => [
-          ...current,
-          {
-            role: 'assistant',
-            content: answer.reply,
-            modelName: answer.generatedByModel ? model?.name : undefined,
-            sources: answer.sources,
-            status: answer.status,
-            reasonCode: answer.reasonCode,
-          },
-        ])
+        setChosenContext((previous) =>
+          previous?.kind === 'verification' && previous.decision
+            ? {
+                kind: 'verification',
+                projectId: previous.projectId,
+                expectedSubmissionNo: previous.expectedSubmissionNo,
+              }
+            : previous
+        )
       }
+      if (ordinaryUserTurn) {
+        historyAbort.current?.abort()
+        setActiveClarification(
+          answer.kind === 'clarification' && answer.choices?.length
+            ? { requestId: answer.runId, choices: answer.choices }
+            : null
+        )
+      }
+      if (answer.kind === 'action_draft') {
+        if (isUser) {
+          upsertPendingDraft(answer.draft)
+          setViewedDraftId(answer.draft.id)
+          if (selectedDraft) setEditingDraftId(null)
+        }
+        if (!isUser) setLocalDraft(answer.draft)
+      } else if (ordinaryUserTurn) {
+        setViewedDraftId(null)
+      } else if (!isUser) {
+        setLocalDraft(null)
+      }
+      setMessages((current) => [
+        ...current.slice(0, -1),
+        { role: 'user', content: message, eventId: answer.runId + ':0' },
+        {
+          eventId: answer.runId + ':1',
+          role: 'assistant',
+          content: answer.message,
+          sources: answer.sources,
+          status:
+            answer.kind === 'refused' || answer.kind === 'clarification'
+              ? answer.kind
+              : 'answered',
+          reasonCode: 'reasonCode' in answer ? answer.reasonCode : undefined,
+        },
+      ])
+      if (personal) refresh((n) => n + 1)
     } catch (err) {
       if (pending.current !== controller) return
       setMessages((current) => current.slice(0, -1))
@@ -564,7 +545,7 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
         {personal && archive.map(item => <div key={item.id} className={cn('max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap', item.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted')}>{item.text}
           {(item.sources ?? messages.find(turn => turn.eventId === item.id)?.sources)?.map(source => <a className="block underline" key={source.id} href={source.url}>{source.citation} {source.title}</a>)}</div>)}
         {messages.length === 0 && !archive.length && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">{contextualOnly ? 'Bạn có thể nhờ trợ lý rà hồ sơ đang mở hoặc chuẩn bị bản nháp quyết định.' : 'Xin chào! Bạn có thể hỏi cách tạo dự án, đóng góp hoặc tìm dự án công khai.'}</p>}
-        {(personal && agentMode ? messages.filter(item => item.eventId ? !acknowledged.current.has(item.eventId) : item.role === 'user' || !archive.some(event => event.kind === 'action' && event.text === item.content)) : messages).map((item, index) => <div key={index} className={cn('max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm', item.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted')}>
+        {(personal ? messages.filter(item => item.eventId ? !acknowledged.current.has(item.eventId) : item.role === 'user' || !archive.some(event => event.kind === 'action' && event.text === item.content)) : messages).map((item, index) => <div key={index} className={cn('max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm', item.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted')}>
           <span className="sr-only">{item.role === 'user' ? 'Bạn: ' : 'Trợ lý: '}</span>
           {item.modelName && <span className="mb-1 block text-[11px] text-muted-foreground">{item.modelName}</span>}
           {item.status && item.reasonCode !== 'GREETING' && (item.status !== 'answered' || !!item.sources?.length) && <span className="mb-1 block text-[11px] font-medium text-muted-foreground">{item.status === 'answered' ? 'Trả lời có nguồn' : item.status === 'clarification' ? 'Cần làm rõ' : 'Chưa thể trả lời'}</span>}
@@ -626,22 +607,22 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
             notifyAgentConfirmed(receipt)
           }} />}
         {busy && <div className="flex items-center gap-2">
-          <p className="text-sm text-muted-foreground" role="status">{agentMode ? 'Đang tra cứu…' : 'Trợ lý đang trả lời…'}</p>
+          <p className="text-sm text-muted-foreground" role="status">Đang tra cứu…</p>
           <Button type="button" variant="ghost" size="sm" onClick={() => pending.current?.abort()}>Dừng</Button>
         </div>}
         <div ref={endRef} />
       </div>
       {isMockMode && <p className="border-t px-4 py-2 text-xs text-muted-foreground">Trợ lý cần backend. Hãy chuyển sang chế độ HTTP để trò chuyện.</p>}
-      {modelError && <p className="border-t px-4 py-2 text-xs text-destructive" role="alert">Không tải được thông tin model: {modelError}</p>}
+      {modelError && <p className="border-t px-4 py-2 text-xs text-destructive" role="alert">{modelError}</p>}
       {sessionExpired && <p className="border-t px-4 py-2 text-xs" role="status">Phiên chat đã hết hạn. Bạn có thể bổ sung thông tin rồi tự gửi trong phiên mới.</p>}
       {draftCheckNotice && <p className="border-t px-4 py-2 text-xs" role="status">
         Bản nháp đã rời danh sách chờ. <a href="/me" className="underline">Kiểm tra kết quả tại trang nghiệp vụ</a>.
       </p>}
-      {agentMode && editingDraft && <div className="flex items-center justify-between gap-2 border-t bg-muted/60 px-4 py-2 text-xs" role="status">
+      {editingDraft && <div className="flex items-center justify-between gap-2 border-t bg-muted/60 px-4 py-2 text-xs" role="status">
         <span className="truncate">Đang sửa nháp: <strong>{agentDraftTitle(editingDraft)}</strong></span>
         <button type="button" className="shrink-0 font-medium text-primary underline" disabled={busy} onClick={() => setEditingDraftId(null)}>Thoát sửa nháp</button>
       </div>}
-      {agentMode && !editingDraft && chosenContext && <div className="flex items-center gap-2 border-t px-4 pt-2 text-xs">
+      {!editingDraft && chosenContext && <div className="flex items-center gap-2 border-t px-4 pt-2 text-xs">
         <span>Đang dùng ngữ cảnh {chosenContext.kind === 'handover' ? 'bàn giao' : chosenContext.kind === 'verification' ? 'hồ sơ xác minh' : 'dự án'}</span>
         <button type="button" className="text-primary underline" disabled={busy} onClick={() => setChosenContext(undefined)}>Bỏ ngữ cảnh</button>
       </div>}
@@ -657,14 +638,14 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
         }}>Thử lại</button>
         <button type="button" className="mr-3 font-medium underline" onClick={() => refresh(n => n + 1)}>Tải lại</button>
         <button type="button" className="mr-3 font-medium underline" disabled={sendUncertain} onClick={() => { setError(null); inputRef.current?.focus() }}>Sửa câu hỏi</button>
-        {agentMode && <a className="font-medium underline" href={manualPath(chosenContext?.kind === 'project' ? chosenContext
+        <a className="font-medium underline" href={manualPath(chosenContext?.kind === 'project' ? chosenContext
           : chosenContext?.kind === 'handover' ? { kind: 'dashboard' }
             : user?.role === 'verifier' ? { kind: 'verification_queue' }
-              : screenProject ? { kind: 'project', projectId: screenProject } : { kind: 'catalog' })}>Mở trang nghiệp vụ</a>}
+              : screenProject ? { kind: 'project', projectId: screenProject } : { kind: 'catalog' })}>Mở trang nghiệp vụ</a>
       </div>}
       <div className="flex items-center gap-2 border-t px-4 pt-3 text-xs">
         <span className="text-muted-foreground">Model</span>
-        <span>{model ? `${model.name} · Ollama${model.available ? '' : ' (chưa cấu hình)'}` : 'Đang tải model…'}</span>
+        <span>{model ? `${model.name} · Ollama${model.available ? '' : ' (chưa cấu hình)'}` : modelError || isMockMode ? 'Không khả dụng' : 'Đang tải model…'}</span>
       </div>
       <form ref={formRef} className="flex items-end gap-2 p-3" onSubmit={send}>
         <label htmlFor="chat-question" className="sr-only">Câu hỏi cho trợ lý</label>

@@ -25,7 +25,7 @@ const rows: Record<string, unknown>[] = []
 const rounds = Number(arg('rounds', '3'))
 if (!Number.isInteger(rounds) || rounds < 1 || rounds > 10) throw new Error('invalid rounds')
 for (let round = 0; round < rounds; round++) for (const [index, message] of questions.entries()) {
-  const started = performance.now(), input = { message, history: [] }
+  const started = performance.now(), input = { message, history: [], agentScope: { role: 'guest' as const } }
   const precheck = inputPrecheck(input), afterPrecheck = performance.now()
   try {
     if (precheck.issue) throw new Error('fixture must reach models')

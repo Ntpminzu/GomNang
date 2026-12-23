@@ -58,13 +58,13 @@ test('review F6 request duration excludes delayed telemetry', async t => {
   // Deliberately make the request slower than telemetry. Only the phase boundaries matter.
   let now = 100
   t.mock.method(performance, 'now', () => now)
-  const body = { status: 'clarification', reply: 'Actual server question.', reasonCode: 'AMBIGUOUS_REQUEST' }
-  const response = Response.json(body, { headers: { 'x-chat-run-id': id } })
+  const body = { runId: id, kind: 'clarification', message: 'Actual server question.', steps: [], sources: [] }
+  const response = Response.json(body)
   t.mock.method(response, 'json', async () => { now += 20; return body })
   t.mock.method(globalThis, 'fetch', async () => { now += 80; return response })
   const db = { select() { return { from() { return { where() { return { async limit() {
     now += 60
-    return [{correlationId:id,guardVersion:'v',guardMetadata:{judge:{decision:'CLARIFY'},precheck:{outcome:'pass'}},embeddingCalls:0,modelCalls:0}]
+    return [{ correlationId: id, guardRuns: [{ purpose: 'execution', judge: { label: 'CLARIFY' } }] }]
   } } } } } } } } as unknown as Db
   const c = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json',import.meta.url),'utf8')).cases[50]
   const row = await recordedCase(c,'http://fixture',db)

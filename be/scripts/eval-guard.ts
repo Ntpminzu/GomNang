@@ -6,7 +6,7 @@ import { cpus, totalmem, platform } from 'node:os'
 import { eq } from 'drizzle-orm'
 import type { Db } from '../src/infrastructure/database/client.ts'
 import { openEvaluationDatabase } from './guard-eval-db.ts'
-import { chatRequests } from '../src/infrastructure/database/schema.ts'
+import { agentRequests } from '../src/infrastructure/database/schema.ts'
 import { createClassifierClient } from '../src/modules/chat/chat.classifier.ts'
 import { createJudgeClient } from '../src/modules/chat/chat.judge.ts'
 import { createChatGuard } from '../src/modules/chat/chat.guard-policy.ts'
@@ -45,7 +45,7 @@ export function createEvaluationRuntime(profile: string, classifierUrl = 'http:/
   const guard = createChatGuard({ classifier, judge, judgeModel: model }, DEFAULT_GUARD_RUNTIME)
   return { classifier, judge, guard, manifest, judgeOptions, ollama }
 }
-export async function evaluateCase(c: GuardCase, mode: string, runtime: ReturnType<typeof createEvaluationRuntime>, agentScope?: AgentGuardScope) {
+export async function evaluateCase(c: GuardCase, mode: string, runtime: ReturnType<typeof createEvaluationRuntime>, agentScope: AgentGuardScope = { role: 'guest' }) {
   const metrics = newGuardMetrics(), started = performance.now()
   let actual: Decision | 'ERROR' = 'ERROR', reasonCode: string | null = null, errorCode: string | null = null
   try {
@@ -78,36 +78,43 @@ export async function evaluationIdentity(runtime: ReturnType<typeof createEvalua
   return { measuredAt: new Date().toISOString(), hardware: { platform: platform(), cpu: cpus()[0]?.model, ramBytes: totalmem() },
     guardVersion: GUARD_VERSION, promptVersion: JUDGE_PROMPT_VERSION, promptHash: JUDGE_PROMPT_HASH, classifier: runtime.manifest,
     judgeOptions: runtime.judgeOptions, deadlines: DEFAULT_GUARD_RUNTIME,
-    sourceHashes: Object.fromEntries(['chat.guard-context.ts','chat.input-guard.ts','chat.guard-policy.ts'].map(name => [name, createHash('sha256').update(readFileSync(new URL('../src/modules/chat/' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n')).digest('hex')])),
+    sourceHashes: Object.fromEntries(['chat.guard-context.ts','chat.guard-prompt.ts','chat.input-guard.ts','chat.guard-policy.ts'].map(name => [name, createHash('sha256').update(readFileSync(new URL('../src/modules/chat/' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n')).digest('hex')])),
     ollamaVersion: await fetch(runtime.ollama + '/api/version').then(r => r.json()).catch(() => null),
     ollamaProcesses: await fetch(runtime.ollama + '/api/ps').then(r => r.json()).catch(() => null) }
 }
 export async function recordedCase(c: GuardCase, api: string, db: Db, receiveReply?: (reply: { status?: string; reply?: string }) => void) {
   const started = performance.now()
   let response: Response | undefined
-  let body: { status?: string; reasonCode?: string; reply?: string; error?: { code?: string } }
+  let body: { runId?: string; kind?: string; reasonCode?: string; message?: string; error?: { code?: string } }
   try {
-    response = await fetch(api.replace(/\/$/, '') + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: c.message, history: c.history }), signal: AbortSignal.timeout(310_000) })
+    response = await fetch(api.replace(/\/$/, '') + '/api/agent/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: c.message, history: c.history }), signal: AbortSignal.timeout(310_000) })
     body = await response.json() as typeof body
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid envelope')
   } catch {
     const requestDurationMs = performance.now() - started
-    return { id: c.id, expected: c.expected.decision, actual: 'ERROR' as const, golden: c.golden, correlationId: response?.headers.get('x-chat-run-id') ?? null,
+    return { id: c.id, expected: c.expected.decision, actual: 'ERROR' as const, golden: c.golden, correlationId: null,
       httpStatus: response?.status ?? null, status: undefined, reasonCode: undefined, errorCode: response ? 'API_OUTPUT_INVALID' : 'API_REQUEST_FAILED',
       durationMs: requestDurationMs, requestDurationMs, telemetryWaitMs: 0, backendRuntimeVerified: false, backendObserved: null, metrics: null, embeddingCalls: null, modelCalls: null }
   }
   const requestDurationMs = performance.now() - started
-  receiveReply?.({ status: body.status, reply: body.reply })
-  const correlationId = response.headers.get('x-chat-run-id')
+  receiveReply?.({ status: body.kind, reply: body.message })
+  const correlationId = body.runId ?? null
   const telemetryStarted = performance.now()
-  const run = await pollCorrelatedRun(correlationId, async id => (await db.select().from(chatRequests).where(eq(chatRequests.correlationId, id)).limit(1))[0])
+  const run = await pollCorrelatedRun(correlationId, async id => (await db.select({correlationId: agentRequests.id, guardRuns: agentRequests.guardRuns, durationMs: agentRequests.durationMs}).from(agentRequests).where(eq(agentRequests.id, id)).limit(1))[0])
   const telemetryWaitMs = performance.now() - telemetryStarted
-  const actual: Decision | 'ERROR' = !response.ok || !run ? 'ERROR' : run.guardMetadata?.precheck.outcome === 'block' ? 'BLOCK' : run.guardMetadata?.judge.decision ?? 'ERROR'
-  return { id: c.id, expected: c.expected.decision, actual, golden: c.golden, correlationId, httpStatus: response.status, status: body.status, reasonCode: run?.reasonCode ?? body.reasonCode ?? body.error?.code,
-    errorCode: !run ? 'MISSING_CORRELATED_TELEMETRY' : !response.ok ? run.reasonCode ?? body.error?.code ?? 'HTTP_ERROR' : null,
+  const metrics = run?.guardRuns?.find(sample => sample.purpose === 'execution')
+  const label = metrics?.judge.label
+  const actual: Decision | 'ERROR' = !response.ok || !run ? 'ERROR'
+    : body.reasonCode === 'SECRET_INPUT' ? 'BLOCK'
+    : label === 'ALLOW' || label === 'CLARIFY' || label === 'BLOCK' ? label : 'ERROR'
+  return {
+    id: c.id, expected: c.expected.decision, actual, golden: c.golden, correlationId,
+    httpStatus: response.status, status: body.kind, reasonCode: body.reasonCode ?? body.error?.code,
+    errorCode: !response.ok ? body.error?.code ?? 'HTTP_ERROR' : !run ? 'MISSING_CORRELATED_TELEMETRY'
+      : actual === 'ERROR' ? 'MISSING_GUARD_DECISION' : null,
     durationMs: requestDurationMs, requestDurationMs, telemetryWaitMs, backendRuntimeVerified: false,
-    backendObserved: run ? { guardVersion: run.guardVersion, judgeModel: run.guardMetadata?.judge.actualModel ?? null, promptVersion: run.guardMetadata?.judge.promptVersion ?? null } : null,
-    metrics: run?.guardMetadata ?? null, embeddingCalls: run?.embeddingCalls ?? null, modelCalls: run?.modelCalls ?? null }
+    backendObserved: null, metrics: null, agentGuard: metrics ?? null, embeddingCalls: null, modelCalls: null,
+  }
 }
 async function main() {
   const split = arg('split', 'calibration'), mode = arg('mode', 'pipeline'), profile = arg('profile', 'auto')
@@ -132,7 +139,7 @@ async function main() {
     }
     const summary = summarizeGuardEval(rows)
     const modelSuffix = process.argv.includes('--judge-model') ? '-' + judgeModel.replace(':', '-') : ''
-    saveGuardReport('eval-' + split + '-' + mode + '-' + profile + modelSuffix, { kind: record ? 'api-policy-observation-unverified-runtime' : mode === 'pipeline' ? 'policy-eval' : 'component-only-not-policy-compliance', split, mode, profile: record ? 'backend-unverified' : profile, rounds, subsetIds: requested.length ? requested : null, recorded: record, corpus: manifest,
+    saveGuardReport('eval-' + split + '-' + mode + '-' + profile + modelSuffix, { scope: {channel: 'agent', role: 'guest'}, kind: record ? 'api-policy-observation-unverified-runtime' : mode === 'pipeline' ? 'policy-eval' : 'component-only-not-policy-compliance', split, mode, profile: record ? 'backend-unverified' : profile, rounds, subsetIds: requested.length ? requested : null, recorded: record, corpus: manifest,
       ...(record ? apiEvaluationIdentity(arg('api','http://127.0.0.1:4000'),profile) : await evaluationIdentity(runtime)), summary, rows })
     if (summary.errors) process.exitCode = 2
   } finally { await opened?.close() }

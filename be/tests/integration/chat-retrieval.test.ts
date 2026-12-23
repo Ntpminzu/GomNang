@@ -1,9 +1,9 @@
+import { knowledgeTurn } from '../helpers/knowledge-agent.ts'
 import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, after, test } from 'node:test'
 import { buildChatChunks, createIndex, retrieve } from '../../src/modules/chat/chat.retrieval.ts'
-import { answerQuestion, NO_CHAT_EVIDENCE, type ChatDeps } from '../../src/modules/chat/chat.service.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { projects, users } from '../../src/infrastructure/database/schema.ts'
 import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
@@ -65,11 +65,6 @@ test('the indexed contribution FAQ includes its answer and links to its own help
   assert.match(sources[0]?.excerpt ?? '', /xác nhận đã nhận/)
 })
 
-async function deps(complete: () => Promise<string>, sources: Parameters<typeof buildChatChunks>[0] = []): Promise<ChatDeps> {
-  await createIndex(opened.db, fixtureEmbedder, buildChatChunks(sources))
-  return { guard: fixtureGuard, db: opened.db, embedder: fixtureEmbedder,
-    model: { name: 'test', client: { async complete() { return fixtureCompletion(await complete()) } } } }
-}
 test('listing requests use retrieval and call the model with bounded sources', async () => {
   let called = false
   const publicProjects = Array.from({ length: 7 }, (_, i) => ({
@@ -78,22 +73,26 @@ test('listing requests use retrieval and call the model with bounded sources', a
     startDate: '2026-09-01', endDate: '2026-10-01', needs: [],
   }))
   await opened.db.insert(projects).values(publicProjects.map(({ needs: _needs, ...project }) => ({ ...project, coordinatorId })))
-  const result = await answerQuestion(await deps(async () => { called = true; return 'Một kết quả tìm được [1].' }, publicProjects), { message: 'cho tôi thông tin về các dự án hiện có đi', history: [] })
-  assert.equal(result.status, 'answered')
-  assert.ok(result.sources.length > 0 && result.sources.length <= 5)
-  assert.equal(result.generatedByModel, true); assert.equal(called, true)
+  await createIndex(opened.db, fixtureEmbedder, buildChatChunks(publicProjects))
+  const result = await knowledgeTurn(opened.db, { message: 'cho tôi thông tin về các dự án hiện có đi', history: [] }, data => {
+    called = true
+    assert.ok(JSON.parse(data).length <= 5)
+    return 'Một kết quả tìm được [1].'
+  })
+  assert.equal(result.kind, 'reply')
+  assert.equal(result.sources.length, 1)
+  assert.equal(called, true)
 })
-test('no relevant vector yields refusal without calling model', async () => {
-  let called = false
-  const result = await answerQuestion(await deps(async () => { called = true; return 'Không nên gọi' }), { message: 'Giá vàng quốc tế hôm nay là bao nhiêu?', history: [] })
-  assert.equal(result.reply, NO_CHAT_EVIDENCE)
-  assert.equal(result.status, 'refused')
-  assert.equal(result.reasonCode, 'NO_EVIDENCE')
+test('no relevant vector cannot generate an unsupported answer', async () => {
+  await createIndex(opened.db, fixtureEmbedder, buildChatChunks([]))
+  const result = await knowledgeTurn(opened.db, { message: 'Giá vàng quốc tế hôm nay là bao nhiêu?', history: [] }, () => 'Sai [1].')
+  assert.equal(result.kind, 'clarification')
   assert.deepEqual(result.sources, [])
-  assert.equal(result.generatedByModel, false)
-  assert.equal(called, false)
+  assert.doesNotMatch(result.message, /Sai/)
 })
 test('invalid model citations are not published', async () => {
-  await assert.rejects(answerQuestion(await deps(async () => 'Hãy tạo dự án [99].'), { message: 'Cách tạo dự án?', history: [] }),
-    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CHAT_CITATION_INVALID')
+  const result = await knowledgeTurn(opened.db, { message: 'Cách tạo dự án?', history: [] }, () => 'Hãy tạo dự án [99].')
+  assert.equal(result.kind, 'partial')
+  assert.equal(result.reasonCode, 'CHAT_CITATION_INVALID')
+  assert.doesNotMatch(result.message, /99/)
 })

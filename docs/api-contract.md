@@ -1,5 +1,99 @@
 # API contract — GOM NẮNG
 
+## 22/12/2026 · Chatbot chỉ dùng Agent · SCRUM-61, SCRUM-62, SCRUM-78
+
+**FE và BE đã tích hợp local. Kiểm thử tự động qua với model giả. Lượt thử HTTP với qwen3:4b thật gặp 504 AGENT_TIMEOUT sau khi Judge cho phép.** Mục này thay thế các mô tả đường chat độc lập, fallback và Judge kênh RAG ở các phiên bản cũ bên dưới. Các API thống kê lịch sử vẫn đọc dữ liệu cũ. Xem [kế hoạch và liên kết Jira](ke-hoach/2026-12-22-don-gian-hoa-chatbot.md).
+
+Khi Agent tắt, GET /api/agent/model trả null và POST /api/agent/chat trả 404. Widget khóa gửi khi thiếu model, không tự gửi lại qua kênh khác. Tool searchKnowledge vẫn dùng RAG. DTO Agent giữ nguyên, kể cả tương thích interaction cũ. User mới gửi history rỗng. Lượt sửa nháp lấy lịch sử nháp, caller cũ có interactionId ưu tiên lịch sử interaction. Agent Service và Guard không thay đổi HTTP.
+
+### Endpoint và quyền
+
+
+| Endpoint | Quyền, request | Kết quả hiện hành |
+|---|---|---|
+| GET /api/chat/model và POST /api/chat | Đã gỡ | 404 NOT_FOUND. Không xóa đường dẫn /api/chat của Ollama ở phía nhà cung cấp. |
+| GET /api/agent/model | Công khai, không body | 200 {name:string,available:boolean} hoặc null. Chỉ báo cấu hình, không chứng minh model đã sẵn sàng. |
+| POST /api/agent/chat | Phiên tùy chọn, JSON AgentChatRequest | 200 AgentChatResult hoặc lỗi bên dưới. Giữ Cache-Control no-store. |
+| GET /api/agent/history | Chỉ User. before hoặc cursor tùy chọn, limit mặc định 30, tối đa 100, conversationId tùy chọn | Trang items, nextCursor và snapshot phiên nếu yêu cầu. Phân trang lịch sử tài khoản độc lập với ngữ cảnh AI. |
+| GET /api/agent/drafts/pending và /api/agent/interactions/pending | Chỉ User, phân trang như trước | Giữ DTO trang và xử lý tương thích. |
+| PATCH /api/agent/drafts/:id và POST /api/agent/drafts/:id/confirm | Đăng nhập, đúng chủ và vai, AgentDraftUpdate hoặc {version:int dương} | Giữ 200/204 theo PATCH, receipt khi xác nhận, kiểm tra trạng thái và chống xác nhận lặp. |
+
+| Vai | Lịch sử AI | Tool đọc | Tool chuẩn bị hành động |
+|---|---|---|---|
+| Guest | FE | searchKnowledge | Không |
+| User | BE theo phiên, nháp hoặc interaction | searchKnowledge, findProjects, getProjectProgress, getMyContributions | prepareContribution, prepareHandover |
+| Verifier | FE | searchKnowledge, getVerificationDossier | prepareReview |
+| Admin qua API | Client | searchKnowledge | Không |
+
+Giữ kiểm tra quyền tại chat.tools.ts và agent-actions.service.ts. Guard ALLOW không cấp quyền. Không thêm UI Admin. Không cho client tự khai role hoặc runId.
+
+### DTO POST /api/agent/chat
+
+Nguồn đối chiếu [agent.ts](../packages/domain/src/agent.ts), [types.ts](../packages/domain/src/types.ts), [agent.schema.ts](../be/src/modules/chat/agent.schema.ts) và [chat.schema.ts](../be/src/modules/chat/chat.schema.ts). Giữ strictObject và schema chatMessage dùng chung. Không xóa ChatRequest do AgentChatRequest đang kế thừa kiểu này. ChatUiTurn hiện dùng ChatReply['status'], cần đối chiếu kiểu trước khi dọn ChatReply.
+
+| Field | Kiểu và bắt buộc | Ý nghĩa và kiểm tra |
+|---|---|---|
+| message | string, bắt buộc | Trim, 1–1000, giữ kiểm tra ký tự cấm. |
+| history | ChatTurn[] tùy chọn, mặc định [] | Tối đa 8 tin, role user hoặc assistant, content trim 1–3000. Vẫn validate body trước khi bỏ qua history cho User. |
+| conversationId | UUID tùy chọn | Phiên hiện tại. Bắt buộc với projectChoice. BE kiểm chủ và hạn. |
+| clientMessageId | UUID tùy chọn trong schema | FE User luôn tạo khi gửi mới, giữ lại đúng ID và nội dung khi retry chưa rõ kết quả. |
+| context | Union tùy chọn | project có projectId UUID, handover có contributionId UUID, verification có projectId UUID, expectedSubmissionNo số nguyên dương hoặc null và decision approve/reject tùy chọn. |
+| selectedDraft | {id:UUID,version:int dương} tùy chọn | Chỉ gửi khi sửa nháp. BE xác định mode draft_edit. |
+| projectChoice | {requestId:UUID,projectId:UUID} tùy chọn | Chỉ User. Không kèm selectedDraft, context, interactionId hoặc resolvesRequestId. Xác minh request còn hiệu lực. |
+| interactionId, resolvesRequestId, expectedInteractionVersion | Hai UUID và một số nguyên dương, tùy chọn | Giữ caller cũ và ràng buộc trong service. Không tự chọn interaction cho tin mới. |
+
+Response bắt buộc có runId UUID, message string, steps AgentStep[], sources ChatSource[] và kind. conversationId, interactionId, interactionStatus, interactionChoices giữ tùy chọn theo DTO. reply là câu trả lời, clarification có thể có choices gồm id và label, refused và partial có reasonCode và có thể có manualTarget, action_draft bắt buộc có draft. Không đổi field thành status của ChatReply cũ.
+
+Ví dụ minh họa User hỏi tiếp, các ID là dữ liệu giả.
+
+```json
+{
+  "message": "Còn ở Huế thì sao?",
+  "conversationId": "51740a31-a3c5-472a-9ad9-3c19aab4adce",
+  "clientMessageId": "66711a59-ab3b-45a4-90ea-9b2deb334651",
+  "history": []
+}
+```
+
+Một response hợp lệ về cấu trúc khi cần làm rõ, không giả định model chắc chắn chọn nhánh này.
+
+```json
+{
+  "kind": "clarification",
+  "runId": "aaeb89f0-7532-42a2-b49b-9105a9ea0e1c",
+  "conversationId": "51740a31-a3c5-472a-9ad9-3c19aab4adce",
+  "message": "Bạn muốn tìm dự án ở Huế hay hỏi về một dự án cụ thể?",
+  "steps": [],
+  "sources": []
+}
+```
+
+Ví dụ Guest truyền lịch sử đã lọc.
+
+```json
+{
+  "message": "Còn đổi mật khẩu thì sao?",
+  "history": [
+    {"role": "user", "content": "Đăng nhập ở đâu?"},
+    {"role": "assistant", "content": "Bạn chọn Đăng nhập trên trang chủ."}
+  ]
+}
+```
+
+Lỗi tiêu biểu giữ nguyên gồm 400 BAD_REQUEST, 401 khi API yêu cầu phiên mà chưa xác thực, 403 USER_REQUIRED, 404 AGENT_CONVERSATION_NOT_FOUND hoặc AGENT_DRAFT_NOT_FOUND, 409 AGENT_MESSAGE_PENDING, AGENT_MESSAGE_CONFLICT, AGENT_MESSAGE_FINISHED hoặc AGENT_INTERACTION_CHANGED. Giữ cách ánh xạ lỗi Guard thành 503 AGENT_GUARD_UNAVAILABLE trong runAgent, phân biệt timeout Agent với client hủy kết nối. Không ghi response lần hai sau khi đóng kết nối. BLOCK và CLARIFY là kết quả nghiệp vụ HTTP 200.
+
+```json
+{
+  "error": {
+    "code": "AGENT_MESSAGE_CONFLICT",
+    "message": "Mã gửi đã dùng cho tin khác."
+  }
+}
+```
+
+**Giai đoạn 2** · Kiểm tra client ngoài repo và lịch chuyển đổi trước khi triển khai chung. Caller cần dùng kind/message/runId của Agent thay cho status/reply/x-chat-run-id của RAG cũ.
+
+
 ## Chuẩn hóa địa điểm dự án · SCRUM-22/23 và SCRUM-32/33
 
 Đã đồng bộ yêu cầu địa chỉ với [SRS v2.1](SRS/GomNang_SRS_v2.1_2026-12-09.docx) ngày 10/12/2026 tại DA-02–DA-05, DA-08, DA-13, dữ liệu dự án, API, Agent và các tiêu chí AC-SRS-03/06/14.

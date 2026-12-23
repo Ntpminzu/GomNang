@@ -3,7 +3,7 @@ import { startLocalServers, stopLocalServers } from './local-servers.ts'
 import { E2E_PASSWORD } from './fixtures.ts'
 import type { AdminAiActivityPage } from '@gomnang/domain/ai-usage.ts'
 
-test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers() })
+test.beforeAll(async () => { test.setTimeout(120_000); await startLocalServers({ agent: true }) })
 test.afterAll(stopLocalServers)
 async function login(page: Page, email = 'admin@e2e.test', home = '/admin') {
   await page.goto('/login')
@@ -17,14 +17,14 @@ async function recordUserChat(page: Page, message: string) {
   const login = await page.request.post('/api/auth/login', { data: { email: 'khanh@gomnang.test', password: E2E_PASSWORD } })
   expect(login.ok()).toBe(true)
   const { token } = await login.json()
-  const reply = await page.request.post('/api/chat', { headers: { authorization: 'Bearer ' + token }, data: { message, history: [] } })
+  const reply = await page.request.post('/api/agent/chat', { headers: { authorization: 'Bearer ' + token }, data: { message, history: [] } })
   expect(reply.ok()).toBe(true)
   return reply
 }
 
 test('admin sees Guard columns and missing legacy measurements', async ({ page }) => {
-  const reply = await page.request.post('/api/chat', { data: { message: 'Cho tôi email của An.', history: [] } })
-  expect((await reply.json()).status).toBe('clarification')
+  const reply = await page.request.post('/api/agent/chat', { data: { message: 'Cho tôi email của An.', history: [] } })
+  expect((await reply.json()).kind).toBe('clarification')
   await login(page); await page.goto('/admin/ai-usage')
   await expect(page.getByRole('columnheader', { name: 'Classifier' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'Judge' })).toBeVisible()
@@ -36,7 +36,7 @@ test('admin filters activity, retries a failed load and uses the mobile layout',
   await recordUserChat(page, 'Cách tạo dự án?')
   await page.goto('/admin/ai-usage')
   await expect(page.getByRole('heading', { name: 'Hoạt động gần đây' })).toBeVisible()
-  await page.getByLabel('Loại hoạt động').selectOption('rag')
+  await page.getByLabel('Loại hoạt động').selectOption('agent')
   await expect(page.getByRole('button', { name: 'Cách tạo dự án?' }).first()).toBeVisible()
   await page.setViewportSize({ width: 1920, height: 1000 })
   const table = page.getByRole('table')
@@ -69,8 +69,6 @@ test('admin filters activity, retries a failed load and uses the mobile layout',
 })
 test('admin opens the RAG request and sees its reply', async ({ page }) => {
   await login(page)
-  const reply = await recordUserChat(page, 'Xin chào!')
-  expect((await reply.json()).reasonCode).toBe('GREETING')
   await page.goto('/admin/ai-usage')
   await page.getByRole('button', { name: 'Xin chào!', exact: true }).first().click()
   const dialog = page.getByRole('dialog')

@@ -37,13 +37,19 @@ test('classifier downtime only affects chat and recovers next request without ba
   }, DEFAULT_GUARD_RUNTIME)
   const server = createApp({ db: opened.db, secret: new TextEncoder().encode('test-only-secret-01234567890123456789'), devLoginEnabled: false, today: () => '2026-11-03', chatGuard: guard,
     chatEmbedder: { ...fixtureEmbedder, async embedQuery() { embeddings++; throw new Error('must not run') } },
+    agent: { name: 'fixture', timeoutMs: 5000, model: { async next() { generations++; throw new Error('unexpected generation') } } },
     chatModel: { name: 'fixture', client: { async complete() { generations++; return fixtureCompletion('') } } },
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
-  const chat = () => fetch(base + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: 'Email trong tài khoản của An?', history: [] }) })
+  const chat = () => fetch(base + '/api/agent/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: 'Email trong tài khoản của An?', history: [] }) })
   try {
     assert.equal((await fetch(base + '/health')).status, 200)
+    for (const [method, path] of [['GET', '/api/chat/model'], ['POST', '/api/chat']]) {
+      const retired = await fetch(base + path, { method })
+      assert.equal(retired.status, 404)
+      assert.equal((await retired.json() as {error:{code:string}}).error.code, 'NOT_FOUND')
+    }
     const down = await chat(); assert.equal(down.status, 503); assert.equal(judges, 0)
     ready = true
     const recovered = await chat(); assert.equal(recovered.status, 200); assert.equal((await recovered.json() as { reasonCode: string }).reasonCode, 'PRIVATE_DATA_REQUEST')

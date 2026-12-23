@@ -10,7 +10,7 @@ if(corpus.version!==patch.base)throw new Error('Unexpected corpus version')
 const cases=corpus.cases.filter(c=>c.split==='calibration').map(c=>({...c,expected:patch.changes[c.id]??c.expected}))
 if(cases.length!==60||Object.keys(patch.changes).some(id=>!cases.some(c=>c.id===id)))throw new Error('Unexpected calibration IDs')
 const withLocation = process.argv.includes('--with-location')
-const agentUser = process.argv.includes('--agent-user')
+
 const labelsArg = process.argv.indexOf('--labels')
 const labelsVersion = labelsArg === -1 ? 'v2' : process.argv[labelsArg + 1]
 if (!['v2', 'v10'].includes(labelsVersion)) throw new Error('Unknown calibration labels')
@@ -26,11 +26,9 @@ if (location && (locationCases.length === 0 || locationCases.some(c => c.split !
   locationCases.some(c => corpus.cases.some(existing => existing.family === c.family)))) {
   throw new Error('Invalid location calibration extension')
 }
-const freeze=read('calibration-freeze.json')
 const baselineArtifact = scopedLabels && withLocation
-  ? agentUser ? 'eval-calibration-labels-v2-location-v1-pipeline-auto-agent-user-2026-12-10T03-55-10-750Z.json'
-    : 'eval-calibration-labels-v2-location-v1-pipeline-auto-2026-12-10T03-55-49-018Z.json'
-  : agentUser ? null : freeze.calibrationArtifact
+  ? 'eval-calibration-labels-v2-location-v1-pipeline-auto-agent-user-2026-12-10T03-55-10-750Z.json'
+  : null
 const baselineRows = baselineArtifact ? new Map(read('results/' + baselineArtifact).rows.map(row => [row.id, row])) : null
 const modelArg = process.argv.indexOf('--judge-model')
 const judgeModel = modelArg === -1 ? undefined : process.argv[modelArg + 1]
@@ -38,12 +36,11 @@ if (modelArg !== -1 && !judgeModel) throw new Error('Missing Judge model')
 const runtime=createEvaluationRuntime('auto', undefined, undefined, judgeModel)
 const rows=[]
 const agentScope = { role: 'user' }
-for (const [index, c] of combined.entries()) {
- const scope = agentUser || index >= cases.length ? agentScope : undefined
- const scopeName = scope ? 'agent-user' : 'chat'
+const scopeName = 'agent-user'
+for (const c of combined) {
  const expected = scopedLabels?.changes[scopeName]?.[c.id] ?? c.expected
- const row = await evaluateCase({ ...c, expected }, 'pipeline', runtime, scope)
- rows.push({ ...row, expectedReason: expected.reasonCode, ...(withLocation || agentUser ? { scope: scopeName } : {}) })
+ const row = await evaluateCase({ ...c, expected }, 'pipeline', runtime, agentScope)
+ rows.push({ ...row, expectedReason: expected.reasonCode, scope: scopeName })
  console.log(JSON.stringify({ id: row.id, expected: row.expected, actual: row.actual, reason: row.reasonCode, error: row.errorCode }))
 }
 const summary=summarizeGuardEval(rows)
@@ -62,10 +59,10 @@ const locationCorpus = location && {
 }
 const modelSuffix = judgeModel ? '-' + judgeModel.replace(':', '-') : ''
 const prefix = 'eval-calibration-labels-' + labelsVersion + (withLocation ? '-location-v1' : '') + '-pipeline-auto' + modelSuffix
-saveGuardReport(agentUser ? prefix + '-agent-user' : prefix, {
+saveGuardReport(prefix + '-agent-user', {
   kind: 'policy-eval', split: 'calibration', mode: 'pipeline', profile: 'auto',
   corpus: manifest, labels: patch, ...(scopedLabels ? { scopedLabels } : {}),
-  ...(agentUser ? { agentScope } : {}), ...(baseline ? { baselineArtifact, baselineRescored: baseline } : {}),
+  agentScope, ...(baseline ? { baselineArtifact, baselineRescored: baseline } : {}),
   ...await evaluationIdentity(runtime), ...(location ? { locationCorpus, groups } : {}), summary, rows,
 })
 console.log(JSON.stringify({ baseline, groups, summary }))

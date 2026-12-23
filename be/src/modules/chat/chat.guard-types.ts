@@ -3,7 +3,7 @@ import type { AgentContext, AgentRole } from '@gomnang/domain/agent.ts'
 import type { ChatCompletion } from './chat.model.ts'
 
 export const GUARD_VERSION = 'gomnang-input-guard-v2'
-export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v10'
+export const JUDGE_PROMPT_VERSION = 'gomnang-guard-judge-v10-agent-v1'
 export const CLASSIFIER_MODEL = 'dangvansam/vietnamese-prompt-injection'
 export const JUDGE_MODEL = 'qwen3:4b'
 export const JUDGE_TEMPLATE_HASHES = {
