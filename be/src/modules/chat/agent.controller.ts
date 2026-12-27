@@ -85,8 +85,12 @@ export function confirm(actions: AgentActionDeps): RequestHandler {
 }
 
 export function chat(
+  // Thay vì mỗi hàm tự khởi tạo model, database và tool, ứng dụng chuẩn bị chúng từ trước rồi truyền vào qua deps.
   deps: agentService.ChatDependencies,
   timeoutMs: number
+  // biến deps chứa các thông tin cần thiết để thực hiện trò chuyện 
+  // vd như runtime : gruad, model, tools, chatDb, selectedDraft, tracking, guardSample, guardScope, guardSession
+  // timeoutMs là thời gian tối đa để chờ phản hồi từ trợ lý
 ): RequestHandler {
   return async (req, res) => {
     const cancel = new AbortController()

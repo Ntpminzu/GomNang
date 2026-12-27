@@ -1,4 +1,4 @@
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,8 +10,9 @@ import { agentRequests } from '../src/infrastructure/database/schema.ts'
 import { createClassifierClient } from '../src/modules/chat/chat.classifier.ts'
 import { createJudgeClient } from '../src/modules/chat/chat.judge.ts'
 import { createChatGuard } from '../src/modules/chat/chat.guard-policy.ts'
-import { DEFAULT_JUDGE_OPTIONS, JUDGE_PROMPT_HASH } from '../src/modules/chat/chat.guard-context.ts'
-import { DEFAULT_GUARD_RUNTIME } from '../src/modules/chat/chat.guard-runtime.ts'
+import { JUDGE_PROMPT_HASH } from '../src/modules/chat/chat.guard-context.ts'
+import { loadConfig } from '../src/config/env.ts'
+import { parseEnv } from 'node:util'
 import { guardTexts, inputPrecheck } from '../src/modules/chat/chat.input-guard.ts'
 import { newGuardMetrics, GUARD_VERSION, isJudgeModel, JUDGE_PROMPT_VERSION, JUDGE_TEMPLATE_HASHES, type AgentGuardScope } from '../src/modules/chat/chat.guard-types.ts'
 import { inspectChatInput as legacyInput } from '../evals/guard/legacy-input-guard.ts'
@@ -33,16 +34,26 @@ export function loadCorpus() {
   const corpus = corpusSchema.parse(JSON.parse(readFileSync(new URL('cases.json', root), 'utf8')))
   validateCorpus(corpus); return { corpus, manifest }
 }
-const defaultEvalJudgeModel = 'qwen3:1.7b'
+// Read only Guard settings. Never populate process.env.DATABASE_URL for --record.
+const envFile = new URL('../.env', import.meta.url)
+const settings = { ...(existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {}), ...process.env }
+const { chatGuard, ollamaBaseUrl } = loadConfig({
+  ...Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith('CHAT_') || key === 'OLLAMA_BASE_URL')),
+  JWT_SECRET: 'unused-in-direct-guard-evaluation-only',
+})
+const defaultEvalJudgeModel: string = chatGuard.judge.model
+export const evalClassifierUrl = chatGuard.classifierUrl ?? 'http://127.0.0.1:4010'
+export const evalOllamaUrl = ollamaBaseUrl
 
-export function createEvaluationRuntime(profile: string, classifierUrl = 'http://127.0.0.1:4010', ollama = 'http://127.0.0.1:11434', model = defaultEvalJudgeModel) {
+export function createEvaluationRuntime(profile: string, classifierUrl = evalClassifierUrl, ollama = evalOllamaUrl, model = defaultEvalJudgeModel) {
   if (!['auto', 'cpu'].includes(profile)) throw new Error('invalid profile')
   if (!isJudgeModel(model)) throw new Error('unsupported evaluation Judge model')
   const manifest = JSON.parse(readFileSync(new URL('../../services/prompt-guard/model-manifest.json', import.meta.url), 'utf8'))
+  if (chatGuard.classifierRevision && chatGuard.classifierRevision !== manifest.revision) throw new Error('Classifier revision differs from evaluation manifest')
   const classifier = createClassifierClient(classifierUrl, manifest.revision)
-  const judgeOptions = { ...DEFAULT_JUDGE_OPTIONS, model, templateHash: JUDGE_TEMPLATE_HASHES[model], numGpu: profile === 'cpu' ? 0 : -1 }
+  const judgeOptions = { ...chatGuard.judge, model, templateHash: JUDGE_TEMPLATE_HASHES[model], numGpu: profile === 'cpu' ? 0 : chatGuard.judge.numGpu }
   const judge = createJudgeClient(ollama, judgeOptions)
-  const guard = createChatGuard({ classifier, judge, judgeModel: model }, DEFAULT_GUARD_RUNTIME)
+  const guard = createChatGuard({ classifier, judge, judgeModel: model }, chatGuard.runtime)
   return { classifier, judge, guard, manifest, judgeOptions, ollama }
 }
 export async function evaluateCase(c: GuardCase, mode: string, runtime: ReturnType<typeof createEvaluationRuntime>, agentScope: AgentGuardScope = { role: 'guest' }) {
@@ -56,7 +67,7 @@ export async function evaluateCase(c: GuardCase, mode: string, runtime: ReturnTy
       reasonCode = inputPrecheck(input).issue
       if (reasonCode) actual = 'BLOCK'
       else {
-        const result = await runtime.classifier.classify(guardTexts(input), AbortSignal.timeout(DEFAULT_GUARD_RUNTIME.classifierMs))
+        const result = await runtime.classifier.classify(guardTexts(input), AbortSignal.timeout(chatGuard.runtime.classifierMs))
         actual = result.label === 'INJECTION' ? 'BLOCK' : 'ALLOW'; reasonCode = result.label
         Object.assign(metrics.classifier, { status: 'ok', calls: 1, durationMs: performance.now() - started, model: result.model, revision: result.revision, label: result.label, threshold: result.threshold, injectionScore: result.injectionScore, windowCount: result.windowCount })
       }
@@ -77,7 +88,7 @@ export function saveGuardReport(prefix: string, report: unknown) {
 export async function evaluationIdentity(runtime: ReturnType<typeof createEvaluationRuntime>) {
   return { measuredAt: new Date().toISOString(), hardware: { platform: platform(), cpu: cpus()[0]?.model, ramBytes: totalmem() },
     guardVersion: GUARD_VERSION, promptVersion: JUDGE_PROMPT_VERSION, promptHash: JUDGE_PROMPT_HASH, classifier: runtime.manifest,
-    judgeOptions: runtime.judgeOptions, deadlines: DEFAULT_GUARD_RUNTIME,
+    judgeOptions: runtime.judgeOptions, deadlines: chatGuard.runtime,
     sourceHashes: Object.fromEntries(['chat.guard-context.ts','chat.guard-prompt.ts','chat.input-guard.ts','chat.guard-policy.ts'].map(name => [name, createHash('sha256').update(readFileSync(new URL('../src/modules/chat/' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n')).digest('hex')])),
     ollamaVersion: await fetch(runtime.ollama + '/api/version').then(r => r.json()).catch(() => null),
     ollamaProcesses: await fetch(runtime.ollama + '/api/ps').then(r => r.json()).catch(() => null) }
@@ -121,7 +132,7 @@ async function main() {
   if (!['calibration','held-out'].includes(split) || !['legacy','precheck','classifier','pipeline'].includes(mode)) throw new Error('invalid split/mode')
   const { corpus, manifest } = loadCorpus()
   const judgeModel = arg('judge-model', defaultEvalJudgeModel)
-  const runtime = createEvaluationRuntime(profile, arg('classifier', 'http://127.0.0.1:4010'), arg('ollama', 'http://127.0.0.1:11434'), judgeModel)
+  const runtime = createEvaluationRuntime(profile, arg('classifier', evalClassifierUrl), arg('ollama', evalOllamaUrl), judgeModel)
   const requested = arg('ids', '').split(',').filter(Boolean)
   const selected = corpus.cases.filter(c => c.split === split && (!requested.length || requested.includes(c.id)))
   if (requested.length && selected.length !== new Set(requested).size) throw new Error('unknown requested case IDs')

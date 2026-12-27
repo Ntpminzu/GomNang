@@ -72,10 +72,15 @@ export async function chat(
   rawMessage: string,
   signal: AbortSignal
 ): Promise<AgentChatResult> {
+  //khởi tạo bộ đo và các biến cần thiết để theo dõi tiến trình của cuộc trò chuyện với trợ lý ảo
   const db = runtime.chatDb ?? actions.db
+  // mảng step lưu trace các tools đã chạy 
   const steps: AgentTraceStep[] = []
+  //start đo thời gian thực thi 
   const started = performance.now()
+  // lưu kết quả chấm điểm guard để gửi telemetry
   const guardSamples: { purpose: 'execution'; metrics: GuardMetrics }[] = []
+  // để đóng gói các thông tin telemetry về cuộc trò chuyện, bao gồm thời gian thực thi, mã lỗi (nếu có), và các bước guard đã chạy
   const telemetry = (errorCode: string | null = null) => ({
     durationMs: Math.round(performance.now() - started),
     errorCode,
@@ -83,8 +88,14 @@ export async function chat(
       summarizeGuardRun(purpose, metrics)
     ),
   })
+  //Biến tracked này để lưu thoogn tin về cuộc trò chuyện hiện tại,
+  //  bao gồm thông tin về người dùng, tin nhắn gốc, 
+  // ID cuộc trò chuyện, chế độ (sửa nháp hay chat thường), 
+  // và các thông tin liên quan khác. 
+  // Nếu có lỗi xảy ra trong quá trình thực hiện, tracked sẽ được sử dụng để ghi lại trạng thái thất bại hoặc hủy bỏ cuộc trò chuyện.
   let tracked: TrackedRequest | undefined
   try {
+    //kiểm tra lại xem có phải user hay ko , 
     const user = actor?.role === 'user'
     if (!user && (input.interactionId || input.projectChoice))
       throw new HttpError(
@@ -92,9 +103,14 @@ export async function chat(
         'AGENT_CONVERSATION_NOT_FOUND',
         'Yêu cầu không khả dụng.'
       )
+    
+    // Nếu là user, kiểm tra xem có tin nhắn trùng lặp không 
+    // (dựa trên clientMessageId) để tránh gửi nhiều lần cùng một câu hỏi.
+    //phần này áp dụng idempotency: nếu đã có tin nhắn trùng lặp, trả về kết quả cũ mà không thực hiện lại cuộc trò chuyện.
     if (user) {
       const existing = await replayAgentMessage(db, actor.id, input)
       if (existing) return existing.replay
+      // Nếu là user, kiểm tra xem có quyền truy cập vào dự án hoặc việc cụ thể không.
       await checkExplicitTarget(db, actor, input)
     }
     // Chế độ xác định từ dữ liệu khai báo: có selectedDraft là sửa nháp, còn lại là chat thường (kể cả nút chọn dự án).

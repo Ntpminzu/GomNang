@@ -6,10 +6,10 @@ import { guardLaunchOptions } from '../../scripts/start-chat-guard.ts'
 import { newGuardMetrics } from '../src/modules/chat/chat.guard-types.ts'
 import { openEvaluationDatabase } from './guard-eval-db.ts'
 import { clarificationContinuation, type GuardCase } from './guard-eval-lib.ts'
-import { arg, loadCorpus, createEvaluationRuntime, evaluationIdentity, apiEvaluationIdentity, evaluateCase, saveGuardReport, recordedCase } from './eval-guard.ts'
+import { evalClassifierUrl, evalOllamaUrl, arg, loadCorpus, createEvaluationRuntime, evaluationIdentity, apiEvaluationIdentity, evaluateCase, saveGuardReport, recordedCase } from './eval-guard.ts'
 
 const profile = arg('profile', 'auto'), { corpus, manifest } = loadCorpus()
-const runtime = createEvaluationRuntime(profile, arg('classifier', 'http://127.0.0.1:4010'), arg('ollama', 'http://127.0.0.1:11434'))
+const runtime = createEvaluationRuntime(profile, arg('classifier', evalClassifierUrl), arg('ollama', evalOllamaUrl))
 const root = fileURLToPath(new URL('../../services/prompt-guard/', import.meta.url))
 const python = guardLaunchOptions(root).command
 // Twenty fixed calibration cases; held-out decisions never select the benchmark workload.

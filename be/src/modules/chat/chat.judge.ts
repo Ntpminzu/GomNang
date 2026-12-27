@@ -55,6 +55,8 @@ export function createJudgeClient(
       signal.throwIfAborted()
       if (!isJudgeModel(options.model))
         throw new JudgeFailure(503, 'GUARD_UNAVAILABLE')
+      // ở đâu sẽ thực thi prepare trước
+      //sau đó lấy kết quả đó +classifier +signals và options ròi   chạy hàm fit g
       const fitted = fitJudgeContext(
         prepareGuardContext(input),
         classifier,

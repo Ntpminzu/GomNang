@@ -59,16 +59,24 @@ export function createChatGuard(
   const admission = guardAdmission(options)
   return {
     async evaluate(input, metrics, parent) {
+      // bắt đầu sẽ tạo biên đến thời gian và deadline cho cả 3 gruad
+      // start đo tgian 
+      // deadline là tgian tối đa cho 3 tầng ( 70s) parent là biến signal để hủy 
+      // 1 trong 2 điều kiện xảy ra thì sẽ hủy cả 3 tầng guard
       const started = performance.now()
       const deadline = guardDeadline(options.totalMs, parent)
       let release: (() => void) | undefined
+      //còn cái này để đo tgian riêng cho classifier và judge, nếu quá tgian thì sẽ hủy tầng đó nhưng vẫn cho phép tầng còn lại chạy tiếp
       async function stage<T>(
         phase: GuardMetrics['classifier'] | GuardMetrics['judge'],
         ms: number,
         call: (signal: AbortSignal) => Promise<T>
+        //đây là phần dùng cho  2 tầng kia
       ): Promise<T> {
         const began = performance.now()
+        //timer con nối với cái deadline tổng ,1 trong 3 hủy thì cái con hủy ngay  
         const child = guardDeadline(ms, deadline.signal)
+        //đếm số lần gọi ở mỗi tầng , phân biệt 0 với 1 để xem tầng đó đc gọi chưa
         phase.calls++
         try {
           const value = await withAbort(child.signal, () => call(child.signal))
@@ -137,11 +145,13 @@ export function createChatGuard(
           classifier.label === 'INJECTION' && verdict.decision === 'ALLOW'
         return result
       }
-
+      //bắt đầu dô tầng ở đây
       // Kiểm tra bí mật trước khi chiếm slot. Classifier chỉ cung cấp tín hiệu cho Judge.
       try {
         deadline.signal.throwIfAborted()
+        //tạo biến đếm tgian cho riêng tầng này 
         const preStarted = performance.now()
+        //
         const texts = guardTexts(input)
         const precheck = inputPrecheck(input, texts)
         Object.assign(metrics.precheck, {

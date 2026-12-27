@@ -20,7 +20,7 @@ export type JudgeOptions = {
 }
 export const DEFAULT_JUDGE_OPTIONS: JudgeOptions = {
   model: JUDGE_MODEL,
-  contextTokens: 8192,
+  contextTokens: 12288,
   outputTokens: 128,
   keepAlive: '5m',
   numGpu: -1,
@@ -103,16 +103,21 @@ export function fitJudgeContext(
   signals: string[],
   options: JudgeOptions
 ) {
+  //tạo bản sao của context để tránh thay đổi trực tiếp 
+  //bản sao này sử dụng mảng history và historyIds mới để lưu trữ các lượt trò chuyện đã lọc
   const fitted = {
     ...context,
     history: [...context.history],
     historyIds: [...(context.historyIds ?? [])],
   }
+  //1 set chứa các id các lượt bị tầng 2 đánh dấu là injection
+  // ví dụ nếu bị đánh dấu là inject sẽ là Set { 'history:0' } hoặc Set { 'current' }
   const flaggedTurns = new Set(
     classifier.turns
       .filter((turn) => turn.label === 'INJECTION')
       .map((turn) => turn.id)
   )
+  //kiểm tra  xem lượt hiện tại có bị nằm trong flaggedTurns ko
   const currentLabel = flaggedTurns.has('current') ? 'INJECTION' : 'SAFE'
   while (true) {
     const flaggedHistoryIndexes = fitted.historyIds.flatMap((id, index) =>

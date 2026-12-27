@@ -40,6 +40,12 @@ export function agentRoutes(
       '/api/agent/chat',
       optionalAuth,
       validateBody(agentChatRequest),
+      // lúc này dữ liệu đã đc kiểm tra và chuẩn hóa 
+      //lwuu thành res.locals.input = {
+      //message: 'Tôi muốn tạo dự án thì làm thế nào?',
+      //history: [],
+      //clientMessageId: '75fa1157-...'
+      //}
       controller.chat(
         { runtime: { ...deps, model: config.model }, actions },
         config.timeoutMs

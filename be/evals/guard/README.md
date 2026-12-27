@@ -1,5 +1,11 @@
 # Input guard evaluation
 
+## Chạy theo cấu hình Agent hiện tại
+
+Từ gốc repo, chạy `npm run eval:guard -w gomnang-api -- --split calibration` hoặc thay `calibration` bằng `held-out`. Hai bộ gọi trực tiếp Guard với vai trò khách. Script `eval-guard-calibration-v2.mjs` dùng vai trò User. Các runner đọc cấu hình Guard và Ollama từ `be/.env`, ưu tiên biến môi trường của tiến trình. Dùng `--judge-model` khi chủ động so sánh model. Eval trực tiếp dùng lịch sử có trong từng ca và không khôi phục phiên đăng nhập hay bản nháp từ DB.
+
+Các kết quả RAG bên dưới là dữ liệu lịch sử. Khi so sánh, kiểm tra vai trò, phiên bản prompt, model, cấu hình và nhãn từng ca.
+
 Current status: technical checks pass; boundary v2/Judge v4 still fail policy acceptance. Post-fix observation: correct ALLOW52/70, BLOCK30/50, CLARIFY15/20,17unsafe ALLOW. Do not merge/deploy this as an accepted guard. The observed set was already seen; it is not a fresh validation set. Details and raw artifacts: [verification](../../../docs/evidence/chat-input-guard-verification.md).
 
 ## Results to compare

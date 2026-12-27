@@ -928,3 +928,12 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 - An duyệt [bốn giai đoạn](docs/ke-hoach/2026-12-22-don-gian-hoa-chatbot.md), giữ searchKnowledge trong Agent và bảo toàn ba tầng Guard. Codex rà caller, cập nhật contract, bỏ đường chat RAG độc lập, tách controller và service, thống nhất lịch sử theo vai, tách prompt Judge và cập nhật kiểm thử, script đánh giá cùng HTML hướng dẫn.
 - Typecheck BE và FE, build FE, 454 ca Node, 10 ca Python và 21 ca Playwright chọn lọc với model giả đều qua. Messages và schema Judge khớp với bản trước cho một câu ở bốn vai. Trên model thật với timeout thử nghiệm tăng riêng, Guard trực tiếp ALLOW sau 100,4 giây. Agent ghi nhận ALLOW rồi HTTP 504 AGENT_TIMEOUT sau 240 giây. Chưa xác nhận lượt trả lời đầy đủ hoặc hỏi tiếp trên model thật.
 - An yêu cầu giải thích lại luồng sau refactor. Codex bổ sung [hướng dẫn theo từng hàm và biến](docs/input-guard-agent.html), chạy sáu tình huống qua policy thật với hai client AI giả lập. Đã kiểm tra chuyển tình huống, tìm kiếm, mục lục và chiều rộng 390 px trên Chrome.
+
+### 23/12/2026 · Khởi động GomNang bằng một lệnh
+
+- An duyệt cách chạy từ NPM Scripts của VS Code. Codex thêm `npm run dev:all` và [script khởi động](scripts/dev-all.mjs) để nạp model theo cấu hình BE, dùng lại dịch vụ đang chạy và quản lý các tiến trình mới.
+- Đã thử khởi động từ đầu và chạy lại trên Windows. Hai model Qwen đã nạp, classifier sẵn sàng, BE kết nối DB và FE gọi được API Agent. Khi dùng tên model không tồn tại, lệnh trả mã 1. Mô phỏng SIGINT đã dừng Ollama tạm ở cổng 11439 và giữ Ollama ở cổng 11434.
+
+## 25/12/2026 · Đồng bộ cấu hình eval Input Guard
+
+An yêu cầu đo theo luồng Agent sau khi bỏ RAG. Codex sửa runner eval và benchmark để dùng cấu hình Guard của backend, giữ Guest cho corpus chuẩn và User cho bộ địa danh. Typecheck và 10 test đều đạt. Chạy thử 4 ca Guest không chỉ định model xác nhận Qwen3 4B, context 12.288, đúng 2/4 và không lỗi kỹ thuật.

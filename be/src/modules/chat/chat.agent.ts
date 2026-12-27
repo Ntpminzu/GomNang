@@ -58,6 +58,7 @@ export async function runAgent(
     steps,
     sources: [] as ChatSource[],
   }
+  // các bước ở trên là chuẩn bị thêm dữ liệu cho gruad
   const result = (value: AgentChatResult) => agentChatResult.parse(value)
   const agentScope: AgentGuardScope = {
     ...(deps.guardScope &&
@@ -79,6 +80,7 @@ export async function runAgent(
   }
   const metrics = newGuardMetrics()
   deps.guardSample?.('execution', metrics)
+  // Lúc này là hoàn tất việc chuẩn bị dữ liệu cho gruad và bắt đầu chạy guard để kiểm tra dữ liệu đầu vào
   let guard
   try {
     guard = await withAbort(signal, () =>

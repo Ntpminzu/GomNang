@@ -351,6 +351,7 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
       return
     const controller = new AbortController()
     pending.current = controller
+    // biến lưu trữ các giá trị trước khi gửi tin nhắn, để có thể khôi phục lại nếu cần
     const previousTyped = draft
     const selectedDraft = retry
       ? retry.selectedDraft
@@ -363,9 +364,13 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
             ? { id: localDraft.id, version: localDraft.version }
             : undefined
         : undefined
+      // đoạn ở trên là kiểm tra xem đây là phải đoạn chat bth của user ko
+      //kiểm tra xem user có đang chỉnh sửa bản nháp hay ko, nếu có thì lấy id và version của bản nháp đó
     const ordinaryUserTurn = isUser && !selectedDraft
     if (ordinaryUserTurn) {
+      // hủy các request đang chờ xử lý, ví dụ như tải lịch sử chat hoặc xác nhận bản nháp
       historyAbort.current?.abort()
+      // xóa các lựa chọn đang chờ phản hồi từ trợ lý, ví dụ như các câu hỏi yêu cầu xác nhận
       setActiveClarification(null)
     }
     if (!projectChoice) setDraft('')
@@ -382,6 +387,7 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
             (screenProject && isUser
               ? { kind: 'project', projectId: screenProject }
               : undefined))
+      //tạo một chuỗi JSON từ các giá trị quan trọng của tin nhắn, bao gồm nội dung tin nhắn, id của cuộc trò chuyện, bản nháp được chọn, lựa chọn dự án và ngữ cảnh hiệu quả. Chuỗi này được sử dụng để xác định xem tin nhắn hiện tại có giống với tin nhắn trước đó hay không, nhằm tránh gửi lại cùng một tin nhắn nhiều lần.
       const signature = JSON.stringify([
         message.trim(),
         conversationId ?? null,
@@ -404,6 +410,7 @@ export function ChatWidget({ contextualOnly = false }: { contextualOnly?: boolea
           ...(isUser ? { clientMessageId: crypto.randomUUID() } : {}),
         }
       retryKey.current = { signature, request }
+      //bắt đầu gọi api tới be
       const answer = await askAgent(request, controller.signal)
       controller.signal.throwIfAborted()
       setConversationId(answer.conversationId)

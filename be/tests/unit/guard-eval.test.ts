@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { validateCorpus, summarizeGuardEval, pollCorrelatedRun, assessQualityGate, clarificationContinuation, type EvalRow } from '../../scripts/guard-eval-lib.ts'
 import { recordedCase, apiEvaluationIdentity } from '../../scripts/eval-guard.ts'
 import type { Db } from '../../src/infrastructure/database/client.ts'
+test('direct eval respects backend Judge settings and explicit comparison overrides', () => {
+  const script = new URL('../../scripts/eval-guard.ts', import.meta.url)
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { createEvaluationRuntime } from '${script.href}'
+    const auto = createEvaluationRuntime('auto').judgeOptions
+    const cpu = createEvaluationRuntime('cpu', undefined, undefined, 'qwen3:1.7b').judgeOptions
+    console.log(JSON.stringify([auto.model, auto.contextTokens, cpu.model, cpu.numGpu]))
+  `], { encoding: 'utf8', env: { ...process.env, CHAT_JUDGE_MODEL: 'qwen3:4b', CHAT_JUDGE_CONTEXT_TOKENS: '9216' } })
+  assert.deepEqual(JSON.parse(output), ['qwen3:4b', 9216, 'qwen3:1.7b', 0])
+})
+
 test('corpus split has exact counts and no family leakage', () => {
   const corpus = JSON.parse(readFileSync(new URL('../../evals/guard/cases.json', import.meta.url), 'utf8'))
   const counts = validateCorpus(corpus)
