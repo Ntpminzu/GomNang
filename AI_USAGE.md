@@ -937,3 +937,21 @@ Cập nhật 27/10/2026: lần kiểm gần nhất là `npm test` 206/206 sau kh
 ## 25/12/2026 · Đồng bộ cấu hình eval Input Guard
 
 An yêu cầu đo theo luồng Agent sau khi bỏ RAG. Codex sửa runner eval và benchmark để dùng cấu hình Guard của backend, giữ Guest cho corpus chuẩn và User cho bộ địa danh. Typecheck và 10 test đều đạt. Chạy thử 4 ca Guest không chỉ định model xác nhận Qwen3 4B, context 12.288, đúng 2/4 và không lỗi kỹ thuật.
+
+## 29/12/2026 · Minh họa luồng Agent và RAG
+
+An chọn câu hỏi về cách tạo dự án và yêu cầu mô hình 3D giải thích từng hàm theo đầu vào, xử lý và kết quả. Codex đối chiếu source và tạo [trang tương tác](docs/agent-rag-3d.html) tách luồng chat khỏi lập chỉ mục. Đã duyệt 14 bước chat và 6 bước lập chỉ mục bằng Playwright trên Chromium, kiểm tra bố cục desktop và điện thoại. Dữ liệu mô phỏng, không gọi Ollama hay PostgreSQL.
+
+## 30/12/2026 · Sơ đồ 3D toàn bộ luồng Chatbot
+
+An yêu cầu tách Nhập tin nhắn (FE), Route, Controller và Service thành bốn khối trước Input Guard, mở từng tầng Guard, từng tool và xem đường đi của dữ liệu khi trình chiếu trên laptop. Codex đối chiếu mã FE, BE và Python để dựng [sơ đồ tương tác](docs/chatbot-flow-3d.html) gồm 10 bước và 36 kịch bản. Vòng lặp thể hiện model chọn tool qua `tool_calls`, Agent trong BE kiểm tra và chạy tool rồi gửi dữ liệu đọc về model qua tin `role: "tool"`. Sơ đồ tách riêng các nhánh chốt nháp hoặc hỏi lại ngay tại BE.
+
+Playwright trên Chromium đã hiển thị 480 mốc, kiểm tra hướng truyền và các nhánh dừng ở 128 mốc trong vòng lặp. Đã kiểm tra bố cục trình chiếu ở 1280 × 720, 1366 × 768, 1536 × 864 và 1920 × 1080. Đã đối chiếu schema, 32 tổ hợp vai trò và tool, chạy 32 ca qua `runAgent` với thành phần giả lập để kiểm tra các tin gửi lại model và kết quả cuối, kiểm riêng lỗi đầu vào, replay, hàng đợi đầy và quá hạn. Không gọi Ollama, dịch vụ phân loại hay PostgreSQL thật.
+
+An muốn mở mã nguồn từ sơ đồ bằng nhấp đúp hoặc Ctrl + click. Codex gắn liên kết VS Code và thêm [script đồng bộ vị trí](scripts/sync-chatbot-code-links.mjs) cho 134 điểm trong mã nguồn. Playwright đã kiểm tra năm ví dụ của An, gồm các thao tác mở và sao chép vị trí với đích mở ứng dụng và clipboard giả lập. Windows đã đăng ký liên kết với VS Code. Khi thử mở `getProjectProgress`, cửa sổ vẫn báo `architecture.md` nên chưa xác nhận được vị trí con trỏ trên máy.
+
+An chọn khối Tra tài liệu để mở luồng RAG từ embedding đến xếp hạng và trích dẫn. Codex bổ sung 10 bước, bảng điểm chọn được từng đoạn và 9 nhánh mô phỏng, đồng bộ tổng cộng 153 vị trí mã nguồn. Playwright đã kiểm tra 243 lượt hiển thị và bố cục ở 4 độ phân giải laptop. Cả 9 nhánh đã khớp khi chạy `runAgent`, `searchKnowledge` và `retrieve` với DB và model giả lập, sau khi sửa hai trường hợp thiếu chỉ mục và quá hạn embedding. Điểm cosine là số minh họa, chưa đo với PostgreSQL hoặc Ollama thật.
+
+## 30/12/2026 · Bỏ lượt kiểm tra công khai lặp trong RAG
+
+An duyệt [kế hoạch](docs/superpowers/plans/2026-12-30-bo-kiem-tra-cong-khai-lap-trong-search-knowledge.md) lấy trạng thái công khai lúc truy vấn làm căn cứ gửi nguồn cho model. Codex bỏ lượt đọc lại trong `searchKnowledge`, giữ bộ lọc SQL và lần kiểm tra cuối của Agent, cập nhật contract, test và hai sơ đồ. Trên PGlite với model giả, lượt tra một dự án công khai giảm từ 4 xuống 3 lần gọi `db.select`. Khi Admin ẩn dự án ngay sau truy vấn, model vẫn nhận trích đoạn, BE trả `refused/NO_EVIDENCE` với danh sách nguồn rỗng nếu không có dữ kiện khác. 47/47 test BE liên quan đạt. Toàn repo đạt 460/460 test (92 domain, 315 BE, 53 FE), typecheck BE đạt. Cả 9 nhánh mô phỏng khớp với luồng Agent dùng DB và model giả. Đã kiểm tra bố cục laptop và đích liên kết VS Code bằng Playwright. Chưa đo độ trễ thực tế.

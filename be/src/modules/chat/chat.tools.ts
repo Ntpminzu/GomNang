@@ -15,7 +15,6 @@ import * as contributions from '../contributions/contributions.repository.ts'
 import * as verification from '../verification/verification.repository.ts'
 import { listProjects } from '../projects/projects.service.ts'
 import { filterSafeChatSources, type IndexedChatSource } from './chat.guard.ts'
-import { sourcesStillPublic } from './chat.repository.ts'
 import { retrieve } from './chat.retrieval.ts'
 import type { ChatEmbedder } from './chat.embedding.ts'
 import type { AgentGuardScope } from './chat.guard-types.ts'
@@ -140,7 +139,6 @@ export function createReadTools(deps: { db: Db; chatDb: Db; embedder: ChatEmbedd
       const candidates = await retrieve(deps.chatDb, deps.embedder, query, undefined, undefined, signal)
       const { sources } = filterSafeChatSources(candidates)
       const selected = candidates.filter(item => sources.some(source => source.id === item.id))
-      if (!await sourcesStillPublic(deps.chatDb, selected)) return { data: [], count: 0 }
       return { data: sources, sources, indexedSources: selected, count: sources.length }
     },
     async findProjects({ keyword: q, location, needKind }, _input, _actor, signal) {

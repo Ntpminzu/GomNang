@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gom Nắng · Agent & RAG 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182541;font:15px/1.55 "Segoe UI",Arial,sans-serif;--purple:#6444dc;--border:#dce1ee}button,select{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--border);background:white;border-radius:10px;padding:8px 13px;font-weight:600}button:hover:not(:disabled),select:hover{background:#eeeaff;color:#5134be}button:disabled{opacity:.38;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #a495ff}header,.row,nav,.controls,.tabs{display:flex;align-items:center;gap:10px}header{padding:14px 3%;background:white;border-bottom:1px solid var(--border);justify-content:space-between}header strong{font-size:20px;letter-spacing:-.7px}header svg{width:37px;height:37px}.sep{color:#a6afc4;margin:0 6px}.muted,small{color:#596887}.switch{background:#f0f2f8;border-radius:12px;padding:4px;gap:2px}.switch button,.tabs button{background:none;border:0;padding:7px 14px;color:#586682}.switch .on{background:white;color:var(--purple);box-shadow:0 2px 6px #1f285416}
+main{width:95%;margin:20px auto;max-width:1640px}.intro{justify-content:space-between;gap:16px;margin:0 0 16px}h1,h2,p{margin:0}h1{font-size:clamp(22px,2vw,31px);letter-spacing:-.9px}#question{font-size:15px;color:#485b7b}.badge{border-radius:30px;padding:5px 11px;font-size:12px;font-weight:650;color:#4a389d;background:#eeeaff;white-space:nowrap}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,30vw,460px);gap:16px}.panel{border:1px solid var(--border);border-radius:20px;background:white;box-shadow:0 6px 22px #25386006;overflow:hidden}.left{display:flex;flex-direction:column}.stage{position:relative;flex:1;min-height:470px;background:radial-gradient(ellipse at center,#fff 0%,#f1f4ff 88%);overflow:hidden}canvas{display:block;position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}.scenehead{position:absolute;top:14px;left:16px;right:16px;justify-content:space-between;pointer-events:none;font-size:13px;color:#566683}.scenehead button{pointer-events:auto;padding:4px 11px;height:33px;font-size:15px}.scenehead .row{gap:4px}.legend{display:flex;position:absolute;bottom:12px;left:0;right:0;justify-content:center;gap:20px;font-size:12px;color:#4c5976;pointer-events:none}.legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dot);margin-right:6px}
+footer{border-top:1px solid var(--border);padding:17px 22px}.controls{justify-content:space-between;flex-wrap:wrap}.primary{background:var(--purple);color:white;border-color:var(--purple)}#play{min-width:105px}#meter{display:flex;gap:4px;margin-bottom:15px}#meter button{flex:1;border:0;padding:0;background:#e7eaf4;height:9px;border-radius:4px}#meter button.past{background:#aaa0ee}#meter button.current{background:var(--purple);box-shadow:0 0 0 3px #e9e5ff}#num{font:600 14px Consolas,monospace;white-space:nowrap}#speed{font-size:13px;padding:9px}
+aside{padding:20px;min-width:0;height:clamp(605px,calc(100vh - 196px),890px);display:flex;flex-direction:column}#jump{width:100%;font-size:14px}#path{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--purple);margin:13px 0 4px}h2{font-size:23px;line-height:1.27;letter-spacing:-.5px}#goal{margin:7px 0 10px;color:#445473}.tabs{border-bottom:1px solid var(--border);gap:12px}.tabs button{padding:8px 0;border-radius:0;font-size:14px;border-bottom:3px solid transparent}.tabs .on{border-color:var(--purple);color:var(--purple)}article{overflow:auto;flex:1;padding:0 4px 10px 0;scrollbar-width:thin}h3{font-size:12px;letter-spacing:.7px;text-transform:uppercase;margin:10px 0 4px;color:#566580}pre{font:13px/1.55 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5fb;padding:9px 12px;border-radius:10px;margin:0}pre.out{background:#e6faf5;color:#075951}#src{display:block;font:13px Consolas,monospace;color:#5234bf;padding-top:12px;border-top:1px solid var(--border);overflow-wrap:anywhere}#tip{font-size:12px;color:#667391;margin-top:10px}.bubble{border-radius:14px;background:#eff2fb;padding:12px;font-size:14px;margin:12px 0}.bubble a{color:#543acd}.bubble.me{background:#6345d4;color:white;margin-left:12%}
+@media(max-width:980px){.layout{grid-template-columns:1fr}aside{height:auto}article{overflow:visible}.stage{min-height:540px}.desktop{display:none}}@media(max-width:600px){header{flex-wrap:wrap;padding:10px 14px}header strong{font-size:17px}.switch{width:100%}.switch button{flex:1;font-size:14px;padding:6px}main{margin:12px auto}.intro{margin-left:5px}.badge{display:none}.stage{min-height:435px}.legend{gap:10px;font-size:11px}.scenehead{left:9px;right:9px;font-size:11px}footer{padding:12px}.controls,.controls .row{gap:5px}.controls button,#speed{padding:7px;font-size:13px}#play{min-width:79px}#num{font-size:12px}aside{padding:15px}#meter{gap:3px}#question{font-size:14px}}
+</style>
+<header>
+<div class="row"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#fff1cb"/><circle cx="20" cy="20" r="8" fill="#ff9a1d"/><path d="M20 4v4m0 24v4M4 20h4m24 0h4M9 9l3 3m16 16 3 3M9 31l3-3m16-16 3-3" stroke="#f68b14" stroke-width="3" stroke-linecap="round"/></svg><strong>Gom Nắng</strong><span class="desktop sep">/</span><span class="muted desktop">Bên trong chatbot AI</span></div>
+<nav class="switch"><button id="chat">Luồng chat</button><button id="indexing">Tạo chỉ mục</button></nav>
+</header>
+<main>
+<div class="row intro"><div><h1 id="title"></h1><p id="question"></p></div><div class="badge">Mô phỏng 3D · Dữ liệu minh họa</div></div>
+<div class="layout">
+<section class="panel left">
+<div class="stage">
+<canvas id="scene" aria-label="Sơ đồ 3D. Kéo để xoay, chọn một khối để xem bước liên quan."></canvas>
+<div class="scenehead row"><span>Kéo để xoay · Chọn khối để xem</span><div class="row"><button id="minus" aria-label="Thu nhỏ">−</button><button id="plus" aria-label="Phóng to">+</button><button id="reset" title="Đặt lại góc nhìn">↺ Góc đầu</button></div></div>
+<div class="legend"><span style="--dot:#6c4ae6">Đang chạy</span><span style="--dot:#0d9c91">Đã đi qua</span><span style="--dot:#9aa8c6">Chưa chạy</span></div>
+</div>
+<footer><div id="meter"></div>
+<div class="controls"><div class="row"><button id="prev" title="Mũi tên trái">‹ Trước</button><button id="play" class="primary">▶ Chạy</button><button id="next" title="Mũi tên phải">Tiếp ›</button></div><div class="row"><span id="num"></span><select id="speed" aria-label="Thời gian mỗi bước"><option value="9000">9 giây</option><option selected value="5500">5,5 giây</option><option value="2500">2,5 giây</option></select></div></div></footer>
+</section>
+<aside class="panel">
+<select id="jump" aria-label="Chọn bước"></select>
+<div id="path"></div><h2 id="name" aria-live="polite"></h2><p id="goal"></p>
+<div class="tabs"><button id="detail">Thực thi</button><button id="memory">messages</button><button id="stats">Số lần gọi</button></div>
+<article id="info"></article>
+<a id="src" title="Mở mã nguồn trong VS Code"></a>
+</aside>
+</div>
+<div id="tip">Mô phỏng theo source GomNang · Chọn từng vạch để nhảy bước. Phím ← → để di chuyển, Space để chạy hoặc dừng. Không gọi model hay database thật.</div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const Q='Tôi muốn tạo dự án thì làm thế nào?',query='cách tạo dự án';
+const guide='Bạn cần đăng nhập trước khi tạo dự án. Trên thanh điều hướng, chọn Tạo dự án. Người tạo là người điều phối và dự án được lưu ở trạng thái bản nháp. Nhập tên, mục tiêu, địa điểm, thời gian và nhóm thụ hưởng. Thêm ít nhất một hạng mục nhu cầu có số lượng và đơn vị cụ thể. Điền thông tin nhận tiền nếu dự án kêu gọi tiền. Bấm Tạo bản nháp dự án và mở lại từ Việc của tôi nếu cần sửa trước khi gửi.';
+const reply='Đăng nhập rồi chọn Tạo dự án trên thanh điều hướng. Điền tên, mục tiêu, địa điểm, thời gian và nhóm thụ hưởng. Thêm ít nhất một nhu cầu kèm số lượng và đơn vị. Nếu kêu gọi tiền, điền thông tin nhận tiền. Cuối cùng, bấm Tạo bản nháp dự án. [1]';
+const src={id:'guide:create-project',title:'Cách tạo dự án',url:'/help#create-project',excerpt:guide,citation:'[1]'};
+const msg=[{role:'system',content:'Bạn là trợ lý Gom Nắng. Trả lời bằng tiếng Việt, dựa trên dữ liệu đã đọc. … (rút gọn)'},{role:'user',content:JSON.stringify({message:Q})},{role:'assistant',content:'',tool_calls:[{function:{name:'searchKnowledge',arguments:{query}}}]},{role:'tool',tool_name:'searchKnowledge',content:JSON.stringify([src])}];
+// Đích, tiêu đề, hàm, mục đích, đầu vào, hành động, đầu ra, vị trí trong repo.
+const chat=[
+[0,'Tiếp nhận kết quả Guard','runAgent','Guard đã cho phép. Backend kiểm tra xem người dùng có yêu cầu nhiều thao tác cùng lúc hay đang sửa nháp không.',"kind = 'allow'\ncontextMode = 'standalone'\nactor.role = 'user'",'Chuẩn hóa câu hỏi bằng NFC và chữ thường. Không có nhóm thao tác nào khớp regex. Không có bản nháp được chọn.',"operations = []\nselectedDraft = undefined",'chat.agent:122'],
+[1,'Chuẩn bị lượt Agent','availableAgentTools','Chỉ giới thiệu những công cụ mà tài khoản User được phép sử dụng.',"deps.tools → 8 hàm\nhistory = []",'Lọc handler theo role và chuyển schema Zod thành JSON Schema. runAgent tạo messages gồm system và user. standalone bỏ qua lịch sử.',"tools → 6 mô tả\nsearchKnowledge, findProjects,\ngetProjectProgress, getMyContributions,\nprepareContribution, prepareHandover",'chat.tools:69'],
+[2,'LLM đề xuất gọi tool','deps.model.next','Lần 1 · Model đọc câu hỏi và mô tả sáu tool. Trong ví dụ này, model chọn tìm hướng dẫn.',"POST /api/chat\nqwen3:4b · 2 messages · 6 tools",'Ollama trả yêu cầu gọi hàm. Model tự sinh query, có thể khác nguyên văn câu hỏi. Backend kiểm tra cấu trúc message bằng Zod.',JSON.stringify(msg[2].tool_calls[0].function,null,2),'chat.model:43'],
+[1,'Kiểm tra yêu cầu gọi hàm','resolveAgentTool','Backend xác định có thể chạy tool được đề xuất hay không.',"name = 'searchKnowledge'\nargs = { query: 'cách tạo dự án' }",'Kiểm tra tên đã đăng ký, role và query sau khi trim dài 1–1.000 ký tự. Lưu message assistant. Hàm run ghi nhớ handler, arguments và actor.',"tool.read = true\ntool.run = [Function]\nmessages.length = 3",'chat.tools:77'],
+[4,'Bắt đầu tra cứu','searchKnowledge','Đây là lúc Backend thực sự chạy tool đọc đầu tiên.',"tool.run(input, signal)\nquery = 'cách tạo dự án'",'runAgent tăng readSteps rồi gọi handler. retrieve kiểm tra chat_chunks có ít nhất một hàng đúng model trước khi tạo vector.',"readSteps = 1 / 3\nhasIndexForModel → true\nlimit = 5 · minSimilarity = 0.35",'chat.tools:138'],
+[5,'Tạo vector câu hỏi','embedQuery','Biểu diễn query bằng 1.024 số để có thể so sánh với các tài liệu đã lập chỉ mục.',"POST /api/embed\nmodel = qwen3-embedding:0.6b\nQuery: cách tạo dự án",'Thêm chỉ dẫn tìm tài liệu tiếng Việt trước query. Kiểm tra Ollama trả đúng một vector có 1.024 số hữu hạn. retrieve lấy trường embedding.',"queryEmbedding =\n[0.012, −0.036, 0.044, …]\nlength = 1024",'chat.embedding:74'],
+[8,'Tìm chunk gần nhất','selectSources','PostgreSQL so sánh vector câu hỏi với vector trong chat_chunks.',"queryEmbedding · vector(1024)\nembeddingModel · đúng model",'Distance = 1 − cosine similarity. Lọc distance < 0,65, xếp tăng dần, lấy tối đa 5 chunk. Chỉ lấy Help hoặc dự án công khai chưa ẩn, chưa xóa. Ví dụ chỉ một chunk đạt ngưỡng.',"guide:create-project\n0,91 → distance 0,09 → giữ\n0,34 → distance 0,66 → loại\nTrả văn bản, không trả điểm.",'chat.repository:40'],
+[4,'Lọc và trả tài liệu','filterSafeChatSources','Tool kiểm tra đường dẫn và nội dung trước khi đưa tài liệu cho Agent.',"candidates[0].projectId = null\ntitle = 'Cách tạo dự án'",'Loại cả nhóm có đoạn không an toàn. Tool dùng kết quả SQL, giữ indexedSources cho BE và gửi nguồn đã lọc cho Agent.',"value = { count: 1,\n  data: [nguồn], sources: [nguồn],\n  indexedSources: [bản nội bộ] }",'chat.tools:140'],
+[1,'Đưa nguồn vào messages','runAgent','Nối yêu cầu gọi tool và kết quả tra cứu trong cùng cuộc hội thoại với model.',"value.sources[0].id\n= 'guide:create-project'",'Khử trùng theo ID, đánh số [1] và ghi step thành công. Thêm message role tool chứa JSON của nguồn. Mở tab messages để đọc toàn bộ đoạn trích.',"messages.length = 4\nsources.length = 1\nsteps[0].status = 'ok'",'chat.agent:232'],
+[2,'LLM viết câu trả lời','deps.model.next','Lần 2 · Model đã có tài liệu để trả lời câu hỏi ban đầu.',"POST /api/chat\n4 messages · 6 tools · turn = 1",'Model đọc đoạn trích, viết hướng dẫn và gắn [1]. Lần này không có tool_calls nên runAgent chuyển sang kiểm tra đầu ra.',reply,'chat.agent:168'],
+[1,'Kiểm tra lại quyền đọc','verifyReads · publicSources','Agent xác nhận nguồn vẫn còn hợp lệ sau khi chờ model.',"validations = []\nindexedSources[0].projectId = null",'Nguồn Help không có projectId nên không cần đọc bảng projects. Nếu có dự án, sourcesStillPublic kiểm lại các ID một lần. Khi một dự án đã bị ẩn, BE loại phần RAG.',"publicSources → true\nrag = response.content.trim()",'chat.agent:175'],
+[3,'Kiểm tra câu trả lời','validateChatAnswer','Kiểm tra nội dung không an toàn và mã trích dẫn trước khi trả lời.',"known = { '[1]' }\ncited = ['[1]']",'citationWarnings xác nhận [1] có trong sources. Điều này chưa chứng minh từng câu đúng với nguồn. Nếu citation sai, Agent có thể trả tối đa hai trích đoạn gốc dưới dạng partial.',"citationWarnings → []\nkind = 'reply'\nsources = [nguồn đã trích]",'chat.output:25'],
+[7,'Lưu cuộc trò chuyện','finishAgentRequest','Service gắn trạng thái interaction và lưu kết quả trước khi gửi HTTP response.',"result.kind = 'reply'\ncontextMode = 'standalone'",'Cập nhật request, interaction, conversation, ghi trace tool. Câu hỏi đã được lưu trước Guard, giờ assistantMessage được thêm vào cùng bản ghi.',"agent_request_contents\n  userMessage + assistantMessage\n  result + contextMode\noutcome = 'completed'",'agent-telemetry.repository:389'],
+[6,'Hiển thị trên React','res.json → askAgent → setMessages','Controller gửi JSON. React thay tin nhắn tạm bằng cặp hỏi–đáp có eventId.',"HTTP 200 · AgentChatResult\nanswer.sources.length = 1",'Lưu conversationId, xóa retryKey, hiển thị nội dung và nguồn. Widget tải lại lịch sử, bỏ trùng theo eventId, đặt busy về false.',reply,'fe/src/presentation/modules/chat/ChatWidget.tsx:462']
+];
+const idx=[
+[0,'Đọc tài liệu hướng dẫn','CHAT_GUIDES','Đây là quy trình chạy riêng bằng npm run rag:index trong be, trước khi chat.',"HELP_TOPICS + HELP_FAQ_GROUPS",'Ghép summary và steps của bài Cách tạo dự án thành văn bản. FAQ được ghép từ câu hỏi và câu trả lời.',"id = 'guide:create-project'\nurl = '/help#create-project'",'packages/domain/src/chat-knowledge.ts:190'],
+[1,'Đọc dự án công khai','listPublicChatSources','Script lấy thêm dữ liệu từ PostgreSQL trong transaction chỉ đọc.',"projects + needItems",'Lấy các trường công khai của dự án chưa bị ẩn hoặc xóa. Nhóm nhu cầu theo projectId và tạo văn bản mô tả.',"projects[] → projectDocument()",'projects:117'],
+[2,'Chia văn bản thành chunk','buildChatChunks · chunkText','Mỗi đoạn có ID, tiêu đề, URL và văn bản riêng.',guide,'Gộp khoảng trắng, ghép từ đến khoảng 800 ký tự, giữ chồng lấn khoảng 120 ký tự. Bài này ngắn nên chỉ có một chunk.',"guide:create-project\nprojectId = null · 1 chunk",'chat.retrieval:72'],
+[3,'Chọn nội dung thay đổi','synchronizeIndex','Tránh tính lại vector khi nội dung và model giữ nguyên.',"desired[] + existing[]",'So sánh ID, hash của projectId, title, URL, content và tên model. Đánh dấu các ID không còn trong nguồn mới để xóa.',"changed → cần embedding\nstaleIds → cần xóa",'chat.retrieval:132'],
+[4,'Tạo vector tài liệu','embedDocuments','Chỉ gửi nội dung của các chunk mới hoặc đã thay đổi.',"POST /api/embed · tối đa 32 đoạn/lần",'Mỗi đoạn được ghép với vector cùng vị trí trong kết quả. Không thêm tiền tố Instruct như khi tạo vector truy vấn.',"chunk.content + embedding[1024]\nKhông thay đổi → 0 lần gọi",'chat.retrieval:118'],
+[5,'Lưu kho kiến thức','saveIndexChanges','Sau khi ghi xong, searchKnowledge có thể tìm trong kho này.',"embedded[] + staleIds[]",'Kiểm tra lại fingerprint trước khi ghi. Thêm hoặc cập nhật theo ID, xóa chunk hết hiệu lực trong transaction. Quay về Luồng chat để xem phần tìm kiếm.',"chat_chunks\ncontent · embedding · contentHash\nembeddingModel · title · url",'chat.repository:18']
+];
+let mode=0,i=0,tab=0,timer=0,angle=-.09,pitch=.62,zoom=1,drag=null,hits=[],start=0;
+const lists=[chat,idx],names=[['Input Guard','Agent','LLM · Qwen3','Kiểm tra đáp án','searchKnowledge','Embedding','ChatWidget','Service','PostgreSQL'],['Help','Dự án','Chunk','So sánh hash','Embedding','chat_chunks']];
+const types=[[0,1,2,0,3,4,5,6,7],[6,7,6,0,4,7]];
+const seq=()=>lists[mode],pos=()=>seq()[i][0],pad=n=>String(n).padStart(2,'0');
+function note(h,v,code=true,out=false){let title=document.createElement('h3'),el=document.createElement(code?'pre':'p');title.textContent=h;el.textContent=v;if(out)el.className='out';$('info').append(title,el)}
+function render(){
+ const steps=seq(),[n,title,fn,goal,input,action,output,file]=steps[i];
+ start=performance.now();
+ $('chat').classList.toggle('on',!mode);$('indexing').classList.toggle('on',!!mode);
+ $('title').textContent=mode?'Tạo kho kiến thức RAG':'Agent tìm và trả lời thế nào?';
+ $('question').textContent=mode?'Indexing · Chạy thủ công trước khi chat':'“'+Q+'”';
+ $('jump').replaceChildren(...steps.map((s,k)=>new Option(pad(k+1)+' · '+s[1],k)));$('jump').value=i;
+ $('meter').replaceChildren(...steps.map((s,k)=>{const b=document.createElement('button');b.title=(k+1)+'. '+s[1];b.setAttribute('aria-label',b.title);b.className=k===i?'current':k<i?'past':'';b.onclick=()=>go(k);return b}));
+ $('num').textContent=pad(i+1)+' / '+pad(steps.length);
+ $('prev').disabled=!i;$('next').disabled=i===steps.length-1;
+ $('path').textContent=fn;$('name').textContent=title;$('goal').textContent=goal;
+ $('info').replaceChildren();
+ $('memory').hidden=!!mode;$('stats').hidden=!!mode;
+ ['detail','memory','stats'].forEach((k,t)=>$(k).classList.toggle('on',t===tab));
+ if(!tab){
+   if(!mode&&i===13){$('info').innerHTML='<div class="bubble me"></div><div class="bubble"></div><details><summary>Nguồn [1] · Cách tạo dự án</summary><p></p></details>';$('info').children[0].textContent=Q;$('info').children[1].textContent=reply;$('info').querySelector('p').textContent=guide;note('React',action,false)}
+   else{note('Đầu vào',input);note('Xử lý',action,false);note('Kết quả',output,true,true)}
+ }else if(tab===1){
+ const len=i<1?0:i<3?2:i<8?3:4;
+ note('messages · '+len+' phần tử',len===0?'Agent chưa tạo mảng.':i>=9?'Câu trả lời cuối nằm ở response.content, không được push thêm vào mảng này.':'Trạng thái sau bước hiện tại.',false);
+ msg.slice(0,len).forEach((m,k)=>note(k+' · '+m.role,m.tool_calls?JSON.stringify(m.tool_calls,null,2):k===3?JSON.stringify([src],null,2):m.content));
+ }else{
+ note('Tích lũy sau bước này','LLM Agent      '+(+ (i>=2)+ +(i>=9))+' / 7\nTool đọc       '+ +(i>=4)+' / 3\nEmbedding      '+ +(i>=5)+'\nSQL tra cứu    '+(+(i>=4)+ +(i>=6))+'\nSQL lưu cuối   '+(i>=12?5:0));
+ note('Phạm vi','Ví dụ chỉ có nguồn Help nên lần kiểm tra cuối không cần đọc bảng projects. Nếu có dự án, Agent truy vấn thêm một lần khi chốt câu trả lời. Không tính transaction, tải lại lịch sử và các thao tác trước Guard.',false);
+ note('Judge','Giả định đã gọi 1 lần trước bước 01. Không gọi lại trong mô phỏng này.',false)
+ }
+ $('info').scrollTop=0;
+ let path=file.includes('/')?file:file.startsWith('projects:')?'be/src/modules/projects/projects.repository.ts:117':'be/src/modules/chat/'+file.replace(':','.ts:');
+ $('src').textContent='↗  '+path.split('/').pop()+'  ·  VS Code';
+ $('src').href='vscode://file/'+decodeURI(new URL('../'+path.split(':')[0],location.href).pathname).replace(/^\/([a-z]:)/i,'$1')+':'+path.split(':').pop();
+ $('play').textContent=timer?'Ⅱ Dừng':$('next').disabled?'↻ Chạy lại':'▶ Chạy'
+}
+function stop(){clearInterval(timer);timer=0}
+function go(k){stop();i=Math.max(0,Math.min(k,seq().length-1));render()}
+function play(){if(timer){stop();render();return}if($('next').disabled)i=0;timer=setInterval(()=>{i++;if(i===seq().length-1)stop();render()},+$('speed').value);render()}
+$('play').onclick=play;$('speed').onchange=()=>{if(timer){stop();play()}};
+$('jump').onchange=e=>go(+e.target.value);$('next').onclick=()=>go(i+1);$('prev').onclick=()=>go(i-1);
+function reset(){angle=-.09;pitch=.62;zoom=1}
+$('reset').onclick=reset;
+function scale(v){zoom=Math.min(2,Math.max(.65,zoom*v))}
+$('plus').onclick=()=>scale(1.12);$('minus').onclick=()=>scale(1/1.12);
+['chat','indexing'].forEach((key,m)=>$(key).onclick=()=>{if(mode!==m){mode=m;tab=0;reset();go(0)}});
+['detail','memory','stats'].forEach((key,t)=>$(key).onclick=()=>{tab=t;go(i)});
+window.onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')go(i+1);if(e.key==='ArrowLeft')go(i-1);if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();play()}};
+const canvas=$('scene'),c=canvas.getContext('2d'),tau=Math.PI*2;
+let W,H,S,depth;
+function resize(){const d=Math.min(devicePixelRatio,2);W=canvas.clientWidth;H=canvas.clientHeight;canvas.width=W*d;canvas.height=H*d;c.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(resize).observe(canvas);resize();
+function project([x,y,z]){
+ const a=Math.cos(angle),b=Math.sin(angle),u=x*a-z*b,v=x*b+z*a;
+ return [W/2+S*u,H/2+S*(v*Math.sin(pitch)-y*Math.cos(pitch)+.22),v*Math.cos(pitch)+y*Math.sin(pitch)]
+}
+function path(points,fill,stroke,width=1){c.beginPath();points.forEach(([x,y],j)=>j?c.lineTo(x,y):c.moveTo(x,y));if(fill){c.closePath();c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}}
+function circle([x,y],r,col){c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=col;c.fill()}
+function ring(x,y,z,r,N=40,offset=0){return Array.from({length:N},(_,k)=>[x+r*Math.cos(tau*k/N+offset),y,z+r*Math.sin(tau*k/N+offset)])}
+function machine([x,_,z],id,active,passed,t){
+ const P=([a,b,d])=>project([x+a,b,z+d]),faces=[],kind=types[mode][id];
+ const tones=[['#6350c9','#8878f2','#cdc7ff'],['#03847e','#1db9a6','#9af3dd'],['#54669b','#8599cf','#d8e4ff']][active?0:passed?1:2];
+ function face(v,col){const pts=v.map(P);faces.push([pts.reduce((s,p)=>s+p[2],0)/v.length,pts,col])}
+ function solid(bot,top,palette=tones){
+  for(let k=0;k<bot.length;k++){
+   let j=(k+1)%bot.length,A=bot[k],B=bot[j],dx=B[0]-A[0],dz=B[2]-A[2];
+   if(dx*Math.cos(angle)-dz*Math.sin(angle)<0) face([A,B,top[j],top[k]],palette[dx-dz>0?1:0])
+  }
+  face(top,palette[2])
+ }
+ function box(a,b,d,w,h,l,palette=tones){
+  const layer=y=>[[a-w/2,y,d-l/2],[a+w/2,y,d-l/2],[a+w/2,y,d+l/2],[a-w/2,y,d+l/2]];
+  solid(layer(b),layer(b+h),palette)
+ }
+ const pale=['#acbce0','#dce6fa','#fff'],dark=['#18244c','#34416b','#526399'];
+ const disk=(y,r,h,p=tones,N=40)=>solid(ring(0,y,0,r,N),ring(0,y+h,0,r,N),p);
+ c.shadowColor=active?'#714efb88':'#3f4c8833';c.shadowBlur=S*.32;c.shadowOffsetY=S*.14;
+ path(ring(0,0,0,.96).map(P),'#8293c52b');c.shadowBlur=c.shadowOffsetY=0;
+ if(active){path(ring(0,0,0,1.14+.045*Math.sin(t)).map(P),'#714cfd0d','#906efa',2)}
+ disk(.01,.94,.12);disk(.14,.91,.09,pale);disk(.24,.75,.035);
+ faces.sort((a,b)=>a[0]-b[0]).forEach(([,pts,col])=>path(pts,col,col,.55));faces.length=0;
+ if(kind===7){for(let k=0;k<3;k++)disk(.3+k*.34,.56,.28,k===1?dark:tones)}
+ if(kind===1){box(0,.36,0,1.06,.76,.85);box(0,1.12,0,.63,.09,.49,pale)}
+ if(kind===2){for(let k=0;k<3;k++)disk(.32+.32*k,.65,.18,k===1?dark:tones,6)}
+ if(kind===3){for(let k=0;k<5;k++){let a=k*tau/5;box(.48*Math.cos(a),.36,.48*Math.sin(a),.25,.46,.25)}disk(.34,.5,.56,dark,10);disk(.91,.3,.13,pale)}
+ if(kind===4){for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)box(.34*a,.3,.34*b,.235,.42+.19*((a*2+b+6)%4),.235,(a+b)%2?tones:dark)}
+ if(kind===5){box(0,.3,0,.25,.4,.26,dark);box(0,.5,0,1.36,.88,.18)}
+ if(kind===6){for(let k=0;k<3;k++)box(0,.3+k*.29,0,1.03,.21,.78,k===1?dark:tones)}
+ if(kind===0){disk(.3,.63,.1,dark,8);box(0,.42,0,.94,.9,.23)}
+ faces.sort((a,b)=>a[0]-b[0]).forEach(([,pts,col])=>path(pts,col,col,.6));
+ const side=Math.cos(angle)>=0?1:-1;
+ if(kind===0){let f=side*.122;path([[-.27,.88,f],[-.07,.68,f],[.29,1.09,f]].map(P),null,'white',S*.095)}
+ if(kind===1||kind===5){let f=side*(kind===1?.44:.1),y=kind===1?.75:.95,r=kind===1?.43:.58;
+ path([[-r,y-.27,f],[r,y-.27,f],[r,y+.27,f],[-r,y+.27,f]].map(P),'#1b254d');
+ if(kind===1){for(let a of [-.18,.18])circle(P([a,y,f]),S*.075,'#93ffeb')}
+ else for(let k=0;k<3;k++)path([[-.43,y+.14-k*.15,f],[.4-k*.15,y+.14-k*.15,f]].map(P),null,k===0?'#a7fff1':'white',S*.043)
+ }
+ if(kind===7||kind===6)for(let k=0;k<3;k++)circle(P([0,(kind===7?.44:.41)+k*(kind===7?.34:.29),side*(kind===7?.56:.4)]),S*.036,'#afffed');
+}
+function draw(ms){
+ const t=ms/650,small=W<530,rows=mode?2:3;
+ S=Math.min((W-18)/9.7,(H-72)/(mode?6.1:8.65))*zoom;
+ const X=Math.min(4.6,(W-20)/S*zoom/3),Z=Math.min(5.5,(H-60)/S*zoom/rows/.59);
+ const sa=Math.abs(Math.sin(angle)),ca=Math.abs(Math.cos(angle)),R=Z*(rows-1)/2;
+ S=Math.min(S,(W/2-(small?48:78))*zoom/(X*ca+R*sa),(H/2-48)*zoom/((X*sa+R*ca)*Math.sin(pitch)+1.32));
+ const nodes=names[mode].map((_,k)=>[((k%3)-1)*X*(mode&&k>=3?-1:1),0,(Math.floor(k/3)-(rows-1)/2)*Z]);
+ c.clearRect(0,0,W,H);
+ for(let a=-15;a<=15;a++)for(let b=-18;b<=18;b++)circle(project([a*.68,0,b*.68]),.95,'#cdd5ee');
+ const edges=mode?[[0,1],[1,2],[2,3],[3,4],[4,5]]:[[0,1],[1,2],[1,4],[4,5],[5,8],[8,4],[1,3],[3,7],[7,6]];
+ const seen=seq().slice(0,i+1).map(s=>s[0]),dest=pos(),from=seen.at(-2);
+ function point(a,b,u){
+  const curve=Math.sin(Math.PI*u);
+  const bend=a%3===b%3?(a%3===2?-1:1)*(small?1.95:1.58):0;
+  return project(nodes[a].map((v,k)=>v+(nodes[b][k]-v)*u+(k===1 ? .08+.35*curve:k===0?bend*curve:0)))
+ }
+ for(let [a,b] of edges){
+  let v=Array.from({length:31},(_,k)=>point(a,b,k/30)),used=seen.some((n,j)=>j&&((n===a&&seen[j-1]===b)||(n===b&&seen[j-1]===a)));
+  path(v,null,'white',7);path(v,null,used?'#62cdbb':'#bdc9e5',3)
+ }
+ if(i){
+  const v=Array.from({length:41},(_,k)=>point(from,dest,k/40));path(v,null,'#7551ed',4);
+  const u=Math.abs(v[40][0]-v[0][0])<S*1.8 ? (v[40][1]>v[0][1] ? .51 : .49)+.075*Math.sin(t*3) : .26+.47*((ms-start)%1800/1800),[x,y]=point(from,dest,u),[x1,y1]=point(from,dest,u+.01);
+  c.save();c.translate(x,y);c.rotate(Math.atan2(y1-y,x1-x));circle([0,0],11,'#6344d9');path([[-3,-5],[3,0],[-3,5]],null,'#fff',2.4);c.restore()
+ }
+ const order=nodes.map((pt,k)=>[k,project(pt)]).sort((a,b)=>a[1][2]-b[1][2]);
+ for(const [k] of order)machine(nodes[k],k,k===dest,seen.includes(k),t);
+ hits=[];
+ for(const [k,[x,y]] of order.sort(([a],[b])=>+(a===dest)- +(b===dest))){
+  const active=k===dest,passed=seen.includes(k),label=names[mode][k],f=small?Math.max(10,Math.min(W/33,12)):14;
+  c.font='600 '+f+'px Segoe UI,Arial';c.textAlign='center';c.textBaseline='middle';
+  let w=c.measureText(label).width+16,h=f+13,Y=y+S*.76+h/2;
+  c.beginPath();c.roundRect(x-w/2,Y-h/2,w,h,8);c.fillStyle=active?'#6242d7':'rgba(255,255,255,.94)';c.fill();
+  c.lineWidth=1;c.strokeStyle=active?'#6242d7':passed?'#7cdbc8':'#dce3f4';c.stroke();
+  c.fillStyle=active?'white':passed?'#08786d':'#344365';c.fillText(label,x,Y);
+  hits.push({k,x,y,w,Y,h})
+ }
+ requestAnimationFrame(draw)
+}
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,angle,pitch];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(!drag)return;angle=drag[2]+(e.clientX-drag[0])*.007;pitch=Math.min(1.12,Math.max(.36,drag[3]+(e.clientY-drag[1])*.005))};
+canvas.onpointercancel=()=>drag=null;
+canvas.onpointerup=e=>{
+ if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){
+ let {left,top}=canvas.getBoundingClientRect(),x=e.clientX-left,y=e.clientY-top;
+ let hit=hits.slice().reverse().find(h=>Math.hypot(x-h.x,y-h.y+.4*S)<S||Math.abs(h.x-x)<h.w/2&&Math.abs(h.Y-y)<h.h/2);
+ if(hit){let j=seq().findIndex((s,k)=>s[0]===hit.k&&k>i);tab=0;go(j<0?seq().findIndex(s=>s[0]===hit.k):j)}
+ }drag=null
+};
+canvas.onwheel=e=>{e.preventDefault();scale(e.deltaY<0?1.08:1/1.08)};
+render();requestAnimationFrame(draw)
+</script>
+</html>

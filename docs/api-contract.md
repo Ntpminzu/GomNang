@@ -1,5 +1,18 @@
 # API contract — GOM NẮNG
 
+<a id="agent-rag-visibility"></a>
+
+## 30/12/2026 · Thời điểm kiểm tra nguồn dự án của Agent
+
+Liên quan [SCRUM-61](https://phaman0301.atlassian.net/browse/SCRUM-61), [SCRUM-62](https://phaman0301.atlassian.net/browse/SCRUM-62) và [SCRUM-78](https://phaman0301.atlassian.net/browse/SCRUM-78). Giữ nguyên schema và DTO của `POST /api/agent/chat` bên dưới. Phiên tùy chọn. Với `searchKnowledge`, Guest, User, Verifier và Admin qua API đều chỉ tra được hướng dẫn và dự án công khai.
+
+1. **Khi lấy nguồn cho model**, SQL loại dự án bị ẩn, xóa mềm hoặc ngoài các trạng thái `published`, `in_progress`, `completed`, `cancelled` trước khi lấy Top K. Tool kiểm URL và nội dung theo nhóm, giữ `indexedSources` tại BE và trả nguồn đã lọc cho model. Nếu Admin ẩn dự án ngay sau truy vấn, model vẫn có thể nhận trích đoạn và dùng nó để chọn tool tiếp theo.
+2. **Khi chốt câu trả lời RAG**, Agent kiểm lại tập ID dự án từ các lượt tra cứu. Chỉ có hướng dẫn hoặc tập rỗng thì không cần đọc bảng dự án. Nếu một dự án mất công khai, bỏ toàn bộ phần RAG, kể cả nguồn hướng dẫn đi kèm. Khi model dừng gọi tool, trả `refused/NO_EVIDENCE` nếu không có dữ kiện khác, hoặc `partial/NO_EVIDENCE` chỉ giữ dữ kiện độc lập đã xác minh. Khi model lỗi hoặc chạm giới hạn, `partialWithEvidence` giữ mã nguyên nhân và chỉ dùng trích đoạn nếu nguồn còn hợp lệ.
+
+Ví dụ Guest gửi `{"message":"Mùa sen tím làm gì?","history":[]}`. Nếu dự án bị ẩn sau truy vấn và không có dữ kiện khác, HTTP 200 có thể chứa `"resultCount":1` ở bước tra cứu nhưng `"sources":[]` ở kết quả cuối. Xem [JSON đầy đủ và các trường nội bộ](superpowers/plans/2026-12-30-bo-kiem-tra-cong-khai-lap-trong-search-knowledge.md#2-contract-và-ma-trận-quyền). Request sai schema vẫn trả 400 `BAD_REQUEST`.
+
+**Đã kiểm tra local.** 47/47 test BE liên quan đạt, gồm hai thời điểm ẩn dự án và nhánh có dữ kiện từ tool khác. TypeScript đạt. Với PGlite, model và embedding giả lập, lượt tra một dự án công khai giảm từ 4 xuống 3 lần gọi `db.select`. Hướng dẫn thuần và tập rỗng vẫn cần 2 lần. `askAgent` và `ChatWidget` dùng được DTO hiện hành. Không cần thay đổi FE, migration hoặc lập lại chỉ mục. Chưa đo độ trễ với Ollama và PostgreSQL thật.
+
 ## 22/12/2026 · Chatbot chỉ dùng Agent · SCRUM-61, SCRUM-62, SCRUM-78
 
 **FE và BE đã tích hợp local. Kiểm thử tự động qua với model giả. Lượt thử HTTP với qwen3:4b thật gặp 504 AGENT_TIMEOUT sau khi Judge cho phép.** Mục này thay thế các mô tả đường chat độc lập, fallback và Judge kênh RAG ở các phiên bản cũ bên dưới. Các API thống kê lịch sử vẫn đọc dữ liệu cũ. Xem [kế hoạch và liên kết Jira](ke-hoach/2026-12-22-don-gian-hoa-chatbot.md).
@@ -1159,7 +1172,7 @@ Khi FE mất phản hồi confirm, nút Kiểm tra lại kết quả gửi **đ�
 
 **Guard lỗi.** Nếu guard lỗi hoặc hết thời gian trước khi chọn tool, trả lỗi tạm thời `503 AGENT_GUARD_UNAVAILABLE`. FE giữ câu hỏi để thử lại và dẫn sang thao tác thủ công nếu xác định được đích. Nháp hợp lệ đã hiện vẫn xác nhận được qua API confirm.
 
-Guard của Agent nhận vai từ phiên và loại màn hình nếu backend tra được đối tượng hợp lệ. Tool kiểm lại quyền khi đọc và khi xác nhận. Nguồn RAG phải còn công khai trước khi gửi. Khi model không tổng hợp hợp lệ, Agent có thể trả `partial` với trích đoạn nguồn đã kiểm và mã nguyên nhân.
+Guard của Agent nhận vai từ phiên và loại màn hình nếu backend tra được đối tượng hợp lệ. Tool kiểm lại quyền khi đọc và khi xác nhận. Với RAG, xem [hai thời điểm kiểm tra nguồn dự án](#agent-rag-visibility). Khi model không tổng hợp hợp lệ, Agent có thể trả `partial` với trích đoạn nguồn đã kiểm và mã nguyên nhân.
 
 **Admin theo dõi lượt Agent** · [SCRUM-76](https://phaman0301.atlassian.net/browse/SCRUM-76) và [SCRUM-77](https://phaman0301.atlassian.net/browse/SCRUM-77). Danh sách lượt Agent chỉ trả metadata để chọn lượt. Chi tiết dùng phiên Admin và `Cache-Control: no-store`. API mở trực tiếp, không nhận lý do và không tạo nhật ký truy cập khi mở. Chưa có phiên → 401, sai vai → 403, UUID hoặc lượt không tồn tại → lỗi theo quy ước route Admin hiện có.
 

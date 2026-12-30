@@ -1,12 +1,11 @@
 import { knowledgeTurn } from '../helpers/knowledge-agent.ts'
-import { fixtureGuard } from '../helpers/chat-fixture.ts'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, after, test } from 'node:test'
 import { buildChatChunks, createIndex, retrieve } from '../../src/modules/chat/chat.retrieval.ts'
 import { openDb } from '../../src/infrastructure/database/client.ts'
 import { projects, users } from '../../src/infrastructure/database/schema.ts'
-import { fixtureCompletion, fixtureEmbedder } from '../helpers/chat-fixture.ts'
+import { fixtureEmbedder } from '../helpers/chat-fixture.ts'
 
 let opened: Awaited<ReturnType<typeof openDb>>
 let coordinatorId: string
@@ -42,10 +41,20 @@ test('long document chunks retain stable IDs and overlap without truncation', ()
   assert.ok(chunks.every((chunk) => chunk.content.length < 1000 && chunk.url === '/projects/' + id))
 })
 
-test('guide retrieval uses persisted vectors and current async signature', async () => {
+test('guide retrieval uses persisted vectors without any project recheck', async (t) => {
   await createIndex(opened.db, fixtureEmbedder, buildChatChunks([]))
   const sources = await retrieve(opened.db, fixtureEmbedder, 'Cách tạo dự án trên GOM NẮNG?')
   assert.equal(sources[0]?.id, 'guide:create-project')
+  const selects = t.mock.method(opened.db, 'select')
+  let beforeSynthesis = 0
+  const result = await knowledgeTurn(opened.db, { message: 'Cách tạo dự án?', history: [] }, () => {
+    beforeSynthesis = selects.mock.callCount()
+    return 'Bạn có thể tạo dự án theo hướng dẫn [1].'
+  })
+  assert.equal(beforeSynthesis, 2)
+  assert.equal(selects.mock.callCount(), 2)
+  assert.equal(result.kind, 'reply')
+  assert.equal(result.sources[0]?.id, 'guide:create-project')
 })
 
 test('the indexed contribution FAQ includes its answer and links to its own help anchor', async () => {
@@ -83,9 +92,16 @@ test('listing requests use retrieval and call the model with bounded sources', a
   assert.equal(result.sources.length, 1)
   assert.equal(called, true)
 })
-test('no relevant vector cannot generate an unsupported answer', async () => {
+test('no relevant vector cannot generate an unsupported answer or a project recheck', async (t) => {
   await createIndex(opened.db, fixtureEmbedder, buildChatChunks([]))
-  const result = await knowledgeTurn(opened.db, { message: 'Giá vàng quốc tế hôm nay là bao nhiêu?', history: [] }, () => 'Sai [1].')
+  const selects = t.mock.method(opened.db, 'select')
+  let beforeSynthesis = 0
+  const result = await knowledgeTurn(opened.db, { message: 'Giá vàng quốc tế hôm nay là bao nhiêu?', history: [] }, () => {
+    beforeSynthesis = selects.mock.callCount()
+    return 'Sai [1].'
+  })
+  assert.equal(beforeSynthesis, 2)
+  assert.equal(selects.mock.callCount(), 2)
   assert.equal(result.kind, 'clarification')
   assert.deepEqual(result.sources, [])
   assert.doesNotMatch(result.message, /Sai/)
